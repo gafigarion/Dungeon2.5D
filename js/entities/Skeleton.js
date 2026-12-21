@@ -1,0 +1,242 @@
+/**
+ * Entidade visual do esqueleto: sprite direcional, sombra, barra de vida e
+ * feedback de combate (ataque, clarão de dano e colapso/fade na morte).
+ *
+ * Toda a decisão (patrulha, visão, perseguição) vive em `SkeletonAI`; aqui só
+ * há adaptação para o Phaser, espelhando o padrão de `Hero`.
+ */
+
+import Phaser from 'phaser';
+
+import { DEPTH_LAYERS, DEPTH_STEP } from '../config/gridConfig.js';
+import { skeletonAnimationKey } from '../config/animations.js';
+import { COMBAT_CONFIG } from '../config/combatConfig.js';
+import { buildEnemyPickable } from '../systems/sceneModel.js';
+import { gridToWorld } from '../systems/isoMath.js';
+import { hpFraction } from '../systems/stats.js';
+
+const DIRECTIONS = Object.freeze(['se', 'sw', 'ne', 'nw']);
+
+export class Skeleton {
+  /**
+   * @param {Phaser.Scene} scene Cena onde o esqueleto será desenhado.
+   * @param {{
+   *   ai: import('../systems/skeletonAI.js').SkeletonAI,
+   *   definition: object,
+   *   stats: {maxHp: number, hp: number, atk: number, def: number, eva: number},
+   * }} options
+   */
+  constructor(scene, { ai, definition, stats }) {
+    this.scene = scene;
+    this.ai = ai;
+    this.definition = definition;
+    this.id = ai.id;
+    this.stats = stats;
+
+    this._animationKey = null;
+    this._attackTimer = 0;
+    this._flashToken = 0;
+    this._deadVisual = false;
+
+    const startWorld = gridToWorld(ai.movement.position.x, ai.movement.position.y);
+    const shadowConfig = definition.shadow;
+    this.shadow = scene.add
+      .ellipse(
+        startWorld.x,
+        startWorld.y + shadowConfig.offsetY,
+        shadowConfig.width,
+        shadowConfig.height,
+        0x000000,
+        shadowConfig.alpha,
+      )
+      .setOrigin(0.5, 0.5);
+
+    this.sprite = scene.add
+      .sprite(startWorld.x, startWorld.y, 'skeleton_idle', 0)
+      .setOrigin(0.5, definition.originY);
+
+    const hpBar = definition.hpBar;
+    this.hpBarBg = scene.add
+      .image(startWorld.x, startWorld.y + hpBar.offsetY, hpBar.backgroundTexture)
+      .setOrigin(0.5, 0.5);
+    this.hpBarFill = scene.add
+      .image(startWorld.x + hpBar.fillOffsetX, startWorld.y + hpBar.offsetY, hpBar.fillTexture)
+      .setOrigin(0, 0.5);
+
+    this._syncVisuals();
+    this._refreshHpBar();
+  }
+
+  /** @returns {{x: number, y: number}} Célula de referência da IA. */
+  get cell() {
+    return this.ai.cell;
+  }
+
+  /** @returns {boolean} true enquanto o esqueleto está vivo. */
+  get alive() {
+    return this.ai.alive;
+  }
+
+  /** @returns {string} Rótulo usado no hover e no clique (nome + PV atuais). */
+  getLabel() {
+    return `${this.definition.name} — ${this.stats.hp}/${this.stats.maxHp} PV`;
+  }
+
+  /**
+   * Atualiza os atributos exibidos na barra de vida.
+   *
+   * @param {{maxHp: number, hp: number, atk: number, def: number, eva: number}} stats
+   */
+  setStats(stats) {
+    this.stats = stats;
+    this._refreshHpBar();
+  }
+
+  /**
+   * Monta a área de clique dinâmica acompanhando a posição interpolada do
+   * sprite. Retorna null quando o esqueleto está morto (deixa de ser alvo).
+   *
+   * @returns {object | null}
+   */
+  buildPickable() {
+    if (!this.alive) return null;
+    return buildEnemyPickable({
+      enemyId: this.id,
+      label: this.getLabel(),
+      worldX: this.sprite.x,
+      worldY: this.sprite.y,
+      cellX: this.ai.cell.x,
+      cellY: this.ai.cell.y,
+      depth: this.sprite.depth,
+      pick: this.definition.pick,
+    });
+  }
+
+  /**
+   * Avança timers visuais e sincroniza sprite, sombra e animação com a IA.
+   *
+   * @param {number} deltaMs Tempo transcorrido desde o último quadro (ms).
+   */
+  update(deltaMs) {
+    const deltaSeconds = Math.min(Math.max(deltaMs, 0), 250) / 1000;
+    if (this._attackTimer > 0) {
+      this._attackTimer = Math.max(0, this._attackTimer - deltaSeconds);
+    }
+    this._syncVisuals();
+    this._updateAnimation();
+  }
+
+  /**
+   * Toca uma vez a animação de ataque na direção do golpe.
+   *
+   * @param {string} direction Direção isométrica do ataque.
+   */
+  playAttack(direction) {
+    if (!this.alive || !DIRECTIONS.includes(direction)) return;
+    const key = skeletonAnimationKey('attack', direction);
+    this._attackTimer = this.definition.attackAnimationSeconds;
+    this._animationKey = key;
+    this.sprite.play(key, true);
+  }
+
+  /**
+   * Aplica um clarão breve ao sofrer dano.
+   *
+   * @param {{color?: number, durationMs?: number}} [options]
+   */
+  flashHit({ color = COMBAT_CONFIG.enemyHitTint, durationMs = COMBAT_CONFIG.hitFlashMs } = {}) {
+    if (!this.sprite || this._deadVisual) return;
+    const token = ++this._flashToken;
+    this.sprite.setTintMode(Phaser.TintModes.FILL);
+    this.sprite.setTint(color);
+    this.scene.time.delayedCall(durationMs, () => {
+      if (token !== this._flashToken || !this.sprite) return;
+      this.sprite.clearTint();
+    });
+  }
+
+  /**
+   * Executa o colapso visual da morte (animação única), esconde a barra de
+   * vida e agenda o fade da ossada. A IA já deve ter sido encerrada via kill().
+   *
+   * @param {string} [direction='se'] Direção da animação de morte.
+   */
+  playDeath(direction = 'se') {
+    if (this._deadVisual) return;
+    this._deadVisual = true;
+    this._attackTimer = 0;
+    this._flashToken += 1;
+    this.sprite.clearTint();
+    this.hpBarBg.setVisible(false);
+    this.hpBarFill.setVisible(false);
+
+    const facing = DIRECTIONS.includes(direction) ? direction : 'se';
+    const key = skeletonAnimationKey('death', facing);
+    this._animationKey = key;
+    this.sprite.play(key, true);
+
+    this.scene.time.delayedCall(COMBAT_CONFIG.enemyCorpseFadeDelayMs, () => {
+      if (!this.sprite) return;
+      this.scene.tweens.add({
+        targets: [this.sprite, this.shadow],
+        alpha: 0,
+        duration: COMBAT_CONFIG.enemyCorpseFadeMs,
+        ease: 'Quad.easeIn',
+        onComplete: () => {
+          this.sprite.setVisible(false);
+          this.shadow.setVisible(false);
+        },
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sincronização visual
+  // ---------------------------------------------------------------------------
+
+  /** @private */
+  _syncVisuals() {
+    const logical = this.ai.movement.position;
+    const world = gridToWorld(logical.x, logical.y);
+    const baseDepth = (logical.x + logical.y) * DEPTH_STEP + DEPTH_LAYERS.ENEMY;
+    const shadowOffset = this.definition.shadow.depthOffset;
+
+    this.sprite.setPosition(world.x, world.y).setDepth(baseDepth);
+    this.shadow
+      .setPosition(world.x, world.y + this.definition.shadow.offsetY)
+      .setDepth(baseDepth + shadowOffset);
+
+    const barDepth = baseDepth + 0.6;
+    const barY = world.y + this.definition.hpBar.offsetY;
+    this.hpBarBg.setPosition(world.x, barY).setDepth(barDepth);
+    this.hpBarFill.setPosition(world.x + this.definition.hpBar.fillOffsetX, barY).setDepth(barDepth + 0.01);
+  }
+
+  /** @private */
+  _updateAnimation() {
+    if (!this.alive) return;
+    if (this._attackTimer > 0) return;
+
+    const movement = this.ai.movement;
+    const state = movement.isMoving ? 'walk' : 'idle';
+    const key = skeletonAnimationKey(state, movement.direction);
+    if (key !== this._animationKey) {
+      this._animationKey = key;
+      this.sprite.play(key, true);
+    }
+  }
+
+  /** @private */
+  _refreshHpBar() {
+    const hpBar = this.definition.hpBar;
+    const fraction = hpFraction(this.stats);
+    const visible = this.alive && fraction > 0;
+    this.hpBarFill.setVisible(visible);
+    this.hpBarFill.setScale(Math.max(0, fraction), 1);
+    this.hpBarBg.setVisible(this.alive);
+    if (visible) {
+      const color = fraction <= hpBar.lowThreshold ? hpBar.lowColor : hpBar.highColor;
+      this.hpBarFill.setTint(color);
+    }
+  }
+}

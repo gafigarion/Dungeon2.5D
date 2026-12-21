@@ -132,6 +132,21 @@ export class HeroMovement {
   }
 
   /**
+   * Interrompe imediatamente qualquer passo em andamento, posicionando o
+   * personagem no centro da célula de destino do passo (`to`). É usada em
+   * mortes/derrota, quando não faz sentido concluir a interpolação visual.
+   *
+   * @returns {boolean} true se havia passo em andamento ou fila pendente.
+   */
+  halt() {
+    const hadRoute = this.isMoving || this.queue.length > 0;
+    this.queue = [];
+    this.from = { x: this.to.x, y: this.to.y };
+    this.progress = 0;
+    return hadRoute;
+  }
+
+  /**
    * Avança a simulação. Aceita deltas grandes (ex.: após uma aba em segundo
    * plano) e conclui quantos passos forem necessários no intervalo.
    *

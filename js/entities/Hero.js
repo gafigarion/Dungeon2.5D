@@ -1,7 +1,10 @@
 /**
  * Entidade visual do herói: sprite com animação direcional, sombra e sincronia
- * com o modelo puro de movimento (HeroMovement).
+ * com o modelo puro de movimento (HeroMovement). Também cuida do feedback
+ * visual de combate (ataque, clarão ao sofrer dano e estado derrotado).
  */
+
+import Phaser from 'phaser';
 
 import {
   DEPTH_LAYERS,
@@ -10,6 +13,7 @@ import {
 } from '../config/gridConfig.js';
 import { HERO_SHADOW } from '../config/sceneConfig.js';
 import { heroAnimationKey } from '../config/animations.js';
+import { COMBAT_CONFIG } from '../config/combatConfig.js';
 import { gridToWorld } from '../systems/isoMath.js';
 
 export class Hero {
@@ -21,6 +25,12 @@ export class Hero {
     this.scene = scene;
     this.movement = movement;
     this._animationKey = null;
+    /** Tempo restante (s) da animação de ataque em andamento. */
+    this._attackTimer = 0;
+    /** Token incrementado a cada clarão para descartar limpezas antigas. */
+    this._flashToken = 0;
+    /** Estado terminal da Etapa 2: bloqueia movimento e troca o visual. */
+    this.defeated = false;
 
     const start = gridToWorld(movement.position.x, movement.position.y);
     this.shadow = scene.add
@@ -43,15 +53,21 @@ export class Hero {
 
   /**
    * Avança o modelo de movimento e atualiza sprite, sombra e animação.
+   * Quando derrotado, apenas mantém o sprite sincronizado (sem andar).
    *
    * @param {number} deltaMs Tempo transcorrido desde o último quadro (ms).
    */
   update(deltaMs) {
-    if (deltaMs > 0) {
-      // Limita deltas muito grandes (ex.: aba voltando do segundo plano) para
-      // evitar saltos visualmente bruscos; o movimento continua no quadro seguinte.
-      const clampedSeconds = Math.min(deltaMs, 250) / 1000;
-      this.movement.update(clampedSeconds);
+    const deltaSeconds = Math.min(Math.max(deltaMs, 0), 250) / 1000;
+    if (deltaSeconds > 0) {
+      if (this._attackTimer > 0) {
+        this._attackTimer = Math.max(0, this._attackTimer - deltaSeconds);
+      }
+      if (!this.defeated) {
+        // Limita deltas muito grandes (ex.: aba voltando do segundo plano) para
+        // evitar saltos visualmente bruscos; o movimento continua no quadro seguinte.
+        this.movement.update(deltaSeconds);
+      }
     }
     this._sync();
   }
@@ -69,10 +85,61 @@ export class Hero {
     return this.movement.isMoving;
   }
 
+  /** @returns {boolean} true enquanto a animação de ataque está tocando. */
+  get isAttacking() {
+    return this._attackTimer > 0;
+  }
+
   /**
    * Impede o avanço do modelo, mas mantém o sprite visível (usado em pausas).
    */
   refresh() {
+    this._sync();
+  }
+
+  /**
+   * Toca uma única vez a animação de ataque na direção do golpe. A posição
+   * continua sincronizada normalmente enquanto o ataque é exibido.
+   *
+   * @param {string} direction Direção isométrica do ataque (se, sw, ne, nw).
+   */
+  playAttack(direction) {
+    if (this.defeated) return;
+    const key = heroAnimationKey('attack', direction);
+    this._attackTimer = COMBAT_CONFIG.heroAttackAnimationSeconds;
+    this._animationKey = key;
+    this.sprite.play(key, true);
+  }
+
+  /**
+   * Aplica um clarão avermelhado breve ao sofrer dano.
+   *
+   * @param {{color?: number, durationMs?: number}} [options]
+   */
+  flashHit({ color = COMBAT_CONFIG.heroHitTint, durationMs = COMBAT_CONFIG.heroHitFlashMs } = {}) {
+    if (!this.sprite) return;
+    const token = ++this._flashToken;
+    this.sprite.setTintMode(Phaser.TintModes.FILL);
+    this.sprite.setTint(color);
+    this.scene.time.delayedCall(durationMs, () => {
+      if (token !== this._flashToken || !this.sprite) return;
+      this.sprite.clearTint();
+    });
+  }
+
+  /**
+   * Marca o herói como derrotado: interrompe o passo atual e congela a pose.
+   * A cena fica responsável por bloquear ordens e exibir o overlay de derrota.
+   */
+  markDefeated() {
+    if (this.defeated) return;
+    this.defeated = true;
+    this._attackTimer = 0;
+    this._flashToken += 1;
+    this.movement.halt();
+    this.sprite.clearTint();
+    this.sprite.anims.stop();
+    this.sprite.setAlpha(0.72);
     this._sync();
   }
 
@@ -86,6 +153,9 @@ export class Hero {
     this.shadow
       .setPosition(world.x, world.y + HERO_SHADOW.offsetY)
       .setDepth(baseDepth + HERO_SHADOW.depthOffset);
+
+    if (this.defeated) return;
+    if (this._attackTimer > 0) return;
 
     const state = this.movement.isMoving ? 'walk' : 'idle';
     const animationKey = heroAnimationKey(state, this.movement.direction);

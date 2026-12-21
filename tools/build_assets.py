@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.art.enemy import generate_enemy_assets  # noqa: E402
 from tools.art.hero import generate_hero_assets  # noqa: E402
 from tools.art.props import generate_prop_assets  # noqa: E402
 from tools.art.tiles import generate_tile_assets  # noqa: E402
@@ -27,6 +28,7 @@ def main() -> int:
     generated += generate_tile_assets(assets_dir)
     generated += generate_prop_assets(assets_dir)
     generated += generate_hero_assets(assets_dir)
+    generated += generate_enemy_assets(assets_dir)
     for path in generated:
         print(f"gerado: {path}")
     print(f"total: {len(generated)} arquivos")

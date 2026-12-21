@@ -92,4 +92,22 @@ export const DUNGEON_ONE = Object.freeze({
     Object.freeze({ x: 16, y: 14 }),
     Object.freeze({ x: 16, y: 16 }),
   ]),
+  /**
+   * Inimigos da Etapa 2. O esqueleto guarda a Cripta (sudeste) e patrulha
+   * entre os pontos informados; `facing` é a direção inicial do campo de visão.
+   */
+  enemies: Object.freeze([
+    Object.freeze({
+      type: 'skeleton',
+      x: 20,
+      y: 14,
+      facing: 'nw',
+      patrol: Object.freeze([
+        Object.freeze({ x: 20, y: 15 }),
+        Object.freeze({ x: 17, y: 14 }),
+        Object.freeze({ x: 20, y: 12 }),
+        Object.freeze({ x: 22, y: 13 }),
+      ]),
+    }),
+  ]),
 });

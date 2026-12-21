@@ -118,3 +118,28 @@ test('rótulos de interface cobrem os tipos usados no mapa', () => {
     assert.ok(TILE_LABELS[type], `rótulo ausente para ${type}`);
   }
 });
+
+test('inimigos da Cripta: esqueleto na Cripta com patrulha alcançável', () => {
+  const map = new DungeonMap(DUNGEON_ONE);
+  assert.equal(map.enemies.length, 1);
+  const [enemy] = map.enemies;
+  assert.equal(enemy.id, 'skeleton-0');
+  assert.equal(enemy.type, 'skeleton');
+  assert.equal(enemy.x, 20);
+  assert.equal(enemy.y, 14);
+  assert.equal(enemy.facing, 'nw');
+  assert.equal(map.isWalkable(enemy.x, enemy.y), true);
+  assert.notDeepEqual({ x: enemy.x, y: enemy.y }, map.heroStart);
+  assert.equal(enemy.patrol.length >= 2, true);
+
+  for (const point of enemy.patrol) {
+    assert.equal(map.isWalkable(point.x, point.y), true, `waypoint (${point.x}, ${point.y})`);
+    const path = findPath(map, { x: enemy.x, y: enemy.y }, point);
+    assert.ok(path, `rota até o waypoint (${point.x}, ${point.y})`);
+  }
+
+  // A célula inicial do esqueleto continua sendo piso livre no mapa estático;
+  // o bloqueio dinâmico fica a cargo do navegador/IA.
+  assert.equal(map.isWalkable(20, 14), true);
+  assert.equal(map.enemies[0].definition.stats.maxHp, 60);
+});

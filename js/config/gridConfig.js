@@ -50,6 +50,8 @@ export const DEPTH_LAYERS = Object.freeze({
   TORCH_FLAME: 3.5,
   PORTAL_GLOW: 3.6,
   PROP: 4,
+  /** Inimigos ficam logo atrás do herói na mesma célula lógica. */
+  ENEMY: 4.8,
   HERO: 5,
   BLOCKED_MARKER: 100000,
 });

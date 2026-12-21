@@ -170,3 +170,70 @@ test('aceita legenda e catálogo de objetos personalizados', () => {
   assert.equal(map.getTile(1, 1).decal, 'moss');
   assert.equal(map.getTile(1, 1).walkable, true);
 });
+
+test('inimigos: valida posição, direção, patrulha e gera ids estáveis', () => {
+  const map = new DungeonMap(makeData({
+    enemies: [
+      { type: 'skeleton', x: 3, y: 1, facing: 'sw', patrol: [{ x: 1, y: 1 }, { x: 3, y: 3 }] },
+      { type: 'skeleton', x: 1, y: 1 },
+    ],
+  }));
+  assert.equal(map.enemies.length, 2);
+
+  const [first, second] = map.enemies;
+  assert.equal(first.id, 'skeleton-0');
+  assert.equal(first.type, 'skeleton');
+  assert.equal(first.x, 3);
+  assert.equal(first.y, 1);
+  assert.equal(first.facing, 'sw');
+  assert.deepEqual(first.patrol, [{ x: 1, y: 1 }, { x: 3, y: 3 }]);
+  assert.equal(Object.isFrozen(first), true);
+  assert.equal(Object.isFrozen(first.patrol), true);
+  assert.ok(first.definition && first.definition.id === 'skeleton');
+
+  assert.equal(second.id, 'skeleton-1');
+  assert.equal(second.facing, 'se', 'direção padrão');
+  assert.deepEqual(second.patrol, []);
+});
+
+test('erros de validação de inimigos', () => {
+  assert.throws(() => new DungeonMap(makeData({ enemies: 'x' })), /"enemies" deve ser uma lista/);
+  assert.throws(() => new DungeonMap(makeData({ enemies: [{ type: 'dragao', x: 1, y: 1 }] })), /tipo de inimigo desconhecido/);
+  assert.throws(() => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 1.5, y: 1 }] })), /coordenadas inválidas/);
+  assert.throws(() => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 0, y: 1 }] })), /precisa ficar sobre um piso livre/);
+  assert.throws(() => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 1, y: 3 }] })), /não pode começar sobre o herói/);
+  assert.throws(
+    () => new DungeonMap(makeData({
+      enemies: [
+        { type: 'skeleton', x: 1, y: 1 },
+        { type: 'skeleton', x: 1, y: 1 },
+      ],
+    })),
+    /inimigos sobrepostos/,
+  );
+  assert.throws(
+    () => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 1, y: 1, facing: 'norte' }] })),
+    /direção inicial inválida/,
+  );
+  assert.throws(
+    () => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 1, y: 1, patrol: 'x' }] })),
+    /"patrol" do inimigo .* deve ser uma lista/,
+  );
+  assert.throws(
+    () => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 1, y: 1, patrol: [{ x: 0.5, y: 1 }] }] })),
+    /ponto de patrulha inválido/,
+  );
+  assert.throws(
+    () => new DungeonMap(makeData({ enemies: [{ type: 'skeleton', x: 1, y: 1, patrol: [{ x: 0, y: 1 }] }] })),
+    /ponto de patrulha .* precisa ficar sobre piso livre/,
+  );
+  // Objeto de cenário também bloqueia o piso para inimigo e patrulha.
+  assert.throws(
+    () => new DungeonMap(makeData({
+      objects: [{ type: 'barrel', x: 3, y: 1 }],
+      enemies: [{ type: 'skeleton', x: 3, y: 1 }],
+    })),
+    /precisa ficar sobre um piso livre/,
+  );
+  assert.equal(new DungeonMap(makeData()).enemies.length, 0, 'mapa sem inimigos continua válido');
+});

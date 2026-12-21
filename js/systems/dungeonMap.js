@@ -9,6 +9,7 @@ import {
   WALL_VARIANT_COUNT,
 } from '../config/mapConfig.js';
 import { PROP_TYPES } from '../config/props.js';
+import { ENEMY_TYPES } from '../config/enemyConfig.js';
 import { DIRECTION_DELTAS } from './directions.js';
 
 /**
@@ -34,10 +35,10 @@ export function cellKey(x, y) {
 
 export class DungeonMap {
   /**
-   * @param {object} data Dados do mapa (id, name, cols, rows, layout[], heroStart, objects[], torches[]).
-   * @param {{legend?: object, propTypes?: object}} [options] Sobrescritas para testes.
+   * @param {object} data Dados do mapa (id, name, cols, rows, layout[], heroStart, objects[], torches[], enemies[]).
+   * @param {{legend?: object, propTypes?: object, enemyTypes?: object}} [options] Sobrescritas para testes.
    */
-  constructor(data, { legend = MAP_LEGEND, propTypes = PROP_TYPES } = {}) {
+  constructor(data, { legend = MAP_LEGEND, propTypes = PROP_TYPES, enemyTypes = ENEMY_TYPES } = {}) {
     if (!data || typeof data !== 'object') {
       throw new Error('DungeonMap: dados do mapa ausentes.');
     }
@@ -54,17 +55,20 @@ export class DungeonMap {
     this.rows = data.rows;
     this.legend = legend;
     this.propTypes = propTypes;
+    this.enemyTypes = enemyTypes;
     this._blocked = new Set();
     this.tiles = [];
     this._grid = [];
     this.objects = [];
     this.torches = [];
+    this.enemies = [];
     this.exit = null;
 
     this._parseTiles(data.layout);
     this._placeObjects(data.objects ?? []);
     this._resolveTorches(data.torches ?? []);
     this._resolveHeroStart(data.heroStart);
+    this._resolveEnemies(data.enemies ?? []);
     this._freeze();
   }
 
@@ -231,6 +235,72 @@ export class DungeonMap {
     this.heroStart = Object.freeze({ x: heroStart.x, y: heroStart.y, facing });
   }
 
+  /**
+   * Valida os inimigos iniciais e seus pontos de patrulha.
+   *
+   * Cada inimigo precisa começar sobre um piso livre (sem parede/objeto) e
+   * fora da célula inicial do herói. Os pontos de patrulha também precisam
+   * ficar sobre piso livre e dentro do mapa.
+   *
+   * @param {Array<{type: string, x: number, y: number, facing?: string, patrol?: Array<{x: number, y: number}>}>} enemies
+   * @private
+   */
+  _resolveEnemies(enemies) {
+    if (!Array.isArray(enemies)) {
+      throw new Error('DungeonMap: "enemies" deve ser uma lista.');
+    }
+    const usedStarts = new Set();
+    enemies.forEach((enemy, index) => {
+      const definition = this.enemyTypes[enemy?.type];
+      if (!definition) {
+        throw new Error(`DungeonMap: tipo de inimigo desconhecido "${enemy?.type}" (índice ${index}).`);
+      }
+      if (!Number.isInteger(enemy.x) || !Number.isInteger(enemy.y)) {
+        throw new Error(`DungeonMap: inimigo "${enemy.type}" com coordenadas inválidas.`);
+      }
+      if (!this.isWalkable(enemy.x, enemy.y)) {
+        throw new Error(`DungeonMap: inimigo "${enemy.type}" em (${enemy.x}, ${enemy.y}) precisa ficar sobre um piso livre.`);
+      }
+      if (enemy.x === this.heroStart.x && enemy.y === this.heroStart.y) {
+        throw new Error(`DungeonMap: inimigo "${enemy.type}" não pode começar sobre o herói em (${enemy.x}, ${enemy.y}).`);
+      }
+      const startKey = cellKey(enemy.x, enemy.y);
+      if (usedStarts.has(startKey)) {
+        throw new Error(`DungeonMap: inimigos sobrepostos em (${enemy.x}, ${enemy.y}).`);
+      }
+      usedStarts.add(startKey);
+
+      const facing = enemy.facing ?? 'se';
+      if (!DIRECTION_DELTAS[facing]) {
+        throw new Error(`DungeonMap: direção inicial inválida "${facing}" para o inimigo em (${enemy.x}, ${enemy.y}).`);
+      }
+
+      const patrolInput = enemy.patrol ?? [];
+      if (!Array.isArray(patrolInput)) {
+        throw new Error(`DungeonMap: "patrol" do inimigo em (${enemy.x}, ${enemy.y}) deve ser uma lista.`);
+      }
+      const patrol = patrolInput.map((point, patrolIndex) => {
+        if (!point || !Number.isInteger(point.x) || !Number.isInteger(point.y)) {
+          throw new Error(`DungeonMap: ponto de patrulha inválido (${patrolIndex}) do inimigo em (${enemy.x}, ${enemy.y}).`);
+        }
+        if (!this.isWalkable(point.x, point.y)) {
+          throw new Error(`DungeonMap: ponto de patrulha (${point.x}, ${point.y}) do inimigo em (${enemy.x}, ${enemy.y}) precisa ficar sobre piso livre.`);
+        }
+        return Object.freeze({ x: point.x, y: point.y });
+      });
+
+      this.enemies.push(Object.freeze({
+        id: `${enemy.type}-${index}`,
+        type: enemy.type,
+        x: enemy.x,
+        y: enemy.y,
+        facing,
+        patrol: Object.freeze(patrol),
+        definition,
+      }));
+    });
+  }
+
   /** Congela as estruturas públicas para evitar alterações acidentais. @private */
   _freeze() {
     this._grid.forEach((row) => Object.freeze(row));
@@ -239,6 +309,7 @@ export class DungeonMap {
     Object.freeze(this.tiles);
     Object.freeze(this.objects);
     Object.freeze(this.torches);
+    Object.freeze(this.enemies);
   }
 
   /**

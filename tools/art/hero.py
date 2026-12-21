@@ -1,8 +1,9 @@
 """Geração procedural do spritesheet do herói (pixel art original).
 
 Layout dos arquivos (um por estado):
-- hero_idle.png : 4 colunas (quadros) x 4 linhas (direções), 64x80 por quadro.
-- hero_walk.png : 6 colunas (quadros) x 4 linhas (direções), 64x80 por quadro.
+- hero_idle.png   : 4 colunas (quadros) x 4 linhas (direções), 64x80 por quadro.
+- hero_walk.png   : 6 colunas (quadros) x 4 linhas (direções), 64x80 por quadro.
+- hero_attack.png : 4 colunas (quadros) x 4 linhas (direções), 64x80 por quadro.
 
 Ordem das linhas: sudeste (frente/direita), sudoeste (frente/esquerda),
 nordeste (costas/direita), noroeste (costas/esquerda).
@@ -438,11 +439,129 @@ def _draw_head_back(draw: ImageDraw.ImageDraw, bob: int) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Ataque (4 quadros): preparação, corte, acompanhamento e recuperação
+# ---------------------------------------------------------------------------
+
+# (mão_x, mão_y, ângulo da lâmina em graus, bob do tronco, caimento da túnica,
+#  perna da frente dx, perna de trás dx, braço livre dx, braço livre dy)
+ATTACK_POSES = (
+    (44, 31, -62, -1, 0, 0, 0, 0, 0),
+    (43, 34, 16, 0, 1, 1, -1, -1, -1),
+    (46, 40, 56, 1, 2, 2, -1, -2, 0),
+    (46, 46, 78, 0, 1, 1, 0, -1, 0),
+)
+
+
+def _draw_oriented_sword(draw: ImageDraw.ImageDraw, hx: float, hy: float, angle_deg: float, length: float = 21.0) -> None:
+    """Desenha a espada girada a partir da mão, com guarda, pomo e mão fechada."""
+    rad = math.radians(angle_deg)
+    ux, uy = math.cos(rad), math.sin(rad)
+    px, py = -uy, ux
+
+    def pt(along: float, side: float) -> tuple[float, float]:
+        return (hx + ux * along + px * side, hy + uy * along + py * side)
+
+    # Lâmina: base larga, ombros e ponta afilada.
+    blade = [
+        pt(3.0, 2.6),
+        pt(length * 0.55, 2.2),
+        pt(length, 0.0),
+        pt(length * 0.55, -2.2),
+        pt(3.0, -2.6),
+    ]
+    pixel_poly(draw, blade, fill=rgba_local(STEEL), outline=OUTLINE)
+    pixel_line(draw, [pt(4.0, 1.5), pt(length * 0.6, 1.2), pt(length - 2.0, 0.2)], fill=rgba_local(STEEL_LIGHT))
+    pixel_line(draw, [pt(3.5, -1.6), pt(length * 0.55, -1.4), pt(length - 3.0, -0.3)], fill=rgba_local(STEEL_DARK))
+    tip = pt(length - 1.0, 0.0)
+    draw.point((round(tip[0]), round(tip[1])), fill=rgba_local(STEEL_LIGHT))
+
+    # Guarda (cruzeta) perpendicular à lâmina.
+    pixel_line(draw, [pt(2.4, 4.2), pt(2.4, -4.2)], fill=OUTLINE, width=4)
+    pixel_line(draw, [pt(2.4, 3.4), pt(2.4, -3.4)], fill=rgba_local(GOLD_BASE), width=2)
+    pale = pt(2.4, 1.2)
+    draw.point((round(pale[0]), round(pale[1])), fill=rgba_local(GOLD_PALE))
+
+    # Cabo e pomo.
+    pixel_line(draw, [pt(-3.2, 0), pt(2.6, 0)], fill=OUTLINE, width=4)
+    pixel_line(draw, [pt(-2.8, 0), pt(2.2, 0)], fill=rgba_local(LEATHER_DARK), width=2)
+    pommel = pt(-4.4, 0)
+    pou_x, pou_y = round(pommel[0]), round(pommel[1])
+    draw.ellipse((pou_x - 2, pou_y - 2, pou_x + 2, pou_y + 2), fill=rgba_local(GOLD_BASE), outline=OUTLINE)
+    draw.point((pou_x - 1, pou_y - 1), fill=rgba_local(GOLD_PALE))
+
+    # Mão fechada sobre o cabo.
+    mx, my = round(hx), round(hy)
+    draw.ellipse((mx - 3, my - 3, mx + 3, my + 3), fill=rgba_local(SKIN), outline=OUTLINE)
+    draw.point((mx - 1, my - 2), fill=rgba_local(SKIN_LIGHT))
+    draw.point((mx + 1, my + 2), fill=rgba_local(SKIN_SHADOW))
+
+
+def _render_attack_frame(view: str, index: int) -> Image.Image:
+    image, draw = new_canvas(FRAME_WIDTH, FRAME_HEIGHT)
+    front = view == "front"
+    hand_x, hand_y, angle, bob, sway, front_dx, back_dx, free_dx, free_dy = ATTACK_POSES[index]
+    hand_y += bob
+
+    # Sombra fixa no piso.
+    draw.ellipse((17, 69, 48, 78), fill=SHADOW)
+
+    # Pernas em base de golpe (afastadas).
+    _draw_leg(draw, 27, back_dx, 0, front_leg=False, back_view=not front)
+    _draw_leg(draw, 36, front_dx, 0, front_leg=True, back_view=not front)
+
+    # Braço livre acompanha o impulso do corpo.
+    ax0, ay0 = 23, 36 + bob
+    elbow_free = (19 + free_dx * 0.6 - 1, 43 + bob + free_dy * 0.5)
+    wrist_free = (20 + free_dx - 2, 48 + bob + free_dy)
+    cuffs_free = ((wrist_free[0] - 2, wrist_free[1] - 2), (wrist_free[0] + 2, wrist_free[1] + 1))
+    _draw_arm(
+        draw,
+        [(ax0, ay0), elbow_free, wrist_free],
+        cuffs_free,
+        (20 + free_dx - 2, 51 + bob + free_dy),
+        darker=True,
+    )
+
+    # Túnica.
+    if front:
+        _draw_tunic_front(draw, bob, sway)
+    else:
+        _draw_tunic_back(draw, bob, sway)
+
+    # Espada e braço armado.
+    _draw_oriented_sword(draw, hand_x, hand_y, angle)
+    rad = math.radians(angle)
+    ux, uy = math.cos(rad), math.sin(rad)
+    px, py = -uy, ux
+    wrist = (hand_x - ux * 2.0, hand_y - uy * 2.0)
+    shoulder = (40, 36 + bob)
+    dx = wrist[0] - shoulder[0]
+    dy = wrist[1] - shoulder[1]
+    elbow = (shoulder[0] + dx * 0.45 + 1.5, shoulder[1] + dy * 0.45 + 0.5)
+    cuffs = (
+        (wrist[0] + px * 2.2, wrist[1] + py * 2.2),
+        (wrist[0] - px * 2.2, wrist[1] - py * 2.2),
+    )
+    _draw_arm_blade_sleeve(draw, [shoulder, elbow, wrist], cuffs)
+
+    # Cabeça.
+    if front:
+        _draw_head_front(draw, bob)
+    else:
+        _draw_head_back(draw, bob)
+
+    return image
+
+
+# ---------------------------------------------------------------------------
 # Montagem de um quadro
 # ---------------------------------------------------------------------------
 
 def _render_frame(view: str, mode: str, index: int) -> Image.Image:
-    """view: 'front' ou 'back'; mode: 'idle' ou 'walk'."""
+    """view: 'front' ou 'back'; mode: 'idle', 'walk' ou 'attack'."""
+    if mode == "attack":
+        return _render_attack_frame(view, index)
+
     image, draw = new_canvas(FRAME_WIDTH, FRAME_HEIGHT)
     front = view == "front"
 
@@ -504,7 +623,7 @@ def _draw_arm_blade_sleeve(draw: ImageDraw.ImageDraw, points: list[tuple[float, 
 
 
 def _build_sheet(mode: str) -> Image.Image:
-    frame_count = 4 if mode == "idle" else 6
+    frame_count = 4 if mode in ("idle", "attack") else 6
     sheet = Image.new("RGBA", (FRAME_WIDTH * frame_count, FRAME_HEIGHT * 4), (0, 0, 0, 0))
     for row, direction in enumerate(HERO_DIRECTIONS):
         view = "front" if direction in ("se", "sw") else "back"
@@ -520,7 +639,7 @@ def _build_sheet(mode: str) -> Image.Image:
 def generate_hero_assets(assets_dir: Path) -> list[str]:
     generated: list[str] = []
     characters_dir = assets_dir / "characters"
-    for mode in ("idle", "walk"):
+    for mode in ("idle", "walk", "attack"):
         path = characters_dir / f"hero_{mode}.png"
         save_png(_build_sheet(mode), path)
         generated.append(str(path.relative_to(assets_dir.parent)))

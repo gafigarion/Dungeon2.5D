@@ -2,6 +2,9 @@
  * Orquestração pura entre cliques de destino, A* e o modelo de movimento.
  * Não depende do Phaser: recebe um mapa (DungeonMap), um HeroMovement e uma
  * função de busca de caminho, e devolve o resultado da intenção de movimento.
+ *
+ * `isOccupied` permite bloquear células ocupadas por inimigos vivos sem
+ * alterar o mapa estático nem o A*.
  */
 
 import { findPath } from './pathfinder.js';
@@ -17,18 +20,53 @@ export const MOVE_STATUS = Object.freeze({
 
 export class HeroNavigator {
   /**
-   * @param {{map: object, movement: object, pathfinder?: Function}} dependencies
+   * @param {{
+   *   map: object,
+   *   movement: object,
+   *   pathfinder?: Function,
+   *   isOccupied?: ((x: number, y: number) => boolean) | null,
+   * }} dependencies
    */
-  constructor({ map, movement, pathfinder = findPath }) {
+  constructor({ map, movement, pathfinder = findPath, isOccupied = null }) {
     this.map = map;
     this.movement = movement;
     this.pathfinder = pathfinder;
+    this.isOccupied = typeof isOccupied === 'function' ? isOccupied : null;
+  }
+
+  /**
+   * A célula pode ser ocupada pelo herói agora? (piso livre e sem inimigo)
+   *
+   * @param {number} x
+   * @param {number} y
+   * @returns {boolean}
+   * @private
+   */
+  _isFree(x, y) {
+    if (!this.map.isWalkable(x, y)) return false;
+    return !(this.isOccupied && this.isOccupied(x, y));
+  }
+
+  /**
+   * Grade efetiva usada pelo A*: o mapa estático com as células ocupadas
+   * bloqueadas. Quando não há ocupantes, o próprio mapa é reutilizado.
+   *
+   * @returns {{cols: number, rows: number, isWalkable: (x: number, y: number) => boolean}}
+   * @private
+   */
+  _grid() {
+    if (!this.isOccupied) return this.map;
+    return {
+      cols: this.map.cols,
+      rows: this.map.rows,
+      isWalkable: (x, y) => this._isFree(x, y),
+    };
   }
 
   /**
    * Tenta iniciar (ou substituir) a rota do herói até a célula clicada.
    *
-   * - Célula bloqueada: não altera a rota atual; retorna BLOCKED.
+   * - Célula bloqueada (ou ocupada por inimigo): não altera a rota atual; retorna BLOCKED.
    * - Célula atual (parado): retorna ARRIVED sem alterar nada.
    * - Célula de referência durante um passo: conclui o passo e para (ARRIVING).
    * - Sem rota possível: não altera a rota atual; retorna UNREACHABLE.
@@ -43,7 +81,7 @@ export class HeroNavigator {
     }
     const target = { x: goal.x, y: goal.y };
 
-    if (!this.map.isWalkable(target.x, target.y)) {
+    if (!this._isFree(target.x, target.y)) {
       return { status: MOVE_STATUS.BLOCKED, target, path: null };
     }
 
@@ -56,7 +94,7 @@ export class HeroNavigator {
       return { status: MOVE_STATUS.ARRIVED, target, path: [start] };
     }
 
-    const path = this.pathfinder(this.map, start, target);
+    const path = this.pathfinder(this._grid(), start, target);
     if (!path) {
       return { status: MOVE_STATUS.UNREACHABLE, target, path: null };
     }

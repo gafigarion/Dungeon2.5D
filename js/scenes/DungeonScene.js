@@ -1,9 +1,11 @@
 /**
- * Cena principal da dungeon (Etapa 1 — Fundação).
+ * Cena principal da dungeon (Etapa 2 — Combate).
  *
- * Monta o cenário isométrico a partir do DungeonMap, cria o herói e traduz
- * cliques/teclas em intenções de movimento. As regras (colisão, A*, interpolação)
- * vivem nos sistemas puros; esta cena apenas adapta entrada, desenho e câmera.
+ * Monta o cenário isométrico a partir do DungeonMap, cria o herói e o
+ * esqueleto (IA + entidade visual) e traduz cliques/teclas em ordens de
+ * movimento ou ataque. As regras (colisão, A*, interpolação, visão, IA e
+ * combate) vivem nos sistemas puros; esta cena apenas adapta entrada, desenho,
+ * câmera e feedback (HUD, números flutuantes, tremor e animações).
  */
 
 import Phaser from 'phaser';
@@ -15,6 +17,7 @@ import {
   WALL_ORIGIN_Y,
 } from '../config/gridConfig.js';
 import { MOVEMENT_CONFIG } from '../config/movementConfig.js';
+import { COMBAT_CONFIG, HERO_COMBAT_STATS } from '../config/combatConfig.js';
 import {
   AMBIENCE_CONFIG,
   CELL_OCCLUSION,
@@ -38,28 +41,46 @@ import {
   gridToWorld,
 } from '../systems/isoMath.js';
 import { CameraController } from '../systems/cameraController.js';
+import { SkeletonAI, AI_EVENTS, AI_STATE_LABELS } from '../systems/skeletonAI.js';
+import { HeroCombatController, HERO_COMBAT_EVENTS } from '../systems/heroCombat.js';
+import { resolveAttack } from '../systems/combat.js';
+import { createStats } from '../systems/stats.js';
 import { Hero } from '../entities/Hero.js';
+import { Skeleton } from '../entities/Skeleton.js';
 import { formatCell } from '../ui/hud.js';
+
+/** Altura (px do mundo) do ponto de impacto em relação aos pés do personagem. */
+const HIT_SPARK_OFFSET_Y = 34;
 
 export class DungeonScene extends Phaser.Scene {
   constructor() {
     super({ key: 'DungeonScene' });
     this.routeDots = [];
     this.wallOccluders = [];
+    this.enemies = [];
     this._wallOccluderByKey = new Map();
     this._routeSignature = null;
     this._targetSignature = null;
     this._lastHudSnapshot = '';
     this._wasMoving = false;
     this._unbindHud = null;
+    this.heroStats = null;
+    this.heroCombat = null;
+    this.defeated = false;
+    this._restarting = false;
   }
 
   /** @override */
   create() {
     this.hud = this.registry.get('hud') ?? null;
+    this.defeated = false;
+    this._restarting = false;
+    this.hud?.hideDefeat();
+    this.hud?.clearFloatingTexts();
 
     // --- Modelos puros -----------------------------------------------------
     this.map = new DungeonMap(DUNGEON_ONE);
+    this.heroStats = createStats(HERO_COMBAT_STATS);
     this.movement = new HeroMovement({
       x: this.map.heroStart.x,
       y: this.map.heroStart.y,
@@ -67,6 +88,11 @@ export class DungeonScene extends Phaser.Scene {
       tileDuration: MOVEMENT_CONFIG.stepDurationSeconds,
     });
     this.navigator = new HeroNavigator({
+      map: this.map,
+      movement: this.movement,
+      isOccupied: (x, y) => this._isCellOccupiedByEnemy(x, y),
+    });
+    this.heroCombat = new HeroCombatController({
       map: this.map,
       movement: this.movement,
     });
@@ -89,8 +115,9 @@ export class DungeonScene extends Phaser.Scene {
     this._createTorches();
     this._createAmbience();
 
-    // --- Herói e marcadores ------------------------------------------------
+    // --- Herói, inimigos e marcadores --------------------------------------
     this.hero = new Hero(this, this.movement);
+    this.enemies = this.map.enemies.map((data) => this._createEnemy(data));
     this._createMarkers();
     this._updateWallOcclusion(1);
 
@@ -110,7 +137,7 @@ export class DungeonScene extends Phaser.Scene {
     if (this.hud) {
       this.hud.setMapName(`${this.map.name} · ${this.map.cols}×${this.map.rows}`);
       this.hud.setHover('Mova o cursor sobre o mapa', null);
-      this.hud.setStatus('Clique em um piso livre para mover o herói.', {
+      this.hud.setStatus('Clique em um piso livre para mover ou no esqueleto para atacar.', {
         tone: 'info',
         durationMs: 4200,
       });
@@ -121,10 +148,314 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @override */
   update(_time, deltaMs) {
-    this.hero.update(deltaMs);
-    this._updateWallOcclusion(deltaMs / 1000);
+    const clampedMs = Math.min(Math.max(Number.isFinite(deltaMs) ? deltaMs : 0, 0), 250);
+    const dtSeconds = clampedMs / 1000;
+
+    if (this.defeated) {
+      this.hero.refresh();
+    } else {
+      this.hero.update(deltaMs);
+    }
+
+    this._updateEnemies(deltaMs, dtSeconds);
+
+    if (!this.defeated) {
+      const events = this.heroCombat.update(dtSeconds, {
+        getTarget: (id) => this._getCombatTarget(id),
+      });
+      this._handleHeroCombatEvents(events);
+    }
+
+    this._updateWallOcclusion(dtSeconds);
     this._syncRouteVisuals();
     this._refreshHud(false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Inimigos, IA e combate
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Instancia a IA pura e a entidade visual de um inimigo declarado no mapa.
+   * @param {object} data Registro de `map.enemies`.
+   * @returns {{id: string, type: string, definition: object, ai: SkeletonAI, entity: Skeleton, stats: object}}
+   * @private
+   */
+  _createEnemy(data) {
+    const definition = data.definition;
+    const ai = new SkeletonAI({
+      id: data.id,
+      x: data.x,
+      y: data.y,
+      facing: data.facing,
+      patrol: data.patrol,
+      map: this.map,
+      config: definition,
+    });
+    const stats = createStats(definition.stats);
+    const entity = new Skeleton(this, { ai, definition, stats });
+    return { id: data.id, type: data.type, definition, ai, entity, stats };
+  }
+
+  /**
+   * @param {string} id
+   * @returns {object | null}
+   * @private
+   */
+  _findEnemy(id) {
+    return this.enemies.find((enemy) => enemy.id === id) ?? null;
+  }
+
+  /**
+   * Células ocupadas por inimigos vivos bloqueiam o planejamento do herói.
+   * @param {number} x
+   * @param {number} y
+   * @returns {boolean}
+   * @private
+   */
+  _isCellOccupiedByEnemy(x, y) {
+    return this.enemies.some(
+      (enemy) => enemy.ai.alive && enemy.ai.cell.x === x && enemy.ai.cell.y === y,
+    );
+  }
+
+  /**
+   * Áreas de clique dinâmicas dos inimigos vivos (acompanham a interpolação).
+   * @returns {Array<object>}
+   * @private
+   */
+  _buildEnemyPickables() {
+    const pickables = [];
+    for (const enemy of this.enemies) {
+      const pickable = enemy.entity.buildPickable();
+      if (pickable) pickables.push(pickable);
+    }
+    return pickables;
+  }
+
+  /**
+   * Avança a IA de cada inimigo, resolve ataques emitidos e sincroniza o visual.
+   * @param {number} deltaMs
+   * @param {number} dtSeconds
+   * @private
+   */
+  _updateEnemies(deltaMs, dtSeconds) {
+    const heroContext = {
+      x: this.movement.cell.x,
+      y: this.movement.cell.y,
+      alive: !this.defeated,
+    };
+    for (const enemy of this.enemies) {
+      if (enemy.ai.alive) {
+        const events = enemy.ai.update(dtSeconds, { hero: heroContext });
+        for (const event of events) {
+          if (event.type === AI_EVENTS.ATTACK) this._handleEnemyAttack(enemy, event);
+        }
+      }
+      enemy.entity.update(deltaMs);
+    }
+  }
+
+  /**
+   * @param {string} id
+   * @returns {{cell: {x: number, y: number}, alive: boolean} | null}
+   * @private
+   */
+  _getCombatTarget(id) {
+    const enemy = this._findEnemy(id);
+    if (!enemy || !enemy.ai.alive || enemy.stats.hp <= 0) return null;
+    return { cell: enemy.ai.cell, alive: true };
+  }
+
+  /**
+   * Resolve o golpe do esqueleto contra o herói, com dano, feedback e derrota.
+   * @param {object} enemy
+   * @param {{direction: string, target: {x: number, y: number}}} event
+   * @private
+   */
+  _handleEnemyAttack(enemy, event) {
+    if (this.defeated) return;
+    enemy.entity.playAttack(event.direction);
+
+    const result = resolveAttack(enemy.stats, this.heroStats);
+    this.heroStats = result.defender;
+
+    const heroWorld = gridToWorld(this.movement.position.x, this.movement.position.y);
+    if (result.hit) {
+      this.hero.flashHit();
+      this.cameras.main.shake(COMBAT_CONFIG.cameraShakeMs, COMBAT_CONFIG.cameraShakeIntensity);
+      this._spawnHitSpark(heroWorld.x, heroWorld.y - HIT_SPARK_OFFSET_Y);
+      this._spawnFloatingText(`−${result.damage}`, heroWorld.x, heroWorld.y, {
+        tone: 'damage',
+        durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
+      });
+      this.hud?.setStatus(
+        `O esqueleto acertou você: −${result.damage} PV (${result.hpAfter}/${result.defender.maxHp}).`,
+        { tone: 'warn', durationMs: 1700 },
+      );
+    } else {
+      this._spawnFloatingText('Esquiva!', heroWorld.x, heroWorld.y, {
+        tone: 'miss',
+        durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
+      });
+      this.hud?.setStatus('Você desviou do ataque do esqueleto.', {
+        tone: 'info',
+        durationMs: 1400,
+      });
+    }
+
+    if (result.defeated) {
+      this._handleHeroDefeat();
+    } else {
+      this._refreshHud(true);
+    }
+  }
+
+  /**
+   * Consome os eventos do controlador de ataque do herói.
+   * @param {Array<object>} events
+   * @private
+   */
+  _handleHeroCombatEvents(events) {
+    for (const event of events) {
+      if (event.type === HERO_COMBAT_EVENTS.ATTACK) {
+        this._handleHeroAttack(event);
+      } else if (event.type === HERO_COMBAT_EVENTS.UNREACHABLE) {
+        const enemy = this._findEnemy(event.targetId);
+        if (enemy) {
+          this._showBlockedMarker(enemy.ai.cell.x, enemy.ai.cell.y);
+          this.hud?.setStatus(
+            `Sem rota até o esqueleto em ${formatCell(enemy.ai.cell)}.`,
+            { tone: 'warn' },
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Resolve o golpe do herói contra o esqueleto (dano, feedback, morte).
+   * @param {{targetId: string, direction: string}} event
+   * @private
+   */
+  _handleHeroAttack(event) {
+    const enemy = this._findEnemy(event.targetId);
+    this.hero.playAttack(event.direction);
+    if (!enemy || !enemy.ai.alive) {
+      this._refreshHud(true);
+      return;
+    }
+
+    const result = resolveAttack(this.heroStats, enemy.stats);
+    enemy.stats = result.defender;
+    enemy.entity.setStats(enemy.stats);
+
+    const sprite = enemy.entity.sprite;
+    const anchorX = sprite.x;
+    const anchorY = sprite.y;
+    if (result.hit) {
+      enemy.entity.flashHit();
+      this._spawnHitSpark(anchorX, anchorY - HIT_SPARK_OFFSET_Y);
+      this._spawnFloatingText(`−${result.damage}`, anchorX, anchorY, {
+        tone: 'damage',
+        durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
+      });
+    } else {
+      this._spawnFloatingText('Esquiva!', anchorX, anchorY, {
+        tone: 'miss',
+        durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
+      });
+    }
+
+    if (result.defeated) {
+      enemy.ai.kill();
+      enemy.entity.playDeath(event.direction);
+      this.hud?.setStatus(`${enemy.definition.name} derrotado!`, {
+        tone: 'good',
+        durationMs: 2400,
+      });
+    } else {
+      enemy.ai.onAttacked(this.movement.cell);
+      this.hud?.setStatus(
+        result.hit
+          ? `Você acertou o esqueleto: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
+          : 'O esqueleto desviou do ataque.',
+        { tone: result.hit ? 'good' : 'info', durationMs: 1700 },
+      );
+    }
+    this._refreshHud(true);
+  }
+
+  /**
+   * Encerra a cena de combate com a derrota do herói: bloqueia ações, mostra o
+   * estado "Derrotado" e o overlay de reinício.
+   * @private
+   */
+  _handleHeroDefeat() {
+    if (this.defeated) return;
+    this.defeated = true;
+    this.heroCombat.cancel();
+    this.hero.markDefeated();
+    this._hideCursor();
+    this._setTargetMarker(null);
+    this._resetRouteVisuals();
+    this._refreshHud(true);
+    this.hud?.showDefeat();
+    this.hud?.setStatus('Você foi derrotado. Pressione R para reiniciar.', {
+      tone: 'warn',
+      durationMs: 3200,
+    });
+  }
+
+  /**
+   * Reinicia a dungeon após a derrota (botão ou tecla R).
+   * @private
+   */
+  _restart() {
+    if (!this.defeated || this._restarting) return;
+    this._restarting = true;
+    this.hud?.hideDefeat();
+    this.hud?.clearFloatingTexts();
+    this.scene.restart();
+  }
+
+  /**
+   * @param {string} text
+   * @param {number} worldX
+   * @param {number} worldY
+   * @param {{tone?: string, durationMs?: number}} [options]
+   * @private
+   */
+  _spawnFloatingText(text, worldX, worldY, options = {}) {
+    if (!this.hud) return;
+    const camera = this.cameras.main;
+    const view = camera.worldView;
+    const screenX = (worldX - view.x) * camera.zoom;
+    const screenY =
+      (worldY - COMBAT_CONFIG.floatingTextOffsetY - view.y) * camera.zoom;
+    this.hud.spawnFloatingText(text, screenX, screenY, options);
+  }
+
+  /**
+   * @param {number} worldX
+   * @param {number} worldY
+   * @private
+   */
+  _spawnHitSpark(worldX, worldY) {
+    const spark = this.add
+      .image(worldX, worldY, 'fx_hit_spark')
+      .setDepth(DEPTH_LAYERS.BLOCKED_MARKER - 1)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(0.55);
+    this.tweens.add({
+      targets: spark,
+      scale: 1.05,
+      alpha: { from: 1, to: 0 },
+      angle: 24,
+      duration: 220,
+      ease: 'Quad.easeOut',
+      onComplete: () => spark.destroy(),
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -430,6 +761,7 @@ export class DungeonScene extends Phaser.Scene {
     if (keyboard) {
       keyboard.on('keydown-C', this._onRecenterKey, this);
       keyboard.on('keydown-ESC', this._onCancelKey, this);
+      keyboard.on('keydown-R', this._onRestartKey, this);
       keyboard.on('keydown-PLUS', this._onZoomInKey, this);
       keyboard.on('keydown-NUMPAD_ADD', this._onZoomInKey, this);
       keyboard.on('keydown-MINUS', this._onZoomOutKey, this);
@@ -447,7 +779,8 @@ export class DungeonScene extends Phaser.Scene {
       onCenter: () => this._recenter(),
       onZoomIn: () => this._zoomBy(1),
       onZoomOut: () => this._zoomBy(-1),
-      onCancel: () => this._cancelRoute(),
+      onCancel: () => this._cancelCurrentOrder(),
+      onRestart: () => this._restart(),
     });
   }
 
@@ -463,13 +796,32 @@ export class DungeonScene extends Phaser.Scene {
   /** @private */
   _onPointerDown(pointer) {
     if (pointer.rightButtonDown()) {
-      this._cancelRoute();
+      if (!this.defeated) this._cancelCurrentOrder();
       return;
     }
     if (!pointer.leftButtonDown()) return;
+    if (this.defeated) return;
 
     const world = this._worldPointFromPointer(pointer);
-    const target = resolvePointerTarget(this.map, world.x, world.y, this.pickables);
+    const target = resolvePointerTarget(
+      this.map,
+      world.x,
+      world.y,
+      this.pickables,
+      this._buildEnemyPickables(),
+    );
+
+    if (target.kind === 'enemy') {
+      this._requestAttackOrder(target);
+      return;
+    }
+
+    // Clicar em qualquer ponto do cenário (piso, parede ou fora do mapa)
+    // cancela uma ordem de ataque pendente; no piso, também inicia a rota.
+    if (this.heroCombat?.isTargeting) {
+      this.heroCombat.cancel();
+      this._refreshHud(true);
+    }
 
     if (target.kind === 'blocked') {
       this._showBlockedMarker(target.cell.x, target.cell.y);
@@ -486,6 +838,22 @@ export class DungeonScene extends Phaser.Scene {
 
     const result = this.navigator.requestMoveTo(target.cell);
     this._handleMoveResult(result, target.cell);
+  }
+
+  /**
+   * Registra uma ordem de ataque contra o inimigo clicado. Cada clique gera no
+   * máximo uma tentativa de ataque após a aproximação automática.
+   * @param {{enemyId: string, cell: {x: number, y: number}}} target
+   * @private
+   */
+  _requestAttackOrder(target) {
+    const enemy = this._findEnemy(target.enemyId);
+    if (!enemy || !enemy.ai.alive) return;
+    this.heroCombat.requestAttack(target.enemyId);
+    this._refreshHud(true);
+    this.hud?.setStatus(`Atacando o esqueleto em ${formatCell(enemy.ai.cell)}.`, {
+      tone: 'info',
+    });
   }
 
   /**
@@ -533,7 +901,13 @@ export class DungeonScene extends Phaser.Scene {
   /** @private */
   _onPointerMove(pointer) {
     const world = this._worldPointFromPointer(pointer);
-    const target = resolvePointerTarget(this.map, world.x, world.y, this.pickables);
+    const target = resolvePointerTarget(
+      this.map,
+      world.x,
+      world.y,
+      this.pickables,
+      this._buildEnemyPickables(),
+    );
     if (target.kind === 'outside') {
       this._hideCursor();
       this.hud?.setHover('Fora do mapa', null);
@@ -562,7 +936,12 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onCancelKey() {
-    this._cancelRoute();
+    if (!this.defeated) this._cancelCurrentOrder();
+  }
+
+  /** @private */
+  _onRestartKey() {
+    if (this.defeated) this._restart();
   }
 
   /** @private */
@@ -595,15 +974,23 @@ export class DungeonScene extends Phaser.Scene {
     this.cameraController.zoomBySteps(steps);
   }
 
-  /** @private */
-  _cancelRoute() {
+  /**
+   * Cancela tanto a ordem de ataque pendente quanto a rota de movimento.
+   * @private
+   */
+  _cancelCurrentOrder() {
+    const hadOrder = this.heroCombat?.cancel() ?? false;
     const hadRoute = this.navigator.cancel();
     this._syncRouteVisuals();
     this._refreshHud(true);
-    this.hud?.setStatus(
-      hadRoute ? 'Rota cancelada — concluindo o passo atual.' : 'Nenhuma rota ativa.',
-      { tone: hadRoute ? 'info' : 'warn', durationMs: 1800 },
-    );
+    let message = 'Nenhuma ordem ativa.';
+    if (hadOrder && hadRoute) message = 'Ordem de ataque e rota canceladas.';
+    else if (hadOrder) message = 'Ordem de ataque cancelada.';
+    else if (hadRoute) message = 'Rota cancelada — concluindo o passo atual.';
+    this.hud?.setStatus(message, {
+      tone: hadOrder || hadRoute ? 'info' : 'warn',
+      durationMs: 1800,
+    });
   }
 
   /** @private */
@@ -714,28 +1101,62 @@ export class DungeonScene extends Phaser.Scene {
     const position = this.movement.position;
     const displayCell = { x: Math.round(position.x), y: Math.round(position.y) };
     const remaining = isMoving ? this.movement.remainingCells.length : 0;
+    const targeting = Boolean(this.heroCombat?.isTargeting);
+
+    let stateLabel = 'Parado';
+    if (this.defeated) stateLabel = 'Derrotado';
+    else if (this.hero.isAttacking) stateLabel = 'Atacando';
+    else if (targeting) stateLabel = 'Em combate';
+    else if (isMoving) stateLabel = 'Andando';
+
+    const enemySummary = this.enemies
+      .map(
+        (enemy) =>
+          `${enemy.id}:${enemy.stats.hp}:${enemy.ai.state}:${enemy.ai.alive ? 1 : 0}`,
+      )
+      .join(',');
     const snapshot = [
       displayCell.x,
       displayCell.y,
       this.movement.direction,
       isMoving ? 1 : 0,
       remaining,
+      stateLabel,
+      this.heroStats?.hp ?? 0,
+      this.heroStats?.atk ?? 0,
+      this.heroStats?.def ?? 0,
+      this.heroStats?.eva ?? 0,
+      enemySummary,
     ].join('|');
 
     if (force || snapshot !== this._lastHudSnapshot) {
       this._lastHudSnapshot = snapshot;
       if (this.hud) {
         this.hud.setHero(displayCell, this.movement.direction);
-        this.hud.setState(isMoving ? 'Andando' : 'Parado');
+        this.hud.setState(stateLabel);
         this.hud.setRoute(
           isMoving
             ? `${remaining} ${remaining === 1 ? 'passo restante' : 'passos restantes'}`
             : '—',
         );
+        this.hud.setHeroVitals(this.heroStats);
+        const featured = this.enemies.find((enemy) => enemy.ai.alive) ?? this.enemies[0] ?? null;
+        if (featured) {
+          this.hud.setEnemyStatus({
+            name: featured.definition.name,
+            hp: featured.stats.hp,
+            maxHp: featured.stats.maxHp,
+            state: featured.ai.state,
+            stateLabel: AI_STATE_LABELS[featured.ai.state] ?? featured.ai.state,
+            alive: featured.ai.alive,
+          });
+        } else {
+          this.hud.setEnemyStatus(null);
+        }
       }
     }
 
-    if (this._wasMoving && !isMoving && this.hud) {
+    if (this._wasMoving && !isMoving && this.hud && !this.defeated && !targeting) {
       this.hud.setStatus(`Parado em ${formatCell(displayCell)}.`, {
         tone: 'good',
         durationMs: 1800,
@@ -762,6 +1183,7 @@ export class DungeonScene extends Phaser.Scene {
     if (keyboard) {
       keyboard.off('keydown-C', this._onRecenterKey, this);
       keyboard.off('keydown-ESC', this._onCancelKey, this);
+      keyboard.off('keydown-R', this._onRestartKey, this);
       keyboard.off('keydown-PLUS', this._onZoomInKey, this);
       keyboard.off('keydown-NUMPAD_ADD', this._onZoomInKey, this);
       keyboard.off('keydown-MINUS', this._onZoomOutKey, this);
@@ -771,5 +1193,9 @@ export class DungeonScene extends Phaser.Scene {
     this.scale.off(Phaser.Scale.Events.RESIZE, this._onResize, this);
     this.cameraController?.destroy();
     this.routeDots = [];
+    this.enemies = [];
+    this.heroCombat?.cancel();
+    this.hud?.clearFloatingTexts();
+    this.hud?.hideDefeat();
   }
 }

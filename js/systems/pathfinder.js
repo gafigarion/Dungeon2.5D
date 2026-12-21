@@ -159,6 +159,50 @@ export function findPath(grid, start, goal) {
 }
 
 /**
+ * Encontra a rota mais curta de `start` até qualquer célula ortogonalmente
+ * adjacente e transitável de `target`.
+ *
+ * Útil para aproximação corpo a corpo: o alvo ocupa a própria célula, então o
+ * atacante precisa parar em um vizinho livre. Se já estiver adjacente, devolve
+ * apenas `[start]`. Empates são resolvidos pela ordem fixa `DIRECTION_ORDER`
+ * ao redor do alvo, preservando o determinismo.
+ *
+ * @param {{cols: number, rows: number, isWalkable: (x: number, y: number) => boolean}} grid
+ * @param {{x: number, y: number}} start Célula inicial (deve ser transitável).
+ * @param {{x: number, y: number}} target Célula do alvo.
+ * @param {Function} [pathfinder=findPath] Busca usada para cada vizinho.
+ * @returns {Array<{x: number, y: number}> | null} Caminho completo (inclui `start`) ou null.
+ */
+export function findPathToAdjacent(grid, start, target, pathfinder = findPath) {
+  if (!grid || typeof grid.isWalkable !== 'function') {
+    throw new TypeError('findPathToAdjacent: a grade precisa implementar isWalkable(x, y).');
+  }
+  const valid = (cell) =>
+    cell && Number.isInteger(cell.x) && Number.isInteger(cell.y) &&
+    cell.x >= 0 && cell.y >= 0 && cell.x < grid.cols && cell.y < grid.rows;
+  if (!valid(start) || !valid(target)) return null;
+  if (!grid.isWalkable(start.x, start.y)) return null;
+
+  const distance = manhattanDistance(start, target);
+  if (distance <= 1) return [{ x: start.x, y: start.y }];
+
+  let best = null;
+  for (const direction of DIRECTION_ORDER) {
+    const delta = DIRECTION_DELTAS[direction];
+    const neighbor = { x: target.x + delta.x, y: target.y + delta.y };
+    if (!valid(neighbor) || !grid.isWalkable(neighbor.x, neighbor.y)) continue;
+    if (neighbor.x === start.x && neighbor.y === start.y) {
+      return [{ x: start.x, y: start.y }];
+    }
+    const candidate = pathfinder(grid, start, neighbor);
+    if (candidate && (best === null || candidate.length < best.length)) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+/**
  * Reconstrói o caminho a partir dos predecessores.
  *
  * @param {Int32Array} cameFrom Predecessor de cada célula.

@@ -47,9 +47,24 @@ export class Hud {
       hoverCell: doc.getElementById('hud-hover-cell'),
       zoom: doc.getElementById('hud-zoom'),
       toast: doc.getElementById('hud-toast'),
+      heroHpBar: doc.getElementById('hud-hero-hp-bar'),
+      heroHpFill: doc.getElementById('hud-hero-hp-fill'),
+      heroHpText: doc.getElementById('hud-hero-hp'),
+      heroAtk: doc.getElementById('hud-hero-atk'),
+      heroDef: doc.getElementById('hud-hero-def'),
+      heroEva: doc.getElementById('hud-hero-eva'),
+      enemyPanel: doc.getElementById('hud-enemy-panel'),
+      enemyName: doc.getElementById('hud-enemy-name'),
+      enemyState: doc.getElementById('hud-enemy-state'),
+      enemyHpBar: doc.getElementById('hud-enemy-hp-bar'),
+      enemyHpFill: doc.getElementById('hud-enemy-hp-fill'),
+      enemyHpText: doc.getElementById('hud-enemy-hp'),
+      floaters: doc.getElementById('hud-floaters'),
+      defeatOverlay: doc.getElementById('defeat-overlay'),
       buttons: Array.from(doc.querySelectorAll('#hud [data-action]')),
     };
     this._toastTimer = null;
+    this._floaterTimers = new Set();
   }
 
   /** Mostra o overlay de carregamento (estado inicial). */
@@ -104,7 +119,13 @@ export class Hud {
   /**
    * Associa os botões do HUD a callbacks.
    *
-   * @param {{onCenter?: Function, onZoomIn?: Function, onZoomOut?: Function, onCancel?: Function}} handlers
+   * @param {{
+   *   onCenter?: Function,
+   *   onZoomIn?: Function,
+   *   onZoomOut?: Function,
+   *   onCancel?: Function,
+   *   onRestart?: Function,
+   * }} handlers
    * @returns {Function} Função para remover os listeners.
    */
   bind(handlers = {}) {
@@ -113,6 +134,7 @@ export class Hud {
       'zoom-in': handlers.onZoomIn,
       'zoom-out': handlers.onZoomOut,
       cancel: handlers.onCancel,
+      restart: handlers.onRestart,
     };
     const listeners = [];
     for (const button of this.el.buttons) {
@@ -134,6 +156,123 @@ export class Hud {
   /** @param {string} name Nome do mapa. */
   setMapName(name) {
     if (this.el.mapName) this.el.mapName.textContent = name;
+  }
+
+  /**
+   * Atualiza o painel de vitais do herói (PV e atributos).
+   *
+   * @param {{maxHp: number, hp: number, atk: number, def: number, eva: number}} stats
+   */
+  setHeroVitals(stats) {
+    if (!stats) return;
+    const fraction = stats.maxHp > 0 ? Math.max(0, Math.min(1, stats.hp / stats.maxHp)) : 0;
+    if (this.el.heroHpFill) {
+      this.el.heroHpFill.style.width = `${(fraction * 100).toFixed(1)}%`;
+      this.el.heroHpFill.classList.toggle('is-low', fraction <= 0.3);
+    }
+    if (this.el.heroHpText) this.el.heroHpText.textContent = `${stats.hp}/${stats.maxHp}`;
+    if (this.el.heroHpBar) {
+      this.el.heroHpBar.setAttribute('aria-valuemax', String(stats.maxHp));
+      this.el.heroHpBar.setAttribute('aria-valuenow', String(stats.hp));
+    }
+    if (this.el.heroAtk) this.el.heroAtk.textContent = String(stats.atk);
+    if (this.el.heroDef) this.el.heroDef.textContent = String(stats.def);
+    if (this.el.heroEva) this.el.heroEva.textContent = `${stats.eva}%`;
+  }
+
+  /**
+   * Atualiza o painel do inimigo (nome, PV, estado da IA). Passe `null` para
+   * ocultar o painel quando não houver inimigos.
+   *
+   * @param {{
+   *   name: string,
+   *   hp: number,
+   *   maxHp: number,
+   *   state?: string,
+   *   stateLabel: string,
+   *   alive?: boolean,
+   * } | null} status
+   */
+  setEnemyStatus(status) {
+    const panel = this.el.enemyPanel;
+    if (!panel) return;
+    if (!status) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    panel.dataset.alive = status.alive === false ? 'false' : 'true';
+
+    const fraction = status.maxHp > 0 ? Math.max(0, Math.min(1, status.hp / status.maxHp)) : 0;
+    if (this.el.enemyName) this.el.enemyName.textContent = status.name;
+    if (this.el.enemyState) {
+      this.el.enemyState.textContent = status.stateLabel;
+      this.el.enemyState.dataset.state = status.state ?? '';
+    }
+    if (this.el.enemyHpFill) {
+      this.el.enemyHpFill.style.width = `${(fraction * 100).toFixed(1)}%`;
+      this.el.enemyHpFill.classList.toggle('is-low', fraction <= 0.35);
+    }
+    if (this.el.enemyHpText) this.el.enemyHpText.textContent = `${status.hp}/${status.maxHp}`;
+    if (this.el.enemyHpBar) {
+      this.el.enemyHpBar.setAttribute('aria-valuemax', String(status.maxHp));
+      this.el.enemyHpBar.setAttribute('aria-valuenow', String(status.hp));
+    }
+  }
+
+  /**
+   * Cria um número/texto flutuante sobre um ponto da tela (feedback de dano,
+   * esquiva etc.). A animação e a remoção são feitas via CSS/timer.
+   *
+   * @param {string} text Texto curto (ex.: "−12", "Esquiva!").
+   * @param {number} screenX Posição x em pixels da tela.
+   * @param {number} screenY Posição y em pixels da tela.
+   * @param {{tone?: 'damage'|'miss'|'defeat'|'info', durationMs?: number}} [options]
+   */
+  spawnFloatingText(text, screenX, screenY, { tone = 'damage', durationMs = 850 } = {}) {
+    const layer = this.el.floaters;
+    if (!layer || !Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
+    const node = this.doc.createElement('span');
+    const duration = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 850;
+    node.className = `float-text float-text--${tone}`;
+    node.textContent = text;
+    node.style.left = `${Math.round(screenX)}px`;
+    node.style.top = `${Math.round(screenY)}px`;
+    node.style.setProperty('--float-duration', `${duration}ms`);
+    layer.appendChild(node);
+
+    const timer = setTimeout(() => {
+      node.remove();
+      this._floaterTimers.delete(timer);
+    }, duration + 90);
+    this._floaterTimers.add(timer);
+  }
+
+  /** Remove todos os textos flutuantes e cancela seus timers. */
+  clearFloatingTexts() {
+    for (const timer of this._floaterTimers) clearTimeout(timer);
+    this._floaterTimers.clear();
+    const layer = this.el.floaters;
+    if (layer) {
+      while (layer.firstChild) layer.removeChild(layer.firstChild);
+    }
+  }
+
+  /** Exibe o overlay de derrota e foca o botão de reinício. */
+  showDefeat() {
+    const overlay = this.el.defeatOverlay;
+    if (!overlay) return;
+    overlay.hidden = false;
+    const button = overlay.querySelector?.('[data-action="restart"]');
+    button?.focus?.({ preventScroll: true });
+  }
+
+  /** Esconde o overlay de derrota (usado ao iniciar/reiniciar a cena). */
+  hideDefeat() {
+    const overlay = this.el.defeatOverlay;
+    if (!overlay) return;
+    overlay.hidden = true;
+    if (overlay.contains?.(this.doc.activeElement)) this.doc.activeElement.blur?.();
   }
 
   /**
@@ -200,5 +339,6 @@ export class Hud {
   destroy() {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = null;
+    this.clearFloatingTexts();
   }
 }

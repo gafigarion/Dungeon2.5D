@@ -6,6 +6,7 @@ import { DEPTH_LAYERS } from '../js/config/gridConfig.js';
 import { gridToWorld } from '../js/systems/isoMath.js';
 import { DungeonMap } from '../js/systems/dungeonMap.js';
 import {
+  buildEnemyPickable,
   buildPickables,
   buildSceneModel,
   cellDepth,
@@ -17,6 +18,7 @@ import {
   torchAnchor,
   wallTextureFor,
 } from '../js/systems/sceneModel.js';
+import { ENEMY_TYPES } from '../js/config/enemyConfig.js';
 
 const map = new DungeonMap(DUNGEON_ONE);
 
@@ -158,4 +160,60 @@ test('describeCell informa rótulos de parede, objeto, saída e piso', () => {
   assert.deepEqual(describeCell(map, 3, 6), { label: 'Selo da saída', walkable: true, inBounds: true });
   assert.deepEqual(describeCell(map, 4, 15), { label: 'Piso livre', walkable: true, inBounds: true });
   assert.deepEqual(describeCell(map, -1, 0), { label: 'Fora do mapa', walkable: false, inBounds: false });
+});
+
+test('inimigo vivo tem prioridade de clique sobre o piso e áreas de parede', () => {
+  const pickables = sortPickablesByDepth(buildPickables(map));
+  const skeleton = ENEMY_TYPES.skeleton;
+  const cell = { x: 20, y: 14 };
+  const center = gridToWorld(cell.x, cell.y);
+  const enemyPick = buildEnemyPickable({
+    enemyId: 'skeleton-0',
+    label: 'Esqueleto — 60/60 PV',
+    worldX: center.x,
+    worldY: center.y,
+    cellX: cell.x,
+    cellY: cell.y,
+    depth: cellDepth(cell.x, cell.y, DEPTH_LAYERS.ENEMY),
+    pick: skeleton.pick,
+  });
+
+  assert.equal(enemyPick.kind, 'enemy');
+  assert.equal(enemyPick.enemyId, 'skeleton-0');
+  assert.equal(enemyPick.depth, cellDepth(cell.x, cell.y, DEPTH_LAYERS.ENEMY));
+  assert.equal(pickableContains(enemyPick, center.x, center.y), true);
+  assert.equal(pickableContains(enemyPick, center.x + skeleton.pick.halfWidth + 1, center.y), false);
+  assert.equal(pickableContains(enemyPick, center.x, center.y - skeleton.pick.top - 1), false);
+
+  // Sem inimigos, o centro da célula é piso; com inimigo, vira alvo de ataque.
+  const floorTarget = resolvePointerTarget(map, center.x, center.y, pickables);
+  assert.equal(floorTarget.kind, 'floor');
+  const enemyTarget = resolvePointerTarget(map, center.x, center.y, pickables, [enemyPick]);
+  assert.equal(enemyTarget.kind, 'enemy');
+  assert.equal(enemyTarget.enemyId, 'skeleton-0');
+  assert.deepEqual(enemyTarget.cell, cell);
+  assert.equal(enemyTarget.label, 'Esqueleto — 60/60 PV');
+  assert.equal(enemyTarget.pickable, enemyPick);
+
+  // Clicar fora da caixa do inimigo volta a resolver o piso normalmente.
+  const beside = resolvePointerTarget(map, center.x + 22, center.y, pickables, [enemyPick]);
+  assert.notEqual(beside.kind, 'enemy');
+  assert.equal(beside.kind, 'floor');
+
+  // A caixa acompanha a posição interpolada do sprite.
+  const movedWorld = { x: center.x + 16, y: center.y + 8 };
+  const movingPick = buildEnemyPickable({
+    enemyId: 'skeleton-0',
+    label: 'Esqueleto — 48/60 PV',
+    worldX: movedWorld.x,
+    worldY: movedWorld.y,
+    cellX: cell.x + 1,
+    cellY: cell.y,
+    depth: cellDepth(cell.x + 1, cell.y, DEPTH_LAYERS.ENEMY),
+    pick: skeleton.pick,
+  });
+  const movedTarget = resolvePointerTarget(map, movedWorld.x, movedWorld.y, pickables, [movingPick]);
+  assert.equal(movedTarget.kind, 'enemy');
+  assert.deepEqual(movedTarget.cell, { x: 21, y: 14 });
+  assert.equal(findPickableAt(movedWorld.x, movedWorld.y, [movingPick]), movingPick);
 });

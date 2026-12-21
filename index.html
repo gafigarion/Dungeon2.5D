@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>Cripta do Portal — Etapa 1 (Fundação)</title>
+    <title>Cripta do Portal — Etapa 2 (Combate)</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./style.css" />
     <script type="importmap">
@@ -22,8 +22,41 @@
 
       <div id="hud" class="hud" hidden>
         <section class="hud-panel hud-panel--status" aria-label="Status do herói">
-          <p class="hud-eyebrow">Etapa 1 · Fundação</p>
+          <p class="hud-eyebrow">Etapa 2 · Combate</p>
           <h1 id="hud-map-name" class="hud-title">Cripta do Portal</h1>
+
+          <div class="hud-vitals" aria-label="Vitais do herói">
+            <div class="hud-hp-row">
+              <span class="hud-vital-label">PV</span>
+              <div
+                id="hud-hero-hp-bar"
+                class="hud-bar hud-bar--hero"
+                role="progressbar"
+                aria-label="Pontos de vida do herói"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <div id="hud-hero-hp-fill" class="hud-bar-fill"></div>
+              </div>
+              <span id="hud-hero-hp" class="hud-hp-text">100/100</span>
+            </div>
+            <dl class="hud-attrs" aria-label="Atributos do herói">
+              <div class="hud-attr">
+                <dt>ATK</dt>
+                <dd id="hud-hero-atk">15</dd>
+              </div>
+              <div class="hud-attr">
+                <dt>DEF</dt>
+                <dd id="hud-hero-def">5</dd>
+              </div>
+              <div class="hud-attr">
+                <dt>EVA</dt>
+                <dd id="hud-hero-eva">10%</dd>
+              </div>
+            </dl>
+          </div>
+
           <dl class="hud-stats">
             <div class="hud-stat">
               <dt>Posição</dt>
@@ -44,6 +77,28 @@
           </dl>
         </section>
 
+        <section id="hud-enemy-panel" class="hud-panel hud-panel--enemy" aria-label="Inimigo" hidden>
+          <div class="hud-enemy-head">
+            <span class="hud-label">Inimigo</span>
+            <strong id="hud-enemy-name" class="hud-enemy-name">Esqueleto</strong>
+            <span id="hud-enemy-state" class="hud-enemy-state" data-state="patrol">Patrulhando</span>
+          </div>
+          <div class="hud-hp-row">
+            <div
+              id="hud-enemy-hp-bar"
+              class="hud-bar hud-bar--enemy"
+              role="progressbar"
+              aria-label="Pontos de vida do esqueleto"
+              aria-valuemin="0"
+              aria-valuemax="60"
+              aria-valuenow="60"
+            >
+              <div id="hud-enemy-hp-fill" class="hud-bar-fill hud-bar-fill--enemy"></div>
+            </div>
+            <span id="hud-enemy-hp" class="hud-hp-text">60/60</span>
+          </div>
+        </section>
+
         <section class="hud-panel hud-panel--controls" aria-label="Controles de câmera e rota">
           <div class="hud-zoom-row">
             <button type="button" class="hud-button hud-button--icon" data-action="zoom-out" title="Afastar câmera (−)">−</button>
@@ -53,8 +108,8 @@
           <button type="button" class="hud-button hud-button--wide" data-action="center" title="Centralizar a câmera no herói (C)">
             Centralizar <kbd>C</kbd>
           </button>
-          <button type="button" class="hud-button hud-button--wide" data-action="cancel" title="Cancelar a rota atual (Esc ou botão direito)">
-            Cancelar rota <kbd>Esc</kbd>
+          <button type="button" class="hud-button hud-button--wide" data-action="cancel" title="Cancelar rota ou ordem de ataque (Esc ou botão direito)">
+            Cancelar ordem <kbd>Esc</kbd>
           </button>
         </section>
 
@@ -65,16 +120,39 @@
         </section>
 
         <div id="hud-toast" class="hud-toast" role="status" data-tone="info"></div>
-        <p class="hud-hint">
-          Clique esquerdo: mover · Direito / Esc: cancelar · Roda ou +/−: zoom · C: centralizar
+        <div id="hud-floaters" class="hud-floaters" aria-hidden="true"></div>
+
+        <p class="hud-hint" title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · Roda ou +/−: zoom · C: centralizar">
+          Clique: mover ou atacar · Esc/direito: cancelar · Roda +/−: zoom · C: centralizar
         </p>
+
+        <div
+          id="defeat-overlay"
+          class="overlay overlay--defeat"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="defeat-title"
+          aria-describedby="defeat-text"
+          hidden
+        >
+          <div class="overlay-card overlay-card--defeat">
+            <p class="overlay-eyebrow">Fim da jornada</p>
+            <h1 id="defeat-title" class="overlay-title">Derrotado</h1>
+            <p id="defeat-text" class="overlay-sub">
+              O esqueleto venceu desta vez. Reinicie para tentar novamente.
+            </p>
+            <button type="button" class="hud-button hud-button--danger" data-action="restart">
+              Tentar novamente <kbd>R</kbd>
+            </button>
+          </div>
+        </div>
       </div>
 
       <div id="loading" class="overlay" role="status" aria-live="polite">
         <div class="overlay-card">
           <p class="overlay-eyebrow">RPG isométrico · Phaser 4.3.0</p>
           <h1 class="overlay-title">Cripta do Portal</h1>
-          <p class="overlay-sub">Etapa 1 — Fundação</p>
+          <p class="overlay-sub">Etapa 2 — Combate</p>
           <div class="loading-bar" aria-hidden="true">
             <div id="loading-bar-fill" class="loading-bar-fill"></div>
           </div>

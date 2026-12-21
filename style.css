@@ -125,6 +125,95 @@ body {
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
 }
 
+.hud-vitals {
+  margin: 0 0 10px;
+  padding: 8px 9px 9px;
+  background: rgba(4, 6, 12, 0.5);
+  border: 1px solid rgba(232, 193, 112, 0.18);
+  border-radius: 3px;
+}
+
+.hud-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-vital-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+}
+
+.hud-bar {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  overflow: hidden;
+  background: rgba(3, 4, 10, 0.9);
+  border: 2px solid rgba(232, 193, 112, 0.35);
+  border-radius: 2px;
+}
+
+.hud-bar--enemy {
+  height: 11px;
+  border-color: rgba(232, 193, 112, 0.28);
+}
+
+.hud-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #b3ebb0 0%, #62b675 55%, #3f8a54 100%);
+  transition: width 140ms ease;
+}
+
+.hud-bar-fill.is-low {
+  background: linear-gradient(180deg, #ffc0a4 0%, #e0705c 55%, #a63f33 100%);
+}
+
+.hud-bar-fill--enemy {
+  background: linear-gradient(180deg, #f6a58f 0%, #d35e4a 55%, #9c352a 100%);
+}
+
+.hud-hp-text {
+  min-width: 56px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud-attrs {
+  display: flex;
+  gap: 8px;
+  margin: 7px 0 0;
+}
+
+.hud-attr {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px;
+  background: rgba(232, 193, 112, 0.06);
+  border-radius: 2px;
+}
+
+.hud-attr dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+
+.hud-attr dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gold-strong);
+  font-variant-numeric: tabular-nums;
+}
+
 .hud-stats {
   display: grid;
   gap: 4px;
@@ -157,12 +246,58 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.hud-panel--enemy {
+  top: 16px;
+  left: 50%;
+  width: 300px;
+  padding: 10px 14px 11px;
+  transform: translateX(-50%);
+}
+
+.hud-enemy-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.hud-enemy-name {
+  color: var(--ink);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.hud-enemy-state {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+.hud-enemy-state[data-state='alert'],
+.hud-enemy-state[data-state='chase'] {
+  color: var(--danger);
+}
+
+.hud-enemy-state[data-state='search'],
+.hud-enemy-state[data-state='return'] {
+  color: var(--info);
+}
+
+.hud-panel--enemy[data-alive='false'] .hud-enemy-state {
+  color: var(--good);
+}
+
+.hud-panel--enemy[data-alive='false'] .hud-enemy-name {
+  color: var(--ink-dim);
+}
+
 .hud-panel--controls {
   top: 16px;
   right: 16px;
   display: grid;
   gap: 8px;
-  width: 190px;
+  width: 208px;
   padding: 12px;
 }
 
@@ -300,14 +435,63 @@ body {
   color: var(--info);
 }
 
+.hud-floaters {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.float-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffb08f;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  animation: float-up var(--float-duration, 850ms) ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.float-text--miss {
+  font-size: 15px;
+  color: var(--info);
+}
+
+.float-text--defeat {
+  font-size: 20px;
+  color: var(--gold-strong);
+}
+
+@keyframes float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -78%) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -170%) scale(1);
+  }
+}
+
 .hud-hint {
   position: absolute;
   right: 16px;
   bottom: 18px;
+  max-width: calc(100vw - 500px);
   margin: 0;
   padding: 5px 10px;
+  overflow: hidden;
   font-size: 12px;
   color: var(--ink-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: rgba(8, 10, 18, 0.62);
   border-radius: 3px;
   text-align: right;
@@ -407,9 +591,58 @@ body {
   border-color: rgba(255, 154, 122, 0.55);
 }
 
+/* Overlay de derrota (dentro do HUD) */
+.overlay--defeat {
+  z-index: 20;
+  pointer-events: auto;
+  background:
+    radial-gradient(ellipse at center, rgba(46, 16, 18, 0.74) 0%, rgba(5, 5, 10, 0.9) 75%);
+}
+
+.overlay-card--defeat {
+  border-color: rgba(255, 154, 122, 0.55);
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 42px rgba(216, 87, 87, 0.16);
+}
+
+.overlay-card--defeat .overlay-eyebrow {
+  color: var(--danger);
+}
+
+.overlay-card--defeat .overlay-title {
+  color: var(--danger);
+}
+
+.hud-button--danger {
+  min-width: 210px;
+  border-color: rgba(255, 154, 122, 0.55);
+  background: linear-gradient(180deg, rgba(106, 38, 38, 0.96), rgba(54, 20, 24, 0.96));
+}
+
+.hud-button--danger:hover,
+.hud-button--danger:focus-visible {
+  border-color: var(--danger);
+  background: linear-gradient(180deg, rgba(132, 46, 44, 0.98), rgba(70, 24, 28, 0.98));
+}
+
 /* ------------------------------------------------------------------ */
 /* Telas pequenas                                                      */
 /* ------------------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  .hud-panel--enemy {
+    top: 10px;
+    width: 220px;
+    padding: 7px 10px 8px;
+  }
+
+  .hud-enemy-name {
+    font-size: 14px;
+  }
+
+  .hud-enemy-state {
+    font-size: 11px;
+  }
+}
 
 @media (max-width: 760px) {
   .hud-panel--status {
@@ -417,6 +650,36 @@ body {
     left: 10px;
     min-width: 0;
     padding: 9px 11px 10px;
+  }
+
+  .hud-vitals {
+    padding: 6px 7px 7px;
+  }
+
+  .hud-attrs {
+    gap: 4px;
+  }
+
+  .hud-attr {
+    padding: 1px 4px;
+  }
+
+  .hud-panel--enemy {
+    width: 176px;
+    padding: 6px 8px 7px;
+  }
+
+  .hud-enemy-head {
+    gap: 5px;
+    margin-bottom: 5px;
+  }
+
+  .hud-enemy-name {
+    font-size: 12px;
+  }
+
+  .hud-enemy-state {
+    font-size: 10px;
   }
 
   .hud-title {
@@ -460,5 +723,13 @@ body {
 
   .hud-stat:nth-child(n + 3) {
     display: none;
+  }
+
+  .hud-panel--enemy {
+    top: auto;
+    bottom: 58px;
+    left: 10px;
+    width: 210px;
+    transform: none;
   }
 }

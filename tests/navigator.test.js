@@ -132,3 +132,39 @@ test('cancelar a rota para no centro da próxima célula', () => {
   assert.deepEqual(movement.position, reference);
   assert.equal(navigator.cancel(), false);
 });
+
+test('isOccupied bloqueia a célula do inimigo e desvia a rota', () => {
+  const map = {
+    cols: 5,
+    rows: 2,
+    isWalkable: (x, y) => x >= 0 && x < 5 && y >= 0 && y < 2,
+  };
+  const movement = new HeroMovement({ x: 0, y: 0, tileDuration: 0.5 });
+  const occupied = new Set(['2,0']);
+  const navigator = new HeroNavigator({
+    map,
+    movement,
+    isOccupied: (x, y) => occupied.has(`${x},${y}`),
+  });
+
+  const blocked = navigator.requestMoveTo({ x: 2, y: 0 });
+  assert.equal(blocked.status, MOVE_STATUS.BLOCKED);
+  assert.equal(movement.isMoving, false, 'ordem bloqueada não inicia passo');
+
+  const path = navigator.requestMoveTo({ x: 4, y: 0 });
+  assert.equal(path.status, MOVE_STATUS.MOVING);
+  assert.deepEqual(path.path.at(-1), { x: 4, y: 0 });
+  assert.equal(path.path.some((cell) => cell.x === 2 && cell.y === 0), false);
+  assert.ok(path.path.every((cell) => map.isWalkable(cell.x, cell.y)));
+  for (let i = 1; i < path.path.length; i += 1) {
+    assert.equal(directionBetween(path.path[i - 1], path.path[i]) !== null, true);
+  }
+
+  // Sem ocupação, o caminho direto atravessa (2, 0).
+  const freeMovement = new HeroMovement({ x: 0, y: 0, tileDuration: 0.5 });
+  const freeNavigator = new HeroNavigator({ map, movement: freeMovement });
+  const direct = freeNavigator.requestMoveTo({ x: 4, y: 0 });
+  assert.equal(direct.status, MOVE_STATUS.MOVING);
+  assert.equal(direct.path.length, 5);
+  assert.deepEqual(direct.path[2], { x: 2, y: 0 });
+});

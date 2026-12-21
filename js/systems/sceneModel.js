@@ -255,6 +255,50 @@ export function buildPickables(map) {
 }
 
 /**
+ * Cria a área de clique dinâmica de um inimigo vivo a partir da posição
+ * interpolada atual dele no mundo. A forma acompanha o sprite enquanto ele
+ * anda, e o `enemyId` permite à cena localizar o alvo no estado de combate.
+ *
+ * @param {{
+ *   enemyId: string,
+ *   label: string,
+ *   worldX: number,
+ *   worldY: number,
+ *   cellX: number,
+ *   cellY: number,
+ *   depth: number,
+ *   pick: {halfWidth: number, top: number, bottom: number},
+ * }} options
+ * @returns {{kind: 'enemy', enemyId: string, tileX: number, tileY: number, label: string, depth: number, shape: object}}
+ */
+export function buildEnemyPickable({
+  enemyId,
+  label,
+  worldX,
+  worldY,
+  cellX,
+  cellY,
+  depth,
+  pick,
+}) {
+  return {
+    kind: 'enemy',
+    enemyId,
+    tileX: cellX,
+    tileY: cellY,
+    label,
+    depth,
+    shape: {
+      type: 'rect',
+      left: worldX - pick.halfWidth,
+      right: worldX + pick.halfWidth,
+      top: worldY - pick.top,
+      bottom: worldY + pick.bottom,
+    },
+  };
+}
+
+/**
  * Verifica se um ponto do mundo está dentro da forma de uma área de clique.
  *
  * @param {{shape: object}} pickable
@@ -304,19 +348,35 @@ export function sortPickablesByDepth(pickables) {
  * Resolve o que o jogador está apontando/clicando em um ponto do mundo.
  *
  * Regra de prioridade:
- * 1. Se o ponto está na região central de um piso livre (72% do losango em
+ * 1. Inimigos vivos (áreas dinâmicas) têm prioridade máxima: clicar no corpo
+ *    de um esqueleto ordena um ataque, mesmo sobre o centro de um piso livre.
+ * 2. Se o ponto está na região central de um piso livre (72% do losango em
  *    cada eixo), vale o piso — evita que paredes altas desenhadas à frente
  *    "roubem" o clique no centro de uma célula andável.
- * 2. Senão, procura uma área de clique de parede/objeto (da frente para trás).
- * 3. Fora do mapa ou célula bloqueada sem área de clique → bloqueado.
+ * 3. Senão, procura uma área de clique de parede/objeto (da frente para trás).
+ * 4. Fora do mapa ou célula bloqueada sem área de clique → bloqueado.
  *
  * @param {import('./dungeonMap.js').DungeonMap} map
  * @param {number} worldX
  * @param {number} worldY
  * @param {Array} sortedPickables Áreas de clique já ordenadas da frente para trás.
- * @returns {{kind: 'floor'|'blocked'|'outside', cell: {x: number, y: number}, label: string, pickable?: object}}
+ * @param {Array} [enemyPickables=[]] Áreas de clique dinâmicas de inimigos vivos.
+ * @returns {{kind: 'floor'|'blocked'|'outside'|'enemy', cell: {x: number, y: number}, label: string, pickable?: object, enemyId?: string}}
  */
-export function resolvePointerTarget(map, worldX, worldY, sortedPickables) {
+export function resolvePointerTarget(map, worldX, worldY, sortedPickables, enemyPickables = []) {
+  if (enemyPickables.length > 0) {
+    const enemyHit = findPickableAt(worldX, worldY, enemyPickables);
+    if (enemyHit) {
+      return {
+        kind: 'enemy',
+        cell: { x: enemyHit.tileX, y: enemyHit.tileY },
+        label: enemyHit.label,
+        enemyId: enemyHit.enemyId,
+        pickable: enemyHit,
+      };
+    }
+  }
+
   const cell = worldToGrid(worldX, worldY);
   const inBounds = map.inBounds(cell.x, cell.y);
 
