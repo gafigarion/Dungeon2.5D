@@ -1,0 +1,1 @@
+﻿Phaser 4.3.0 (npm phaser@4.3.0) - build vendorizado: dist/phaser.esm.min.js

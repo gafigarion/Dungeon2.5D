@@ -1,0 +1,182 @@
+/**
+ * Modelo puro de movimentação do herói sobre a grade.
+ *
+ * Responsabilidades:
+ * - percorrer uma fila de células adjacentes (ortogonais), interpolando a
+ *   posição lógica entre o centro de uma célula e o da próxima;
+ * - informar a posição lógica interpolada, a direção encarada e se está parado;
+ * - permitir substituir a rota no meio do caminho sem "teleportar" o herói:
+ *   o passo atual sempre termina e a nova rota passa a valer a partir da
+ *   célula de destino desse passo;
+ * - cancelar a rota: o passo atual termina e a fila é descartada.
+ *
+ * Não conhece Phaser, sprites, câmera nem mapa — apenas coordenadas e tempo.
+ */
+
+import { directionBetween } from './directions.js';
+import { MOVEMENT_CONFIG } from '../config/movementConfig.js';
+
+export class HeroMovement {
+  /**
+   * @param {{x: number, y: number, facing?: string, tileDuration?: number}} options
+   */
+  constructor({ x, y, facing = 'se', tileDuration = MOVEMENT_CONFIG.stepDurationSeconds }) {
+    if (!Number.isInteger(x) || !Number.isInteger(y)) {
+      throw new TypeError('HeroMovement: x e y devem ser inteiros.');
+    }
+    if (!Number.isFinite(tileDuration) || tileDuration <= 0) {
+      throw new RangeError('HeroMovement: tileDuration deve ser um número positivo.');
+    }
+
+    /** Célula de origem do passo atual (ou célula atual quando parado). */
+    this.from = { x, y };
+    /** Célula de destino do passo atual (igual a `from` quando parado). */
+    this.to = { x, y };
+    /** Próximas células da rota, na ordem de visita. */
+    this.queue = [];
+    /** Progresso do passo atual, de 0 (início) a 1 (chegada). */
+    this.progress = 0;
+    /** Direção encarada pelo personagem. */
+    this.direction = facing;
+    /** Duração de um passo entre células vizinhas, em segundos. */
+    this.tileDuration = tileDuration;
+  }
+
+  /** @returns {boolean} true enquanto houver um passo em andamento. */
+  get isMoving() {
+    return this.from.x !== this.to.x || this.from.y !== this.to.y;
+  }
+
+  /**
+   * Célula de referência para planejamento: se estiver andando, é a célula
+   * para onde o passo atual vai terminar; se parado, é a célula atual.
+   *
+   * @returns {{x: number, y: number}} Cópia da célula de referência.
+   */
+  get cell() {
+    return { x: this.to.x, y: this.to.y };
+  }
+
+  /**
+   * Posição lógica interpolada (pode ser fracionária) para renderização.
+   *
+   * @returns {{x: number, y: number}}
+   */
+  get position() {
+    const t = this.isMoving ? this.progress : 0;
+    return {
+      x: this.from.x + (this.to.x - this.from.x) * t,
+      y: this.from.y + (this.to.y - this.from.y) * t,
+    };
+  }
+
+  /**
+   * Células que ainda serão visitadas, começando pelo destino do passo atual.
+   * Inclui a célula final. Vazio quando o herói está parado.
+   *
+   * @returns {Array<{x: number, y: number}>}
+   */
+  get remainingCells() {
+    if (!this.isMoving) return [];
+    return [{ x: this.to.x, y: this.to.y }, ...this.queue.map((cell) => ({ x: cell.x, y: cell.y }))];
+  }
+
+  /**
+   * Define uma nova rota. A rota deve começar na célula de referência
+   * (`this.cell`) e conter apenas passos ortogonais válidos (adjacentes).
+   *
+   * - Parado: começa o primeiro passo imediatamente (retorna false se a rota
+   *   não tiver nenhum passo).
+   * - Andando: o passo atual é preservado e a fila é substituída; se a nova
+   *   rota terminar na célula de referência, o herói apenas completa o passo
+   *   atual e para.
+   *
+   * @param {Array<{x: number, y: number}>} path Caminho completo, incluindo o início.
+   * @returns {boolean} true se a rota foi aceita.
+   */
+  setPath(path) {
+    if (!Array.isArray(path) || path.length === 0) return false;
+
+    const reference = this.cell;
+    const first = path[0];
+    if (!first || first.x !== reference.x || first.y !== reference.y) return false;
+
+    for (let i = 1; i < path.length; i += 1) {
+      if (!directionBetween(path[i - 1], path[i])) return false;
+    }
+
+    const upcoming = path.slice(1).map((cell) => ({ x: cell.x, y: cell.y }));
+
+    if (this.isMoving) {
+      this.queue = upcoming;
+      return true;
+    }
+
+    if (upcoming.length === 0) return false;
+
+    this.queue = upcoming;
+    this._startNextStep();
+    return true;
+  }
+
+  /**
+   * Cancela a rota pendente. Se houver um passo em andamento, ele é concluído
+   * para que o herói pare sempre no centro de uma célula.
+   *
+   * @returns {boolean} true se havia algo para cancelar (passo em andamento ou fila).
+   */
+  cancelPath() {
+    const hadRoute = this.isMoving || this.queue.length > 0;
+    this.queue = [];
+    return hadRoute;
+  }
+
+  /**
+   * Avança a simulação. Aceita deltas grandes (ex.: após uma aba em segundo
+   * plano) e conclui quantos passos forem necessários no intervalo.
+   *
+   * @param {number} deltaSeconds Tempo decorrido em segundos.
+   * @returns {void}
+   */
+  update(deltaSeconds) {
+    if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
+
+    let remainingTime = deltaSeconds;
+    while (remainingTime > 0 && this.isMoving) {
+      const stepTimeLeft = (1 - this.progress) * this.tileDuration;
+      if (remainingTime < stepTimeLeft) {
+        this.progress += remainingTime / this.tileDuration;
+        remainingTime = 0;
+      } else {
+        remainingTime -= stepTimeLeft;
+        this._completeStep();
+      }
+    }
+  }
+
+  /** Inicia o próximo passo da fila a partir da célula atual. @private */
+  _startNextStep() {
+    const next = this.queue.shift();
+    const direction = directionBetween(this.to, next);
+    this.from = { x: this.to.x, y: this.to.y };
+    this.to = { x: next.x, y: next.y };
+    this.progress = 0;
+    if (direction) this.direction = direction;
+  }
+
+  /** Finaliza o passo atual e, se houver fila, inicia o próximo. @private */
+  _completeStep() {
+    const completed = this.to;
+    this.from = { x: completed.x, y: completed.y };
+    this.progress = 0;
+
+    if (this.queue.length > 0) {
+      const next = this.queue.shift();
+      const direction = directionBetween(this.from, next);
+      this.to = { x: next.x, y: next.y };
+      if (direction) this.direction = direction;
+    } else {
+      this.to = { x: this.from.x, y: this.from.y };
+    }
+  }
+}

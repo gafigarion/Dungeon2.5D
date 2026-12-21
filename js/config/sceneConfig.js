@@ -1,0 +1,106 @@
+/**
+ * Constantes de posicionamento visual da cena (tochas, portal, áreas de clique).
+ * Mantidas separadas dos dados do mapa para facilitar ajustes de arte.
+ */
+
+export const TORCH_LAYOUT = Object.freeze({
+  /** Deslocamento horizontal do ponto da face da parede (face esquerda/direita). */
+  faceOffsetX: 16,
+  /** Altura do ponto da face em relação ao centro da célula da parede. */
+  faceOffsetY: -28.4,
+  /** Suporte de parede (16x24): origem e ajuste fino. */
+  sconceOriginX: 0.5,
+  sconceOriginY: 0.86,
+  sconceOffsetY: 0,
+  /** Chama animada (12x18): origem e ajuste fino acima do suporte. */
+  flameOriginX: 0.5,
+  flameOriginY: 0.94,
+  flameOffsetY: -15,
+  /** Brilho aditivo (112x64) centralizado um pouco acima do suporte. */
+  glowOffsetY: -18,
+  glowOriginX: 0.5,
+  glowOriginY: 0.5,
+  glowAlpha: 0.34,
+  glowScale: 0.9,
+});
+
+export const PORTAL_LAYOUT = Object.freeze({
+  /** Brilho (80x48) centralizado na parede do portal. */
+  glowOffsetX: 0,
+  glowOffsetY: -26,
+  glowOriginX: 0.5,
+  glowOriginY: 0.5,
+  glowAlpha: 0.6,
+  glowScale: 1,
+  pulseDurationMs: 1800,
+  pulseMinAlpha: 0.32,
+});
+
+export const WALL_PICK_BOX = Object.freeze({
+  halfWidth: 30,
+  top: 64,
+  bottom: 6,
+});
+
+/**
+ * Fração do losango (em coordenadas fracionárias, 0..0.5) em torno do centro
+ * de um piso livre que sempre conta como clique no piso, mesmo que uma parede
+ * alta desenhada à frente se projete sobre essa região da tela.
+ */
+export const FLOOR_CLICK_CENTER_RADIUS = 0.36;
+
+export const PROP_SHADOWS = Object.freeze({
+  barrel: Object.freeze({ offsetY: 3, width: 30, height: 12, alpha: 0.36 }),
+  crate: Object.freeze({ offsetY: 3, width: 40, height: 15, alpha: 0.34 }),
+  pillar: Object.freeze({ offsetY: 3, width: 38, height: 15, alpha: 0.36 }),
+  pillar_broken: Object.freeze({ offsetY: 3, width: 36, height: 14, alpha: 0.32 }),
+  table: Object.freeze({ offsetY: 42, offsetX: 16, width: 112, height: 34, alpha: 0.3 }),
+});
+
+export const HERO_SHADOW = Object.freeze({
+  offsetY: 1,
+  width: 34,
+  height: 13,
+  alpha: 0.38,
+  depthOffset: -0.1,
+});
+
+/**
+ * Regras de "transparência de oclusão": quando uma parede alta à frente do
+ * herói cobre parte da silhueta dele, ela fica translúcida para manter o
+ * personagem legível (paredes atrás do herói não são afetadas).
+ */
+export const CELL_OCCLUSION = Object.freeze({
+  /** Retângulo da silhueta do herói em relação ao centro da célula. */
+  heroHalfWidth: 17,
+  heroTop: 60,
+  heroBottom: 4,
+  /** Retângulo aproximado do corpo da parede em relação ao centro da célula. */
+  wallHalfWidth: 28,
+  wallTop: 70,
+  wallBottom: 12,
+  /** Opacidade mínima da parede quando está ocultando o herói. */
+  fadedAlpha: 0.26,
+  /** Velocidade da transição (quanto maior, mais rápida). */
+  transitionSpeed: 14,
+});
+
+export const MARKER_CONFIG = Object.freeze({
+  targetScale: 1,
+  targetPulseScale: 1.12,
+  targetPulseDurationMs: 900,
+  cursorAlpha: 0.85,
+  blockedDurationMs: 420,
+  pathDotAlpha: 0.85,
+  maxPathDots: 80,
+});
+
+export const AMBIENCE_CONFIG = Object.freeze({
+  dustCount: 18,
+  dustAlphaMin: 0.12,
+  dustAlphaMax: 0.4,
+  dustFloatDistance: 28,
+  dustFloatDurationMinMs: 4200,
+  dustFloatDurationMaxMs: 7800,
+  dustDepth: 5000,
+});

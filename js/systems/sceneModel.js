@@ -1,0 +1,382 @@
+/**
+ * Monta o "modelo de cena" (lista de desenhos com posição, textura e
+ * profundidade) e as áreas de clique a partir do DungeonMap.
+ *
+ * Tudo aqui é puro: não importa o Phaser e pode ser testado com Node.
+ * A DungeonScene apenas percorre as listas e cria os GameObjects.
+ */
+
+import { DEPTH_LAYERS, DEPTH_STEP } from '../config/gridConfig.js';
+import {
+  depthKey,
+  gridToWorld,
+  isPointInPolygon,
+  worldToFractionalGrid,
+  worldToGrid,
+} from './isoMath.js';
+import { TILE_LABELS } from '../config/mapConfig.js';
+import {
+  FLOOR_CLICK_CENTER_RADIUS,
+  PORTAL_LAYOUT,
+  TORCH_LAYOUT,
+  WALL_PICK_BOX,
+} from '../config/sceneConfig.js';
+
+/**
+ * Profundidade de um objeto com volume (parede, tocha, prop, herói) na célula.
+ *
+ * @param {number} x Coluna lógica.
+ * @param {number} y Linha lógica.
+ * @param {number} layer Camada dentro da célula (ver DEPTH_LAYERS).
+ * @returns {number} Valor de profundidade para GameObject.setDepth.
+ */
+export function cellDepth(x, y, layer) {
+  return depthKey(x, y) * DEPTH_STEP + layer;
+}
+
+/**
+ * Textura da parede de acordo com a feição especial da célula.
+ *
+ * @param {{wallFeature: string | null, wallVariant: number}} tile
+ * @returns {string} Chave da textura.
+ */
+export function wallTextureFor(tile) {
+  if (tile.wallFeature === 'gate') return 'wall_gate';
+  if (tile.wallFeature === 'portal') return 'wall_portal';
+  return `wall_block_${tile.wallVariant}`;
+}
+
+/**
+ * Ponto do mundo onde a tocha fica presa na parede.
+ *
+ * @param {{x: number, y: number, side: 'left' | 'right'}} torch
+ * @returns {{x: number, y: number}} Centro da célula da parede e ponto da face.
+ */
+export function torchAnchor(torch) {
+  const wallCenter = gridToWorld(torch.x, torch.y);
+  const sign = torch.side === 'left' ? -1 : 1;
+  return {
+    wallCenter,
+    point: {
+      x: wallCenter.x + sign * TORCH_LAYOUT.faceOffsetX,
+      y: wallCenter.y + TORCH_LAYOUT.faceOffsetY,
+    },
+  };
+}
+
+/**
+ * Constrói todas as listas de desenho da dungeon.
+ *
+ * @param {import('./dungeonMap.js').DungeonMap} map Mapa já validado.
+ * @returns {{floors: Array, decals: Array, walls: Array, props: Array, torches: Array, portals: Array}}
+ */
+export function buildSceneModel(map) {
+  const floors = [];
+  const decals = [];
+  const walls = [];
+  const props = [];
+  const torches = [];
+  const portals = [];
+
+  for (const tile of map.tiles) {
+    const center = gridToWorld(tile.x, tile.y);
+    if (tile.type === 'floor') {
+      floors.push({
+        x: center.x,
+        y: center.y,
+        tileX: tile.x,
+        tileY: tile.y,
+        texture: `floor_${tile.floorVariant}`,
+        depth: DEPTH_LAYERS.FLOOR,
+      });
+      if (tile.decal) {
+        decals.push({
+          x: center.x,
+          y: center.y,
+          tileX: tile.x,
+          tileY: tile.y,
+          texture: `decal_${tile.decal}`,
+          depth: DEPTH_LAYERS.DECAL,
+        });
+      }
+      continue;
+    }
+
+    const baseDepth = cellDepth(tile.x, tile.y, 0);
+    walls.push({
+      x: center.x,
+      y: center.y,
+      tileX: tile.x,
+      tileY: tile.y,
+      texture: wallTextureFor(tile),
+      feature: tile.wallFeature,
+      depth: baseDepth + DEPTH_LAYERS.WALL,
+    });
+
+    if (tile.wallFeature === 'portal') {
+      portals.push({
+        x: center.x + PORTAL_LAYOUT.glowOffsetX,
+        y: center.y + PORTAL_LAYOUT.glowOffsetY,
+        tileX: tile.x,
+        tileY: tile.y,
+        texture: 'fx_portal_glow',
+        originX: PORTAL_LAYOUT.glowOriginX,
+        originY: PORTAL_LAYOUT.glowOriginY,
+        alpha: PORTAL_LAYOUT.glowAlpha,
+        scale: PORTAL_LAYOUT.glowScale,
+        depth: baseDepth + DEPTH_LAYERS.PORTAL_GLOW,
+      });
+    }
+  }
+
+  for (const object of map.objects) {
+    const anchor = gridToWorld(object.x, object.y);
+    const definition = object.definition;
+    const frontCellSum = object.cells.reduce((sum, cell) => Math.max(sum, cell.x + cell.y), 0);
+    props.push({
+      id: object.id,
+      type: object.type,
+      x: anchor.x,
+      y: anchor.y,
+      tileX: object.x,
+      tileY: object.y,
+      texture: definition.texture,
+      originX: definition.originX,
+      originY: definition.originY,
+      depth: frontCellSum * DEPTH_STEP + DEPTH_LAYERS.PROP + (object.depthOffset ?? 0),
+    });
+  }
+
+  for (const torch of map.torches) {
+    const { point } = torchAnchor(torch);
+    const baseDepth = cellDepth(torch.x, torch.y, 0);
+    torches.push({
+      tileX: torch.x,
+      tileY: torch.y,
+      side: torch.side,
+      pointX: point.x,
+      pointY: point.y,
+      glow: {
+        x: point.x,
+        y: point.y + TORCH_LAYOUT.glowOffsetY,
+        originX: TORCH_LAYOUT.glowOriginX,
+        originY: TORCH_LAYOUT.glowOriginY,
+        alpha: TORCH_LAYOUT.glowAlpha,
+        scale: TORCH_LAYOUT.glowScale,
+        depth: baseDepth + DEPTH_LAYERS.TORCH_GLOW,
+      },
+      sconce: {
+        x: point.x,
+        y: point.y + TORCH_LAYOUT.sconceOffsetY,
+        originX: TORCH_LAYOUT.sconceOriginX,
+        originY: TORCH_LAYOUT.sconceOriginY,
+        depth: baseDepth + DEPTH_LAYERS.TORCH_SCONCE,
+      },
+      flame: {
+        x: point.x,
+        y: point.y + TORCH_LAYOUT.flameOffsetY,
+        originX: TORCH_LAYOUT.flameOriginX,
+        originY: TORCH_LAYOUT.flameOriginY,
+        depth: baseDepth + DEPTH_LAYERS.TORCH_FLAME,
+      },
+    });
+  }
+
+  return { floors, decals, walls, props, torches, portals };
+}
+
+/**
+ * Cria as áreas de clique (paredes e objetos) em coordenadas do mundo.
+ * A ordem retornada não importa: `findPickableAt` ordena por profundidade.
+ *
+ * @param {import('./dungeonMap.js').DungeonMap} map Mapa já validado.
+ * @returns {Array<{kind: 'wall'|'prop', tileX: number, tileY: number, label: string, depth: number, shape: object}>}
+ */
+export function buildPickables(map) {
+  const pickables = [];
+
+  for (const tile of map.tiles) {
+    if (tile.type !== 'wall') continue;
+    const center = gridToWorld(tile.x, tile.y);
+    let label = TILE_LABELS.wall;
+    if (tile.wallFeature === 'gate') label = TILE_LABELS.gate;
+    if (tile.wallFeature === 'portal') label = TILE_LABELS.portal;
+    pickables.push({
+      kind: 'wall',
+      tileX: tile.x,
+      tileY: tile.y,
+      label,
+      depth: cellDepth(tile.x, tile.y, DEPTH_LAYERS.WALL),
+      shape: {
+        type: 'rect',
+        left: center.x - WALL_PICK_BOX.halfWidth,
+        right: center.x + WALL_PICK_BOX.halfWidth,
+        top: center.y - WALL_PICK_BOX.top,
+        bottom: center.y + WALL_PICK_BOX.bottom,
+      },
+    });
+  }
+
+  for (const object of map.objects) {
+    const definition = object.definition;
+    const pick = definition.pick;
+    const anchor = gridToWorld(object.x, object.y);
+    const frontCellSum = object.cells.reduce((sum, cell) => Math.max(sum, cell.x + cell.y), 0);
+    const depth = frontCellSum * DEPTH_STEP + DEPTH_LAYERS.PROP + (object.depthOffset ?? 0);
+
+    let shape;
+    if (pick.shape === 'rect') {
+      shape = {
+        type: 'rect',
+        left: anchor.x - pick.halfWidth,
+        right: anchor.x + pick.halfWidth,
+        top: anchor.y - pick.top,
+        bottom: anchor.y + pick.bottom,
+      };
+    } else {
+      shape = {
+        type: 'polygon',
+        points: pick.points.map((point) => ({ x: anchor.x + point.x, y: anchor.y + point.y })),
+      };
+    }
+
+    pickables.push({
+      kind: 'prop',
+      objectId: object.id,
+      tileX: object.x,
+      tileY: object.y,
+      label: definition.label ?? TILE_LABELS[object.type] ?? 'Obstáculo',
+      depth,
+      shape,
+    });
+  }
+
+  return pickables;
+}
+
+/**
+ * Verifica se um ponto do mundo está dentro da forma de uma área de clique.
+ *
+ * @param {{shape: object}} pickable
+ * @param {number} px
+ * @param {number} py
+ * @returns {boolean}
+ */
+export function pickableContains(pickable, px, py) {
+  const { shape } = pickable;
+  if (shape.type === 'rect') {
+    return px >= shape.left && px <= shape.right && py >= shape.top && py <= shape.bottom;
+  }
+  if (shape.type === 'polygon') {
+    return isPointInPolygon(px, py, shape.points);
+  }
+  return false;
+}
+
+/**
+ * Encontra o obstáculo clicado, priorizando os que estão mais à frente
+ * (maior profundidade). Nenhuma cópia é feita a cada chamada: o array já
+ * deve vir ordenado por profundidade decrescente.
+ *
+ * @param {number} px Ponto x no mundo.
+ * @param {number} py Ponto y no mundo.
+ * @param {Array} pickables Áreas de clique ordenadas da frente para trás.
+ * @returns {object | null} A área de clique sob o ponto ou null.
+ */
+export function findPickableAt(px, py, pickables) {
+  for (const pickable of pickables) {
+    if (pickableContains(pickable, px, py)) return pickable;
+  }
+  return null;
+}
+
+/**
+ * Ordena as áreas de clique da frente para trás (maior profundidade primeiro).
+ *
+ * @param {Array} pickables
+ * @returns {Array} Novo array ordenado.
+ */
+export function sortPickablesByDepth(pickables) {
+  return [...pickables].sort((a, b) => b.depth - a.depth);
+}
+
+/**
+ * Resolve o que o jogador está apontando/clicando em um ponto do mundo.
+ *
+ * Regra de prioridade:
+ * 1. Se o ponto está na região central de um piso livre (72% do losango em
+ *    cada eixo), vale o piso — evita que paredes altas desenhadas à frente
+ *    "roubem" o clique no centro de uma célula andável.
+ * 2. Senão, procura uma área de clique de parede/objeto (da frente para trás).
+ * 3. Fora do mapa ou célula bloqueada sem área de clique → bloqueado.
+ *
+ * @param {import('./dungeonMap.js').DungeonMap} map
+ * @param {number} worldX
+ * @param {number} worldY
+ * @param {Array} sortedPickables Áreas de clique já ordenadas da frente para trás.
+ * @returns {{kind: 'floor'|'blocked'|'outside', cell: {x: number, y: number}, label: string, pickable?: object}}
+ */
+export function resolvePointerTarget(map, worldX, worldY, sortedPickables) {
+  const cell = worldToGrid(worldX, worldY);
+  const inBounds = map.inBounds(cell.x, cell.y);
+
+  if (inBounds && map.isWalkable(cell.x, cell.y)) {
+    const fractional = worldToFractionalGrid(worldX, worldY);
+    const nearCenter =
+      Math.abs(fractional.x - cell.x) <= FLOOR_CLICK_CENTER_RADIUS &&
+      Math.abs(fractional.y - cell.y) <= FLOOR_CLICK_CENTER_RADIUS;
+    if (nearCenter) {
+      return { kind: 'floor', cell, label: describeCell(map, cell.x, cell.y).label };
+    }
+  }
+
+  const hit = findPickableAt(worldX, worldY, sortedPickables);
+  if (hit) {
+    return {
+      kind: 'blocked',
+      cell: { x: hit.tileX, y: hit.tileY },
+      label: hit.label,
+      pickable: hit,
+    };
+  }
+
+  if (!inBounds) {
+    return { kind: 'outside', cell, label: 'Fora do mapa' };
+  }
+
+  const info = describeCell(map, cell.x, cell.y);
+  return { kind: info.walkable ? 'floor' : 'blocked', cell, label: info.label };
+}
+
+/**
+ * Descreve uma célula para o HUD e para mensagens de bloqueio.
+ *
+ * @param {import('./dungeonMap.js').DungeonMap} map
+ * @param {number} x
+ * @param {number} y
+ * @returns {{label: string, walkable: boolean, inBounds: boolean}}
+ */
+export function describeCell(map, x, y) {
+  if (!map.inBounds(x, y)) {
+    return { label: 'Fora do mapa', walkable: false, inBounds: false };
+  }
+  const tile = map.getTile(x, y);
+  if (tile.type === 'wall') {
+    let label = TILE_LABELS.wall;
+    if (tile.wallFeature === 'gate') label = TILE_LABELS.gate;
+    if (tile.wallFeature === 'portal') label = TILE_LABELS.portal;
+    return { label, walkable: false, inBounds: true };
+  }
+  if (tile.blockedBy) {
+    const definition = map.propTypes[tile.blockedBy];
+    return {
+      label: definition?.label ?? TILE_LABELS[tile.blockedBy] ?? 'Obstáculo',
+      walkable: false,
+      inBounds: true,
+    };
+  }
+  if (tile.isExit) {
+    return { label: TILE_LABELS.exit, walkable: true, inBounds: true };
+  }
+  return { label: TILE_LABELS.floor, walkable: true, inBounds: true };
+}

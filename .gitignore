@@ -1,0 +1,29 @@
+# Dependências e temporários
+node_modules/
+coverage/
+dist/
+build/
+*.log
+npm-debug.log*
+
+# Python (gerador de arte)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Ambiente e editores
+.env
+.env.*
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+Desktop.ini

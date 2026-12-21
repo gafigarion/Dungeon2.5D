@@ -1,0 +1,15 @@
+{
+  "name": "cripta-do-portal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RPG isométrico 2D em pixel art com Phaser 4.3.0 — Etapa 1 (Fundação).",
+  "scripts": {
+    "serve": "python -m http.server 8080",
+    "test": "node --test tests/isoMath.test.js tests/directions.test.js tests/pathfinder.test.js tests/movement.test.js tests/navigator.test.js tests/dungeonMap.test.js tests/dungeonData.test.js tests/animations.test.js tests/cameraConfig.test.js tests/sceneModel.test.js tests/hud.test.js",
+    "assets": "python tools/build_assets.py"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

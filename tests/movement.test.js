@@ -1,0 +1,176 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { HeroMovement } from '../js/systems/movement.js';
+
+const DURATION = 2; // segundos por passo, para contas exatas nos testes
+
+function createMovement(x = 0, y = 0, facing = 'se') {
+  return new HeroMovement({ x, y, facing, tileDuration: DURATION });
+}
+
+function cells(list) {
+  return list.map(([x, y]) => ({ x, y }));
+}
+
+test('começa parado na célula inicial com a direção informada', () => {
+  const movement = createMovement(4, 5, 'ne');
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.cell, { x: 4, y: 5 });
+  assert.deepEqual(movement.position, { x: 4, y: 5 });
+  assert.deepEqual(movement.remainingCells, []);
+  assert.equal(movement.direction, 'ne');
+});
+
+test('construtor rejeita coordenadas e duração inválidas', () => {
+  assert.throws(() => createMovement(1.5, 0), TypeError);
+  assert.throws(() => new HeroMovement({ x: 0, y: 0, tileDuration: 0 }), RangeError);
+  assert.throws(() => new HeroMovement({ x: 0, y: 0, tileDuration: -1 }), RangeError);
+});
+
+test('rejeita rotas inválidas sem alterar o estado', () => {
+  const movement = createMovement(0, 0);
+  assert.equal(movement.setPath(null), false);
+  assert.equal(movement.setPath([]), false);
+  assert.equal(movement.setPath(cells([[0, 0]])), false, 'sem passos quando já está na célula');
+  assert.equal(movement.setPath(cells([[1, 0], [2, 0]])), false, 'não começa na célula atual');
+  assert.equal(movement.setPath(cells([[0, 0], [1, 1]])), false, 'passo diagonal');
+  assert.equal(movement.setPath(cells([[0, 0], [2, 0]])), false, 'passo não adjacente');
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 0, y: 0 });
+});
+
+test('percorre uma rota interpolando posição, direção e progresso', () => {
+  const movement = createMovement(0, 0, 'nw');
+  assert.equal(movement.setPath(cells([[0, 0], [1, 0], [1, 1]])), true);
+
+  assert.equal(movement.isMoving, true);
+  assert.deepEqual(movement.cell, { x: 1, y: 0 });
+  assert.equal(movement.direction, 'se');
+  assert.deepEqual(movement.position, { x: 0, y: 0 });
+  assert.deepEqual(movement.remainingCells, cells([[1, 0], [1, 1]]));
+
+  movement.update(DURATION / 2);
+  assert.deepEqual(movement.position, { x: 0.5, y: 0 });
+  assert.equal(movement.direction, 'se');
+
+  movement.update(DURATION / 2);
+  // Terminou o passo para (1,0) e já iniciou o passo para (1,1).
+  assert.deepEqual(movement.position, { x: 1, y: 0 });
+  assert.equal(movement.direction, 'sw');
+  assert.deepEqual(movement.cell, { x: 1, y: 1 });
+  assert.deepEqual(movement.remainingCells, cells([[1, 1]]));
+
+  movement.update(DURATION / 2);
+  assert.deepEqual(movement.position, { x: 1, y: 0.5 });
+
+  movement.update(DURATION / 2);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 1, y: 1 });
+  assert.deepEqual(movement.remainingCells, []);
+  assert.equal(movement.direction, 'sw');
+});
+
+test('delta grande conclui vários passos e preserva o resto do tempo', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0], [1, 1], [0, 1]]));
+
+  movement.update(DURATION * 2.5); // 2 passos completos + metade do terceiro
+  assert.equal(movement.isMoving, true);
+  assert.equal(movement.direction, 'nw');
+  assert.deepEqual(movement.position, { x: 0.5, y: 1 });
+
+  movement.update(DURATION * 5);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 0, y: 1 });
+});
+
+test('delta maior que a rota inteira para exatamente no destino', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0], [1, 1]]));
+  movement.update(1000);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 1, y: 1 });
+  assert.equal(movement.direction, 'sw');
+});
+
+test('delta zero ou negativo é ignorado', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0]]));
+  movement.update(0);
+  movement.update(-5);
+  movement.update(Number.NaN);
+  assert.deepEqual(movement.position, { x: 0, y: 0 });
+});
+
+test('reconhece as quatro direções em um circuito fechado', () => {
+  const movement = createMovement(0, 0);
+  movement.setPath(cells([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]));
+  const seen = [movement.direction];
+  for (let i = 0; i < 4; i += 1) {
+    movement.update(DURATION);
+    if (movement.isMoving) seen.push(movement.direction);
+  }
+  assert.deepEqual(seen, ['se', 'sw', 'nw', 'ne']);
+  assert.equal(movement.isMoving, false);
+});
+
+test('substituir a rota no meio do passo não gera salto de posição', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0], [2, 0], [3, 0]]));
+  movement.update(DURATION / 2);
+  assert.deepEqual(movement.position, { x: 0.5, y: 0 });
+
+  // Nova rota planejada a partir da célula de referência (1,0): voltar para (0,0).
+  assert.equal(movement.setPath(cells([[1, 0], [0, 0]])), true);
+  assert.deepEqual(movement.position, { x: 0.5, y: 0 }, 'posição contínua após replanejar');
+  assert.equal(movement.direction, 'se', 'passo atual continua');
+  assert.deepEqual(movement.remainingCells, cells([[1, 0], [0, 0]]));
+
+  movement.update(DURATION / 2);
+  assert.deepEqual(movement.position, { x: 1, y: 0 });
+  assert.equal(movement.direction, 'nw');
+  assert.deepEqual(movement.remainingCells, cells([[0, 0]]));
+
+  movement.update(DURATION);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 0, y: 0 });
+});
+
+test('nova rota que termina na célula de referência só conclui o passo atual', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0], [2, 0]]));
+  movement.update(DURATION / 2);
+
+  assert.equal(movement.setPath(cells([[1, 0]])), true);
+  assert.deepEqual(movement.remainingCells, cells([[1, 0]]));
+
+  movement.update(DURATION / 2);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 1, y: 0 });
+});
+
+test('cancelar a rota descarta a fila e conclui o passo em andamento', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0], [2, 0], [3, 0]]));
+  movement.update(DURATION / 2);
+
+  assert.equal(movement.cancelPath(), true);
+  assert.equal(movement.isMoving, true);
+  assert.deepEqual(movement.remainingCells, cells([[1, 0]]));
+
+  movement.update(DURATION / 2);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 1, y: 0 });
+  assert.equal(movement.cancelPath(), false);
+});
+
+test('cancelar parado ou com fila pendente informa se havia algo a cancelar', () => {
+  const movement = createMovement();
+  assert.equal(movement.cancelPath(), false);
+  movement.setPath(cells([[0, 0], [1, 0], [1, 1]]));
+  assert.equal(movement.cancelPath(), true);
+  movement.update(DURATION);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, { x: 1, y: 0 });
+});
