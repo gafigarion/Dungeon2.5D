@@ -165,6 +165,26 @@ test('cancelar a rota descarta a fila e conclui o passo em andamento', () => {
   assert.equal(movement.cancelPath(), false);
 });
 
+test('completedSteps conta cada célula concluída, mesmo em deltas grandes', () => {
+  const movement = createMovement();
+  assert.equal(movement.completedSteps, 0);
+
+  movement.setPath(cells([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]));
+  movement.update(DURATION / 2);
+  assert.equal(movement.completedSteps, 0, 'meio passo ainda não conta');
+
+  movement.update(DURATION / 2);
+  assert.equal(movement.completedSteps, 1, 'concluiu a primeira célula');
+
+  movement.update(DURATION * 2.5);
+  assert.equal(movement.completedSteps, 3, 'duas células concluídas + meia');
+  assert.equal(movement.isMoving, true);
+
+  movement.update(DURATION * 5);
+  assert.equal(movement.completedSteps, 4);
+  assert.equal(movement.isMoving, false);
+});
+
 test('cancelar parado ou com fila pendente informa se havia algo a cancelar', () => {
   const movement = createMovement();
   assert.equal(movement.cancelPath(), false);

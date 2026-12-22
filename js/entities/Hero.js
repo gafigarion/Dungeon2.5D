@@ -31,6 +31,8 @@ export class Hero {
     this._flashToken = 0;
     /** Estado terminal da Etapa 2: bloqueia movimento e troca o visual. */
     this.defeated = false;
+    /** Falso no turno dos inimigos, quando o passo fica pausado. */
+    this._advanceMovement = true;
 
     const start = gridToWorld(movement.position.x, movement.position.y);
     this.shadow = scene.add
@@ -54,21 +56,25 @@ export class Hero {
   /**
    * Avança o modelo de movimento e atualiza sprite, sombra e animação.
    * Quando derrotado, apenas mantém o sprite sincronizado (sem andar).
+   * No turno dos inimigos, `advanceMovement: false` pausa o passo sem
+   * interromper a animação de ataque nem a sincronização visual.
    *
    * @param {number} deltaMs Tempo transcorrido desde o último quadro (ms).
+   * @param {{advanceMovement?: boolean}} [options]
    */
-  update(deltaMs) {
+  update(deltaMs, { advanceMovement = true } = {}) {
     const deltaSeconds = Math.min(Math.max(deltaMs, 0), 250) / 1000;
     if (deltaSeconds > 0) {
       if (this._attackTimer > 0) {
         this._attackTimer = Math.max(0, this._attackTimer - deltaSeconds);
       }
-      if (!this.defeated) {
+      if (!this.defeated && advanceMovement) {
         // Limita deltas muito grandes (ex.: aba voltando do segundo plano) para
         // evitar saltos visualmente bruscos; o movimento continua no quadro seguinte.
         this.movement.update(deltaSeconds);
       }
     }
+    this._advanceMovement = advanceMovement;
     this._sync();
   }
 
@@ -157,7 +163,7 @@ export class Hero {
     if (this.defeated) return;
     if (this._attackTimer > 0) return;
 
-    const state = this.movement.isMoving ? 'walk' : 'idle';
+    const state = this.movement.isMoving && this._advanceMovement ? 'walk' : 'idle';
     const animationKey = heroAnimationKey(state, this.movement.direction);
     if (animationKey !== this._animationKey) {
       this._animationKey = animationKey;

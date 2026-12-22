@@ -1,20 +1,27 @@
 /**
- * Inteligência artificial pura do esqueleto.
+ * Inteligência artificial pura do esqueleto em modelo de turnos.
+ *
+ * O esqueleto não pensa nem se move sozinho: cada chamada a `takeTurn()` é uma
+ * ação de IA/movimento concedida pelo turno do jogador (ao concluir um passo ou
+ * ao atacar). Um turno decide visão/estado e, no máximo, inicia **um** passo
+ * ortogonal; ataques só acontecem em `retaliate()`, quando o próprio esqueleto
+ * é atacado pelo herói.
  *
  * Estados:
- * - `patrol`: percorre os pontos de patrulha em ciclo, com pausas;
- * - `alert`: percebeu o herói (ou foi atacado) e para brevemente antes de agir;
+ * - `patrol`: percorre os pontos de patrulha em ciclo, um passo por turno, com
+ *   pausas em turnos ao chegar;
+ * - `alert`: percebeu o herói (ou foi atacado) e gasta o turno de percepção;
  * - `chase`: persegue o herói enquanto o vê, aproximando-se até uma célula
- *   adjacente livre e atacando com intervalo de recarga;
- * - `search`: sem ver o herói, caminha até a última posição conhecida, procura
- *   por um instante e desiste após o tempo de memória;
- * - `return`: volta ao ponto de patrulha atual;
- * - `dead`: após `kill()`, não atualiza mais nada.
+ *   adjacente livre e encarando-o (não ataca em turnos de movimento);
+ * - `search`: sem ver o herói, caminha até a última posição conhecida, investiga
+ *   por alguns turnos e desiste quando a memória em turnos expira;
+ * - `return`: volta ao ponto de patrulha atual e retoma o ciclo;
+ * - `dead`: após `kill()`, não pensa nem emite eventos.
  *
  * A visão usa `vision.js` (alcance, cone e linha de visão). O deslocamento
  * reutiliza `HeroMovement` (fila de células ortogonais e interpolação), e o
- * A* recebe uma grade que bloqueia a célula atual do herói. Nada aqui conhece
- * Phaser, sprites ou DOM.
+ * A* recebe uma grade que bloqueia a célula do herói e células informadas pela
+ * cena (outros inimigos). Nada aqui conhece Phaser, sprites ou DOM.
  */
 
 import { DIRECTION_DELTAS, directionBetween } from './directions.js';
@@ -43,7 +50,7 @@ export const AI_STATE_LABELS = Object.freeze({
   [AI_STATES.DEAD]: 'Derrotado',
 });
 
-/** Tipos de evento emitidos por `update()`. */
+/** Tipos de evento emitidos por `retaliate()`. */
 export const AI_EVENTS = Object.freeze({
   ATTACK: 'attack',
 });
@@ -72,6 +79,14 @@ function cellEquals(a, b) {
 function isCell(value) {
   return Boolean(value && Number.isInteger(value.x) && Number.isInteger(value.y));
 }
+
+const TURN_FIELDS = Object.freeze([
+  'alertWaitTurns',
+  'patrolPauseTurns',
+  'searchPauseTurns',
+  'memoryTurns',
+  'patrolRetryTurns',
+]);
 
 export class SkeletonAI {
   /**
@@ -113,6 +128,15 @@ export class SkeletonAI {
     if (!Number.isFinite(config.tileDurationSeconds) || config.tileDurationSeconds <= 0) {
       throw new RangeError('SkeletonAI: tileDurationSeconds deve ser positivo.');
     }
+    for (const field of TURN_FIELDS) {
+      const value = config.ai[field];
+      if (!Number.isFinite(value) || value < 0) {
+        throw new RangeError(`SkeletonAI: ${field} deve ser um número não negativo.`);
+      }
+    }
+    if (!Number.isInteger(config.ai.attackRangeCells) || config.ai.attackRangeCells < 1) {
+      throw new RangeError('SkeletonAI: attackRangeCells deve ser um inteiro positivo.');
+    }
     if (!Array.isArray(patrol)) {
       throw new TypeError('SkeletonAI: patrol deve ser uma lista.');
     }
@@ -140,20 +164,15 @@ export class SkeletonAI {
     this.patrolIndex = this.patrol.length > 0 ? 0 : -1;
 
     this.state = AI_STATES.PATROL;
-    this.stateTime = 0;
     this.alive = true;
     this.seesHero = false;
     this.lastKnownHero = null;
-    this.memoryTimer = 0;
+    /** Turnos consecutivos sem ver o herói (usado na busca). */
+    this.turnsSinceSeen = 0;
+    /** Turnos de pausa/espera restantes no estado atual. */
+    this.waitTurns = 0;
 
-    /** Timers em segundos. */
-    this.pauseTimer = Math.max(0, this.aiConfig.initialWaitSeconds ?? 0);
-    this.attackCooldown = 0;
-    this.repathTimer = 0;
-
-    this._waypointActive = false;
     this._searchWaiting = false;
-    this._lastChaseTarget = null;
   }
 
   /** @returns {{x: number, y: number}} Célula de referência atual. */
@@ -162,143 +181,125 @@ export class SkeletonAI {
   }
 
   /**
-   * Avança a IA por `deltaSeconds` e devolve os eventos gerados.
+   * Executa **um** turno de IA/movimento do esqueleto (sem atacar).
    *
-   * @param {number} deltaSeconds Tempo decorrido em segundos.
-   * @param {{hero?: ({x: number, y: number, alive?: boolean} | null)}} [context]
-   *   Célula atual do herói e se está vivo.
-   * @returns {Array<{type: string, enemyId: string, direction?: string, target?: {x: number, y: number}}>}
+   * Deve ser chamado quando o movimento anterior já terminou; se ainda houver
+   * um passo em andamento, o turno é ignorado. A decisão pode iniciar no máximo
+   * um passo (`movement.isMoving`); a cena anima esse passo e só então concede o
+   * próximo turno. Ataques nunca são emitidos aqui.
+   *
+   * @param {{
+   *   hero?: ({x: number, y: number, alive?: boolean} | null),
+   *   isCellBlocked?: ((x: number, y: number) => boolean) | null,
+   * }} [context] `hero` é a célula atual do herói (e se está vivo);
+   *   `isCellBlocked` bloqueia células adicionais no A* (ex.: outros inimigos).
+   * @returns {Array<object>} Lista vazia; eventos de ataque vêm de `retaliate()`.
    */
-  update(deltaSeconds, { hero = null } = {}) {
-    const events = [];
-    if (!this.alive) return events;
+  takeTurn({ hero = null, isCellBlocked = null } = {}) {
+    if (!this.alive || this.movement.isMoving) return [];
 
-    const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 0;
-    this.stateTime += dt;
-    this.pauseTimer = Math.max(0, this.pauseTimer - dt);
-    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    this.repathTimer = Math.max(0, this.repathTimer - dt);
-
-    const heroValid = Boolean(
-      hero && hero.alive !== false && Number.isInteger(hero.x) && Number.isInteger(hero.y),
-    );
-    const heroCell = heroValid ? { x: hero.x, y: hero.y } : null;
+    const current = this.movement.cell;
+    const heroCell = this._validHeroCell(hero);
 
     if (!heroCell) {
       this.seesHero = false;
-      this.memoryTimer = 0;
       this.lastKnownHero = null;
+      this.turnsSinceSeen = 0;
+      this._searchWaiting = false;
       if (this.state !== AI_STATES.PATROL && this.state !== AI_STATES.RETURN) {
         this._enterState(AI_STATES.RETURN);
       }
     }
 
-    this.seesHero = false;
-
     /**
      * Em perseguição, um herói adjacente dentro do alcance de ataque continua
-     * visível mesmo que esteja fora do cone: o esqueleto já o vinha seguindo e
-     * o último passo da rota pode deixá-lo ao lado, a 90° da direção encarada.
+     * visível mesmo que o último passo o tenha deixado fora do cone: o esqueleto
+     * já o vinha seguindo e o passo pode tê-lo deixado ao lado.
      */
-    const sees =
-      heroCell &&
-      (canSeeTarget(this.map, this.movement.cell, this.movement.direction, heroCell, this.vision) ||
-        (this.state === AI_STATES.CHASE &&
-          this._inAttackRange(this.movement.cell, heroCell) &&
-          hasLineOfSight(this.map, this.movement.cell, heroCell)));
-    this.seesHero = Boolean(sees);
+    const sees = Boolean(heroCell) && (
+      canSeeTarget(this.map, current, this.movement.direction, heroCell, this.vision) ||
+      (
+        this.state === AI_STATES.CHASE &&
+        this._inAttackRange(current, heroCell) &&
+        hasLineOfSight(this.map, current, heroCell)
+      )
+    );
+    this.seesHero = sees;
 
     if (sees) {
       this.lastKnownHero = { x: heroCell.x, y: heroCell.y };
-      this.memoryTimer = 0;
+      this.turnsSinceSeen = 0;
       if (
         this.state === AI_STATES.PATROL ||
         this.state === AI_STATES.SEARCH ||
         this.state === AI_STATES.RETURN
       ) {
         this._enterState(AI_STATES.ALERT);
-        this.pauseTimer = Math.max(0, this.aiConfig.alertSeconds ?? 0);
+        this.waitTurns = Math.max(0, this.aiConfig.alertWaitTurns ?? 0);
+        this._faceToward(current, heroCell);
+        return [];
       }
     } else if (heroCell) {
-      this.memoryTimer += dt;
+      this.turnsSinceSeen += 1;
     }
 
     switch (this.state) {
       case AI_STATES.PATROL:
-        this._decidePatrol(heroCell);
+        this._decidePatrol(current, heroCell, isCellBlocked);
         break;
       case AI_STATES.ALERT:
-        this._decideAlert(sees, heroCell);
+        this._decideAlert(current, sees, heroCell, isCellBlocked);
         break;
       case AI_STATES.CHASE:
-        this._decideChase(sees, heroCell);
+        this._decideChase(current, sees, heroCell, isCellBlocked);
         break;
       case AI_STATES.SEARCH:
-        this._decideSearch(heroCell);
+        this._decideSearch(current, heroCell, isCellBlocked);
         break;
       case AI_STATES.RETURN:
-        this._decideReturn(heroCell);
+        this._decideReturn(current, heroCell, isCellBlocked);
         break;
       default:
         break;
     }
+    return [];
+  }
 
-    this.movement.update(dt);
+  /**
+   * Tenta uma única retaliação corpo a corpo contra o herói. Chamada apenas no
+   * turno de ataque do jogador, quando este esqueleto foi o alvo e continua
+   * vivo e adjacente; não há recarga por tempo no modelo de turnos.
+   *
+   * @param {{hero?: ({x: number, y: number, alive?: boolean} | null)}} [context]
+   * @returns {Array<{type: string, enemyId: string, direction: string, target: {x: number, y: number}}>}
+   *   No máximo um evento `attack` congelado (ou lista vazia).
+   */
+  retaliate({ hero = null } = {}) {
+    const events = [];
+    if (!this.alive || this.movement.isMoving) return events;
+    const heroCell = this._validHeroCell(hero);
+    if (!heroCell) return events;
 
-    // Ao terminar o passo durante a perseguição, vira-se para o herói antes de
-    // reavaliar a visão no próximo quadro: o último passo pode ter deixado o
-    // herói adjacente fora do cone de visão (ex.: chegar andando a noroeste e
-    // ele estar ao norte), o que interromperia a perseguição injustificadamente.
-    if (this.state === AI_STATES.CHASE && heroCell && !this.movement.isMoving) {
-      this.movement.direction =
-        facingToward(this.movement.cell, heroCell) ?? this.movement.direction;
-    }
+    const current = this.movement.cell;
+    if (!this._inAttackRange(current, heroCell)) return events;
+    if (!hasLineOfSight(this.map, current, heroCell)) return events;
 
-    if (this.state === AI_STATES.CHASE) {
-      if (
-        sees &&
-        heroCell &&
-        !this.movement.isMoving &&
-        this._inAttackRange(this.movement.cell, heroCell)
-      ) {
-        this.movement.cancelPath();
-        this.movement.direction =
-          facingToward(this.movement.cell, heroCell) ?? this.movement.direction;
-        if (this.attackCooldown <= 0) {
-          const direction =
-            directionBetween(this.movement.cell, heroCell) ?? this.movement.direction;
-          this.attackCooldown = this.aiConfig.attackCooldownSeconds;
-          events.push(Object.freeze({
-            type: AI_EVENTS.ATTACK,
-            enemyId: this.id,
-            direction,
-            target: Object.freeze({ x: heroCell.x, y: heroCell.y }),
-          }));
-        }
-      }
-    } else if (this.state === AI_STATES.PATROL) {
-      this._finishWaypoint(AI_STATES.PATROL);
-    } else if (this.state === AI_STATES.RETURN) {
-      this._finishWaypoint(AI_STATES.RETURN);
-    } else if (this.state === AI_STATES.SEARCH) {
-      if (
-        !this._searchWaiting &&
-        this.lastKnownHero &&
-        !this.movement.isMoving &&
-        cellEquals(this.movement.cell, this.lastKnownHero)
-      ) {
-        this._searchWaiting = true;
-        this.pauseTimer = Math.max(0, this.aiConfig.searchPauseSeconds ?? 0);
-      }
-    }
-
+    const direction = directionBetween(current, heroCell) ?? facingToward(current, heroCell) ?? this.movement.direction;
+    this.movement.direction = direction;
+    events.push(Object.freeze({
+      type: AI_EVENTS.ATTACK,
+      enemyId: this.id,
+      direction,
+      target: Object.freeze({ x: heroCell.x, y: heroCell.y }),
+    }));
     return events;
   }
 
   /**
    * Avisa que o esqueleto foi atacado (mesmo sem ter visto o agressor):
    * registra a célula do atacante como última posição conhecida e entra em
-   * alerta (ou mantém a perseguição em andamento).
+   * alerta (ou mantém a perseguição em andamento). No modelo de turnos, a
+   * tentativa de golpe de volta é feita por `retaliate()` no mesmo turno.
    *
    * @param {{x: number, y: number}} attackerCell Célula do atacante.
    * @returns {void}
@@ -309,11 +310,11 @@ export class SkeletonAI {
       throw new TypeError('SkeletonAI.onAttacked: célula inválida.');
     }
     this.lastKnownHero = { x: attackerCell.x, y: attackerCell.y };
-    this.memoryTimer = 0;
+    this.turnsSinceSeen = 0;
     if (this.state === AI_STATES.CHASE) return;
     this.seesHero = false;
     this._enterState(AI_STATES.ALERT);
-    this.pauseTimer = Math.max(0, this.aiConfig.alertSeconds ?? 0);
+    this.waitTurns = Math.max(0, this.aiConfig.alertWaitTurns ?? 0);
   }
 
   /**
@@ -328,34 +329,53 @@ export class SkeletonAI {
     this.state = AI_STATES.DEAD;
     this.seesHero = false;
     this.lastKnownHero = null;
-    this._waypointActive = false;
+    this.turnsSinceSeen = 0;
+    this.waitTurns = 0;
     this._searchWaiting = false;
     this.movement.halt();
   }
 
   // ---------------------------------------------------------------------------
-  // Decisões por estado
+  // Decisões por estado (um passo por turno)
   // ---------------------------------------------------------------------------
+
+  /** @private */
+  _validHeroCell(hero) {
+    if (!hero || hero.alive === false) return null;
+    if (!Number.isInteger(hero.x) || !Number.isInteger(hero.y)) return null;
+    return { x: hero.x, y: hero.y };
+  }
 
   /** @private */
   _enterState(state) {
     this.state = state;
-    this.stateTime = 0;
-    this._waypointActive = false;
+    this.waitTurns = 0;
     this._searchWaiting = false;
-    this.repathTimer = 0;
-    this._lastChaseTarget = null;
     if (state !== AI_STATES.DEAD) this.movement.cancelPath();
   }
 
   /** @private */
-  _blockedGrid(blockedCell) {
-    if (!blockedCell) return this.map;
+  _faceToward(from, to) {
+    const direction = facingToward(from, to);
+    if (direction) this.movement.direction = direction;
+  }
+
+  /**
+   * Grade do A*: mapa estático + célula do herói + bloqueios extras da cena.
+   * @private
+   */
+  _movementGrid(heroCell, isCellBlocked) {
+    const extraBlocked = typeof isCellBlocked === 'function' ? isCellBlocked : null;
+    if (!heroCell && !extraBlocked) return this.map;
     return {
       cols: this.map.cols,
       rows: this.map.rows,
-      isWalkable: (x, y) =>
-        this.map.isWalkable(x, y) && !(x === blockedCell.x && y === blockedCell.y),
+      isWalkable: (x, y) => {
+        if (!this.map.isWalkable(x, y)) return false;
+        if (heroCell && x === heroCell.x && y === heroCell.y) return false;
+        if (extraBlocked && extraBlocked(x, y)) return false;
+        return true;
+      },
     };
   }
 
@@ -365,175 +385,183 @@ export class SkeletonAI {
     return distance >= 1 && distance <= this.aiConfig.attackRangeCells;
   }
 
+  /**
+   * Inicia somente o primeiro passo de um caminho completo (inclui a origem).
+   * @private
+   */
+  _startStep(path) {
+    if (!Array.isArray(path) || path.length < 2) return false;
+    const first = { x: path[0].x, y: path[0].y };
+    const next = { x: path[1].x, y: path[1].y };
+    return this.movement.setPath([first, next]);
+  }
+
   /** @private */
-  _decidePatrol(heroCell) {
-    if (this.patrol.length === 0) {
-      if (this.movement.isMoving) this.movement.cancelPath();
+  _decidePatrol(current, heroCell, isCellBlocked) {
+    if (this.patrol.length === 0) return;
+    const target = this.patrol[this.patrolIndex];
+
+    if (cellEquals(current, target)) {
+      this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
+      this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
       return;
     }
-    if (this.movement.isMoving || this._waypointActive) return;
-    if (this.pauseTimer > 0) return;
+    if (this.waitTurns > 0) {
+      this.waitTurns -= 1;
+      return;
+    }
 
-    const target = this.patrol[this.patrolIndex];
-    const grid = this._blockedGrid(heroCell);
-    const path = this.pathfinder(grid, this.movement.cell, target);
-
+    const grid = this._movementGrid(heroCell, isCellBlocked);
+    const path = this.pathfinder(grid, current, target);
     if (!path || path.length === 0) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
-      this.pauseTimer = Math.max(0, this.aiConfig.patrolRetrySeconds ?? 0);
+      this.waitTurns = Math.max(0, this.aiConfig.patrolRetryTurns ?? 0);
       return;
     }
     if (path.length === 1) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
-      this.pauseTimer = Math.max(0, this.aiConfig.patrolPauseSeconds ?? 0);
+      this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
       return;
     }
-    if (this.movement.setPath(path)) {
-      this._waypointActive = true;
-    }
+    this._startStep(path);
   }
 
   /** @private */
-  _decideAlert(sees, heroCell) {
-    if (sees && heroCell && !this.movement.isMoving) {
-      this.movement.direction =
-        facingToward(this.movement.cell, heroCell) ?? this.movement.direction;
+  _decideAlert(current, sees, heroCell, isCellBlocked) {
+    if (sees && heroCell) this._faceToward(current, heroCell);
+    if (this.waitTurns > 0) {
+      this.waitTurns -= 1;
+      return;
     }
-    if (this.pauseTimer > 0) return;
-    if (sees) this._enterState(AI_STATES.CHASE);
-    else if (this.lastKnownHero) this._enterState(AI_STATES.SEARCH);
+    if (sees && heroCell) {
+      this._enterState(AI_STATES.CHASE);
+      this._decideChase(current, true, heroCell, isCellBlocked);
+      return;
+    }
+    if (this.lastKnownHero) {
+      this._enterState(AI_STATES.SEARCH);
+      this._decideSearch(current, heroCell, isCellBlocked);
+      return;
+    }
+    this._enterState(AI_STATES.RETURN);
+    this._decideReturn(current, heroCell, isCellBlocked);
+  }
+
+  /** @private */
+  _decideChase(current, sees, heroCell, isCellBlocked) {
+    if (!sees || !heroCell) {
+      if (this.lastKnownHero) {
+        this._enterState(AI_STATES.SEARCH);
+        this._decideSearch(current, heroCell, isCellBlocked);
+      } else {
+        this._enterState(AI_STATES.RETURN);
+        this._decideReturn(current, heroCell, isCellBlocked);
+      }
+      return;
+    }
+
+    if (this._inAttackRange(current, heroCell)) {
+      // Em turno de movimento o esqueleto só para e encara o herói; o golpe
+      // acontece exclusivamente em `retaliate()`, no turno de ataque do herói.
+      this.movement.cancelPath();
+      this._faceToward(current, heroCell);
+      return;
+    }
+
+    const grid = this._movementGrid(heroCell, isCellBlocked);
+    const path = this.adjacentPathfinder(grid, current, heroCell, this.pathfinder);
+    if (path && path.length > 1) {
+      this._startStep(path);
+      return;
+    }
+    if (path && path.length === 1) {
+      this.movement.cancelPath();
+      this._faceToward(current, heroCell);
+      return;
+    }
+    if (this.lastKnownHero) this._enterState(AI_STATES.SEARCH);
     else this._enterState(AI_STATES.RETURN);
   }
 
   /** @private */
-  _decideChase(sees, heroCell) {
-    if (!sees || !heroCell) {
-      if (this.lastKnownHero) this._enterState(AI_STATES.SEARCH);
-      else this._enterState(AI_STATES.RETURN);
-      return;
-    }
-
-    if (this._inAttackRange(this.movement.cell, heroCell)) {
-      this.movement.cancelPath();
-      if (!this.movement.isMoving) {
-        this.movement.direction =
-          facingToward(this.movement.cell, heroCell) ?? this.movement.direction;
-      }
-      return;
-    }
-
-    const targetChanged =
-      this._lastChaseTarget === null ||
-      this._lastChaseTarget.x !== heroCell.x ||
-      this._lastChaseTarget.y !== heroCell.y;
-    if (!this.movement.isMoving || this.repathTimer <= 0 || targetChanged) {
-      const grid = this._blockedGrid(heroCell);
-      const path = this.adjacentPathfinder(grid, this.movement.cell, heroCell, this.pathfinder);
-      this._lastChaseTarget = heroCell;
-      this.repathTimer = Math.max(0, this.aiConfig.repathSeconds ?? 0);
-
-      if (path && path.length > 1) {
-        this.movement.setPath(path);
-      } else if (path && path.length === 1) {
-        this.movement.cancelPath();
-      } else {
-        // Sem rota até o herói: investiga a última posição conhecida.
-        this._enterState(AI_STATES.SEARCH);
-      }
-    }
-  }
-
-  /** @private */
-  _decideSearch(heroCell) {
+  _decideSearch(current, heroCell, isCellBlocked) {
     if (this._searchWaiting) {
-      if (this.pauseTimer <= 0) {
-        this.lastKnownHero = null;
-        this._enterState(AI_STATES.RETURN);
+      if (this.waitTurns > 0) {
+        this.waitTurns -= 1;
+        return;
       }
+      this._searchWaiting = false;
+      this.lastKnownHero = null;
+      this._enterState(AI_STATES.RETURN);
       return;
     }
     if (!this.lastKnownHero) {
       this._enterState(AI_STATES.RETURN);
       return;
     }
-    if (this.memoryTimer > (this.aiConfig.memorySeconds ?? 0)) {
+    if (this.turnsSinceSeen > (this.aiConfig.memoryTurns ?? 0)) {
       this.lastKnownHero = null;
       this._enterState(AI_STATES.RETURN);
       return;
     }
-    if (!this.movement.isMoving && cellEquals(this.movement.cell, this.lastKnownHero)) {
+    if (cellEquals(current, this.lastKnownHero)) {
       this._searchWaiting = true;
-      this.pauseTimer = Math.max(0, this.aiConfig.searchPauseSeconds ?? 0);
+      this.waitTurns = Math.max(0, this.aiConfig.searchPauseTurns ?? 0);
       this.movement.cancelPath();
       return;
     }
 
-    if (!this.movement.isMoving || this.repathTimer <= 0) {
-      const grid = this._blockedGrid(heroCell);
-      // A última posição pode estar ocupada pelo próprio herói; nesse caso o
-      // esqueleto aproxima-se até um vizinho livre e investiga dali.
-      let path = this.pathfinder(grid, this.movement.cell, this.lastKnownHero);
-      if (!path) {
-        path = this.adjacentPathfinder(grid, this.movement.cell, this.lastKnownHero, this.pathfinder);
-      }
-      this.repathTimer = Math.max(0, this.aiConfig.repathSeconds ?? 0);
-      if (path && path.length > 1) {
-        this.movement.setPath(path);
-      } else if (path && path.length === 1) {
-        this._searchWaiting = true;
-        this.pauseTimer = Math.max(0, this.aiConfig.searchPauseSeconds ?? 0);
-      } else {
-        this._searchWaiting = true;
-        this.pauseTimer = Math.max(0, this.aiConfig.searchPauseSeconds ?? 0);
-        this.movement.cancelPath();
-      }
+    const grid = this._movementGrid(heroCell, isCellBlocked);
+    // A última posição pode estar ocupada pelo próprio herói; nesse caso o
+    // esqueleto aproxima-se até um vizinho livre e investiga dali.
+    let path = this.pathfinder(grid, current, this.lastKnownHero);
+    if (!path) {
+      path = this.adjacentPathfinder(grid, current, this.lastKnownHero, this.pathfinder);
     }
+    if (path && path.length > 1) {
+      this._startStep(path);
+      return;
+    }
+    if (path && path.length === 1) {
+      this._searchWaiting = true;
+      this.waitTurns = Math.max(0, this.aiConfig.searchPauseTurns ?? 0);
+      this.movement.cancelPath();
+      return;
+    }
+    this._searchWaiting = true;
+    this.waitTurns = Math.max(0, this.aiConfig.searchPauseTurns ?? 0);
+    this.movement.cancelPath();
   }
 
   /** @private */
-  _decideReturn(heroCell) {
+  _decideReturn(current, heroCell, isCellBlocked) {
     if (this.patrol.length === 0) {
       this._enterState(AI_STATES.PATROL);
       return;
     }
-    if (this.movement.isMoving || this._waypointActive) return;
-    if (this.pauseTimer > 0) return;
-
     const target = this.patrol[this.patrolIndex];
-    const grid = this._blockedGrid(heroCell);
-    const path = this.pathfinder(grid, this.movement.cell, target);
+    if (cellEquals(current, target)) {
+      this._enterState(AI_STATES.PATROL);
+      this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
+      return;
+    }
+    if (this.waitTurns > 0) {
+      this.waitTurns -= 1;
+      return;
+    }
 
+    const grid = this._movementGrid(heroCell, isCellBlocked);
+    const path = this.pathfinder(grid, current, target);
     if (!path || path.length === 0) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
-      this.pauseTimer = Math.max(0, this.aiConfig.patrolRetrySeconds ?? 0);
+      this.waitTurns = Math.max(0, this.aiConfig.patrolRetryTurns ?? 0);
       return;
     }
     if (path.length === 1) {
       this._enterState(AI_STATES.PATROL);
-      this.pauseTimer = Math.max(0, this.aiConfig.patrolPauseSeconds ?? 0);
+      this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
       return;
     }
-    if (this.movement.setPath(path)) {
-      this._waypointActive = true;
-    }
-  }
-
-  /** @private */
-  _finishWaypoint(mode) {
-    if (!this._waypointActive || this.movement.isMoving) return;
-    this._waypointActive = false;
-    const target = this.patrol[this.patrolIndex];
-
-    if (cellEquals(this.movement.cell, target)) {
-      if (mode === AI_STATES.PATROL) {
-        this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
-        this.pauseTimer = Math.max(0, this.aiConfig.patrolPauseSeconds ?? 0);
-      } else {
-        this._enterState(AI_STATES.PATROL);
-        this.pauseTimer = Math.max(0, this.aiConfig.patrolPauseSeconds ?? 0);
-      }
-    } else {
-      this.pauseTimer = Math.max(0, this.aiConfig.patrolRetrySeconds ?? 0);
-    }
+    this._startStep(path);
   }
 }

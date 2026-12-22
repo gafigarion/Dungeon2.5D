@@ -107,6 +107,27 @@ test('já adjacente ataca na hora e respeita a recarga entre ordens', () => {
   assert.equal(controller.isTargeting, false);
 });
 
+test('tick avança a recarga sem planejar nem emitir ataques', () => {
+  const map = openGrid(5, 3);
+  const { controller } = createCombat(map, { x: 1, y: 1 });
+  const getTarget = () => ({ cell: { x: 2, y: 1 }, alive: true });
+
+  controller.requestAttack('a');
+  controller.update(0, { getTarget });
+  assert.equal(controller.isOnCooldown, true);
+
+  controller.requestAttack('a');
+  controller.tick(0.1);
+  assert.equal(controller.isTargeting, true, 'tick não resolve a ordem pendente');
+  assert.equal(controller.isOnCooldown, true);
+
+  controller.tick(1);
+  assert.equal(controller.isOnCooldown, false);
+  const events = controller.update(0, { getTarget });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, HERO_COMBAT_EVENTS.ATTACK);
+});
+
 test('alvo em movimento faz a rota ser recalculada para outro vizinho livre', () => {
   const map = openGrid(9, 5);
   const { movement, controller } = createCombat(map, { x: 0, y: 0 });

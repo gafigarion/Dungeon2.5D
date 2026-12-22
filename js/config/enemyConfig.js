@@ -2,9 +2,9 @@
  * Catálogo de inimigos e parâmetros de IA/visão (dados separados da lógica).
  *
  * Cada tipo descreve atributos, velocidade, campo de visão, comportamento de
- * patrulha/perseguição, animações e dimensões visuais. Os sistemas puros
- * (`stats.js`, `combat.js`, `vision.js`, `skeletonAI.js`) recebem estes dados
- * por injeção, sem conhecer Phaser nem DOM.
+ * patrulha/perseguição em turnos, animações e dimensões visuais. Os sistemas puros
+ * (`stats.js`, `combat.js`, `vision.js`, `skeletonAI.js`, `turns.js`) recebem
+ * estes dados por injeção, sem conhecer Phaser nem DOM.
  */
 
 export const ENEMY_TYPES = Object.freeze({
@@ -18,29 +18,30 @@ export const ENEMY_TYPES = Object.freeze({
       def: 3,
       eva: 5,
     }),
-    /** Duração de cada passo do esqueleto (mais lento que o herói: 0.24 s). */
+    /** Duração visual de cada passo do esqueleto (mais lento que o herói: 0.36 s). */
     tileDurationSeconds: 0.36,
     /** Campo de visão em células lógicas (cone + alcance + linha de visão). */
     vision: Object.freeze({
       range: 8,
       fovDegrees: 120,
     }),
+    /**
+     * Parâmetros em turnos: o esqueleto só age quando o herói conclui um passo
+     * (movimento) ou ataca (alvo revida; demais dão um passo de IA).
+     */
     ai: Object.freeze({
-      initialWaitSeconds: 0.6,
-      /** Tempo parado em alerta ao avistar o herói antes de perseguir. */
-      alertSeconds: 0.26,
-      patrolPauseSeconds: 1.0,
-      attackCooldownSeconds: 1.05,
+      /** Turnos extras parado em alerta; entrar em alerta já consome o turno. */
+      alertWaitTurns: 0,
+      /** Turnos parado ao chegar a um ponto de patrulha ou concluir o retorno. */
+      patrolPauseTurns: 1,
+      /** Turnos investigando a última posição conhecida antes de desistir. */
+      searchPauseTurns: 1,
+      /** Turnos sem ver o herói até abandonar a busca. */
+      memoryTurns: 4,
+      /** Turnos de espera após não encontrar rota de patrulha. */
+      patrolRetryTurns: 1,
       /** Distância ortogonal (em células) para atacar corpo a corpo. */
       attackRangeCells: 1,
-      /** Por quanto tempo o esqueleto lembra da última posição vista do herói. */
-      memorySeconds: 2.6,
-      /** Tempo parado no último ponto conhecido antes de desistir. */
-      searchPauseSeconds: 0.7,
-      /** Intervalo entre recálculos de rota (perseguição/busca/retorno). */
-      repathSeconds: 0.4,
-      /** Intervalo entre tentativas de rota de patrulha (se algo bloquear). */
-      patrolRetrySeconds: 1.0,
     }),
     animations: Object.freeze({
       idleFrameRate: 4,

@@ -43,6 +43,11 @@ import {
 import { CameraController } from '../systems/cameraController.js';
 import { SkeletonAI, AI_EVENTS, AI_STATE_LABELS } from '../systems/skeletonAI.js';
 import { HeroCombatController, HERO_COMBAT_EVENTS } from '../systems/heroCombat.js';
+import {
+  TURN_PHASES,
+  runEnemyMoveTurn,
+  runHeroAttackTurn,
+} from '../systems/turns.js';
 import { resolveAttack } from '../systems/combat.js';
 import { createStats } from '../systems/stats.js';
 import { Hero } from '../entities/Hero.js';
@@ -68,6 +73,10 @@ export class DungeonScene extends Phaser.Scene {
     this.heroCombat = null;
     this.defeated = false;
     this._restarting = false;
+    /** Fase do turno: o herói age ou os inimigos executam suas ações. */
+    this.turnPhase = TURN_PHASES.HERO;
+    /** Tempo mínimo (ms) para manter ataques de inimigos visíveis no turno. */
+    this._worldTurnHoldMs = 0;
   }
 
   /** @override */
@@ -75,6 +84,8 @@ export class DungeonScene extends Phaser.Scene {
     this.hud = this.registry.get('hud') ?? null;
     this.defeated = false;
     this._restarting = false;
+    this.turnPhase = TURN_PHASES.HERO;
+    this._worldTurnHoldMs = 0;
     this.hud?.hideDefeat();
     this.hud?.clearFloatingTexts();
 
@@ -137,10 +148,10 @@ export class DungeonScene extends Phaser.Scene {
     if (this.hud) {
       this.hud.setMapName(`${this.map.name} · ${this.map.cols}×${this.map.rows}`);
       this.hud.setHover('Mova o cursor sobre o mapa', null);
-      this.hud.setStatus('Clique em um piso livre para mover ou no esqueleto para atacar.', {
-        tone: 'info',
-        durationMs: 4200,
-      });
+      this.hud.setStatus(
+        'Clique em um piso livre (cada passo é um turno) ou no esqueleto para atacar.',
+        { tone: 'info', durationMs: 4600 },
+      );
     }
     this._wasMoving = false;
     this._refreshHud(true);
@@ -153,17 +164,26 @@ export class DungeonScene extends Phaser.Scene {
 
     if (this.defeated) {
       this.hero.refresh();
+      // Termina visualmente passos de inimigos já iniciados no turno da derrota.
+      this._advanceEnemyMovements(dtSeconds);
+      this._updateEnemyVisuals(deltaMs);
+    } else if (this.turnPhase === TURN_PHASES.HERO) {
+      this._updateHeroPhase(deltaMs, dtSeconds);
+      this._updateEnemyVisuals(deltaMs);
     } else {
-      this.hero.update(deltaMs);
-    }
-
-    this._updateEnemies(deltaMs, dtSeconds);
-
-    if (!this.defeated) {
-      const events = this.heroCombat.update(dtSeconds, {
-        getTarget: (id) => this._getCombatTarget(id),
-      });
-      this._handleHeroCombatEvents(events);
+      this.hero.update(deltaMs, { advanceMovement: false });
+      this.heroCombat.tick(dtSeconds);
+      this._advanceEnemyMovements(dtSeconds);
+      this._updateEnemyVisuals(deltaMs);
+      if (this._worldTurnHoldMs > 0) {
+        this._worldTurnHoldMs = Math.max(0, this._worldTurnHoldMs - deltaMs);
+      }
+      const anyEnemyMoving = this.enemies.some(
+        (enemy) => enemy.ai.alive && enemy.ai.movement.isMoving,
+      );
+      if (!anyEnemyMoving && this._worldTurnHoldMs <= 0) {
+        this.turnPhase = TURN_PHASES.HERO;
+      }
     }
 
     this._updateWallOcclusion(dtSeconds);
@@ -174,6 +194,107 @@ export class DungeonScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
   // Inimigos, IA e combate
   // ---------------------------------------------------------------------------
+
+  /**
+   * Fase do herói: avança no máximo até concluir o passo atual. Ao concluir uma
+   * célula, o turno passa aos inimigos; sem passo concluído, o controlador de
+   * ataque pode emitir uma ordem (que também abre um turno de ataque).
+   * @param {number} deltaMs
+   * @param {number} dtSeconds
+   * @private
+   */
+  _updateHeroPhase(deltaMs, dtSeconds) {
+    if (this.defeated) return;
+    let heroDeltaMs = deltaMs;
+    if (this.movement.isMoving) {
+      if (this.movement.progress >= 1) {
+        // O passo atual já chegou ao fim (progress = 1): permitir que
+        // _completeStep() seja chamado para incrementar completedSteps e
+        // iniciar o próximo passo da fila. _completeStep não consome tempo,
+        // só altera o estado interno. Sem isso o herói fica travado com
+        // isMoving=true mas sem avançar para a próxima célula.
+        heroDeltaMs = deltaMs;
+      } else {
+        const remainingMs = Math.max(
+          0,
+          (1 - this.movement.progress) * this.movement.tileDuration * 1000,
+        );
+        // Não consome tempo além do fim do passo: o próximo passo só começa
+        // depois que todos os inimigos executarem o turno atual.
+        heroDeltaMs = Math.min(deltaMs, remainingMs);
+      }
+    }
+    const completedBefore = this.movement.completedSteps;
+    this.hero.update(heroDeltaMs, { advanceMovement: true });
+    if (this.movement.completedSteps > completedBefore) {
+      this._startWorldTurn();
+      return;
+    }
+    const events = this.heroCombat.update(dtSeconds, {
+      getTarget: (id) => this._getCombatTarget(id),
+    });
+    this._handleHeroCombatEvents(events);
+  }
+
+  /** @private */
+  _heroTurnCell() {
+    const position = this.movement.position;
+    return { x: Math.round(position.x), y: Math.round(position.y) };
+  }
+
+  /**
+   * Inicia o turno dos inimigos: no passo do herói todos recebem uma ação de
+   * IA/movimento; no ataque do herói o alvo vivo tenta retaliar e os demais
+   * andam. Os eventos de ataque são resolvidos imediatamente e os passos
+   * iniciados são animados durante a fase de inimigos.
+   * @param {{attackTargetId?: string | null}} [options]
+   * @private
+   */
+  _startWorldTurn({ attackTargetId = null } = {}) {
+    if (this.defeated) return;
+    this.turnPhase = TURN_PHASES.ENEMIES;
+    this._worldTurnHoldMs = 0;
+    const heroCell = this._heroTurnCell();
+    const heroContext = { x: heroCell.x, y: heroCell.y, alive: true };
+    const results = attackTargetId !== null
+      ? runHeroAttackTurn({
+        enemies: this.enemies,
+        hero: heroContext,
+        targetId: attackTargetId,
+      })
+      : runEnemyMoveTurn({ enemies: this.enemies, hero: heroContext });
+
+    for (const result of results) {
+      const enemy = this._findEnemy(result.enemyId);
+      if (!enemy) continue;
+      for (const event of result.events ?? []) {
+        if (event.type !== AI_EVENTS.ATTACK) continue;
+        const animationMs = (enemy.definition.attackAnimationSeconds ?? 0) * 1000;
+        this._worldTurnHoldMs = Math.max(this._worldTurnHoldMs, animationMs);
+        this._handleEnemyAttack(enemy, event);
+      }
+    }
+    this._refreshHud(true);
+  }
+
+  /**
+   * @param {number} dtSeconds
+   * @private
+   */
+  _advanceEnemyMovements(dtSeconds) {
+    for (const enemy of this.enemies) {
+      if (enemy.ai.movement.isMoving) enemy.ai.movement.update(dtSeconds);
+    }
+  }
+
+  /**
+   * Atualiza animações, timers visuais e posição interpolada dos inimigos.
+   * @param {number} deltaMs
+   * @private
+   */
+  _updateEnemyVisuals(deltaMs) {
+    for (const enemy of this.enemies) enemy.entity.update(deltaMs);
+  }
 
   /**
    * Instancia a IA pura e a entidade visual de um inimigo declarado no mapa.
@@ -231,29 +352,6 @@ export class DungeonScene extends Phaser.Scene {
       if (pickable) pickables.push(pickable);
     }
     return pickables;
-  }
-
-  /**
-   * Avança a IA de cada inimigo, resolve ataques emitidos e sincroniza o visual.
-   * @param {number} deltaMs
-   * @param {number} dtSeconds
-   * @private
-   */
-  _updateEnemies(deltaMs, dtSeconds) {
-    const heroContext = {
-      x: this.movement.cell.x,
-      y: this.movement.cell.y,
-      alive: !this.defeated,
-    };
-    for (const enemy of this.enemies) {
-      if (enemy.ai.alive) {
-        const events = enemy.ai.update(dtSeconds, { hero: heroContext });
-        for (const event of events) {
-          if (event.type === AI_EVENTS.ATTACK) this._handleEnemyAttack(enemy, event);
-        }
-      }
-      enemy.entity.update(deltaMs);
-    }
   }
 
   /**
@@ -375,7 +473,7 @@ export class DungeonScene extends Phaser.Scene {
         durationMs: 2400,
       });
     } else {
-      enemy.ai.onAttacked(this.movement.cell);
+      enemy.ai.onAttacked(this._heroTurnCell());
       this.hud?.setStatus(
         result.hit
           ? `Você acertou o esqueleto: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
@@ -384,6 +482,8 @@ export class DungeonScene extends Phaser.Scene {
       );
     }
     this._refreshHud(true);
+    // O ataque do herói abre um turno: o alvo vivo revida e os demais andam.
+    this._startWorldTurn({ attackTargetId: enemy.id });
   }
 
   /**
@@ -1105,6 +1205,7 @@ export class DungeonScene extends Phaser.Scene {
 
     let stateLabel = 'Parado';
     if (this.defeated) stateLabel = 'Derrotado';
+    else if (this.turnPhase === TURN_PHASES.ENEMIES) stateLabel = 'Turno dos inimigos';
     else if (this.hero.isAttacking) stateLabel = 'Atacando';
     else if (targeting) stateLabel = 'Em combate';
     else if (isMoving) stateLabel = 'Andando';
@@ -1194,6 +1295,8 @@ export class DungeonScene extends Phaser.Scene {
     this.cameraController?.destroy();
     this.routeDots = [];
     this.enemies = [];
+    this.turnPhase = TURN_PHASES.HERO;
+    this._worldTurnHoldMs = 0;
     this.heroCombat?.cancel();
     this.hud?.clearFloatingTexts();
     this.hud?.hideDefeat();

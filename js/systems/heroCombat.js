@@ -102,6 +102,20 @@ export class HeroCombatController {
   }
 
   /**
+   * Avança apenas os temporizadores (recarga de ataque e recálculo de rota),
+   * sem planejar nem emitir eventos. Usado pela cena durante o turno dos
+   * inimigos, quando o herói não pode agir mas a recarga continua correndo.
+   *
+   * @param {number} deltaSeconds Tempo decorrido em segundos.
+   * @returns {void}
+   */
+  tick(deltaSeconds) {
+    const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 0;
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    this.repathTimer = Math.max(0, this.repathTimer - dt);
+  }
+
+  /**
    * Avança cooldown, aproximação e tentativa de ataque.
    *
    * @param {number} deltaSeconds Tempo decorrido em segundos.
@@ -113,8 +127,7 @@ export class HeroCombatController {
   update(deltaSeconds, { getTarget } = {}) {
     const events = [];
     const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? deltaSeconds : 0;
-    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
-    this.repathTimer = Math.max(0, this.repathTimer - dt);
+    this.tick(dt);
 
     if (this.targetId === null) return events;
 

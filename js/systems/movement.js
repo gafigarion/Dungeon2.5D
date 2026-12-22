@@ -40,6 +40,11 @@ export class HeroMovement {
     this.direction = facing;
     /** Duração de um passo entre células vizinhas, em segundos. */
     this.tileDuration = tileDuration;
+    /**
+     * Contador de passos concluídos. A cena usa esse número para detectar o
+     * término de cada célula percorrida (um turno) sem depender de tempo.
+     */
+    this.completedSteps = 0;
   }
 
   /** @returns {boolean} true enquanto houver um passo em andamento. */
@@ -181,6 +186,7 @@ export class HeroMovement {
 
   /** Finaliza o passo atual e, se houver fila, inicia o próximo. @private */
   _completeStep() {
+    this.completedSteps += 1;
     const completed = this.to;
     this.from = { x: completed.x, y: completed.y };
     this.progress = 0;
