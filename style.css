@@ -625,6 +625,593 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
+/* Inventário e equipamentos                                           */
+/* ------------------------------------------------------------------ */
+
+.inventory-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background:
+    radial-gradient(ellipse at center, rgba(20, 16, 14, 0.62) 0%, rgba(3, 4, 8, 0.86) 78%);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+}
+
+.inventory-overlay[hidden] {
+  display: none;
+}
+
+.inventory-window {
+  position: relative;
+  width: min(800px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 18px 20px 14px;
+  overflow: auto;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.07) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #36271b 0%, #261b13 48%, #1b130e 100%);
+  border: 3px solid #b68a4c;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 2px #120c08,
+    0 0 0 4px rgba(232, 193, 112, 0.2),
+    0 22px 60px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 1px rgba(255, 225, 160, 0.12),
+    inset 0 0 42px rgba(0, 0, 0, 0.55);
+  scrollbar-width: thin;
+  scrollbar-color: #8a6a3b rgba(0, 0, 0, 0.35);
+}
+
+.inventory-window::-webkit-scrollbar {
+  width: 8px;
+}
+
+.inventory-window::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.inventory-window::-webkit-scrollbar-thumb {
+  background: #8a6a3b;
+  border: 1px solid rgba(232, 193, 112, 0.35);
+  border-radius: 2px;
+}
+
+.inventory-window::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(232, 193, 112, 0.16);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.inventory-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 0 2px 11px;
+  border-bottom: 2px solid rgba(232, 193, 112, 0.24);
+}
+
+.inventory-eyebrow {
+  margin: 0 0 2px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.inventory-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--gold-strong);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.75);
+}
+
+.inventory-close {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.inventory-body {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.inventory-section {
+  min-width: 0;
+  padding: 12px;
+  background: rgba(8, 9, 16, 0.58);
+  border: 2px solid rgba(232, 193, 112, 0.24);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45),
+    inset 0 8px 18px rgba(0, 0, 0, 0.28);
+}
+
+.inventory-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.inventory-count {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Paperdoll: 8 espaços ao redor do herói + 2 acessórios na base. */
+.inventory-paperdoll {
+  --equip-slot-width: 68px;
+  --equip-slot-height: 64px;
+  display: grid;
+  grid-template-columns: var(--equip-slot-width) minmax(108px, 1fr) var(--equip-slot-width);
+  grid-template-areas:
+    'helmet hero cape'
+    'sword hero shield'
+    'armor hero gloves'
+    'legs hero boots'
+    'accessory1 hero accessory2';
+  gap: 8px 10px;
+  align-items: center;
+  justify-items: center;
+  width: 100%;
+  max-width: 330px;
+  margin: 0 auto;
+}
+
+.equip-slot[data-equip-slot='helmet'] {
+  grid-area: helmet;
+}
+
+.equip-slot[data-equip-slot='cape'] {
+  grid-area: cape;
+}
+
+.equip-slot[data-equip-slot='sword'] {
+  grid-area: sword;
+}
+
+.equip-slot[data-equip-slot='shield'] {
+  grid-area: shield;
+}
+
+.equip-slot[data-equip-slot='armor'] {
+  grid-area: armor;
+}
+
+.equip-slot[data-equip-slot='gloves'] {
+  grid-area: gloves;
+}
+
+.equip-slot[data-equip-slot='legs'] {
+  grid-area: legs;
+}
+
+.equip-slot[data-equip-slot='boots'] {
+  grid-area: boots;
+}
+
+.equip-slot[data-equip-slot='accessory1'] {
+  grid-area: accessory1;
+}
+
+.equip-slot[data-equip-slot='accessory2'] {
+  grid-area: accessory2;
+}
+
+.equip-slot,
+.inventory-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  appearance: none;
+  background: linear-gradient(180deg, rgba(25, 28, 47, 0.96) 0%, rgba(11, 13, 24, 0.98) 100%);
+  border: 2px solid rgba(232, 193, 112, 0.26);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.65),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 0 rgba(0, 0, 0, 0.6);
+  transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+
+.equip-slot[data-empty='true'],
+.inventory-slot[data-empty='true'] {
+  cursor: default;
+}
+
+.equip-slot:focus-visible,
+.inventory-slot:focus-visible {
+  outline: 2px solid var(--gold-strong);
+  outline-offset: 2px;
+}
+
+.equip-slot::before,
+.inventory-slot::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(232, 193, 112, 0.09);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.equip-slot[data-empty='false'],
+.inventory-slot[data-empty='false'] {
+  border-color: rgba(232, 193, 112, 0.5);
+  background: linear-gradient(180deg, rgba(31, 35, 58, 0.98) 0%, rgba(14, 16, 29, 0.99) 100%);
+}
+
+.equip-slot:hover,
+.inventory-slot:hover {
+  border-color: rgba(232, 193, 112, 0.55);
+  background: linear-gradient(180deg, rgba(34, 38, 62, 0.98) 0%, rgba(15, 17, 31, 0.99) 100%);
+}
+
+.equip-slot {
+  width: var(--equip-slot-width);
+  height: var(--equip-slot-height);
+  gap: 2px;
+  padding: 4px 2px 3px;
+}
+
+.equip-slot[data-equip-slot='accessory1'] .equip-slot-label,
+.equip-slot[data-equip-slot='accessory2'] .equip-slot-label {
+  font-size: 9px;
+}
+
+.equip-slot-icon {
+  display: flex;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  color: rgba(232, 193, 112, 0.38);
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.55));
+  transition: color 120ms ease;
+}
+
+.equip-slot-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.equip-slot:hover .equip-slot-icon {
+  color: rgba(247, 217, 140, 0.68);
+}
+
+.equip-slot[data-empty='false'] .equip-slot-icon {
+  color: var(--gold-strong);
+}
+
+.equip-slot-image {
+  display: block;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+}
+
+.equip-slot-image[hidden] {
+  display: none;
+}
+
+.equip-slot:hover .equip-slot-image {
+  filter: brightness(1.08) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
+}
+
+.equip-slot-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-dim);
+}
+
+.equip-slot[data-empty='true'] .equip-slot-label {
+  color: rgba(185, 178, 160, 0.68);
+}
+
+.inventory-hero {
+  grid-area: hero;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.inventory-hero-figure {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 160px;
+}
+
+.inventory-hero-aura {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 168px;
+  height: 190px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(232, 193, 112, 0.17) 0%,
+    rgba(232, 193, 112, 0.05) 46%,
+    rgba(232, 193, 112, 0) 72%
+  );
+  transform: translate(-50%, -52%);
+  pointer-events: none;
+}
+
+.inventory-hero-shadow {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 88px;
+  height: 18px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.68) 0%, rgba(0, 0, 0, 0) 70%);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.inventory-hero-sprite {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 128px;
+  height: 160px;
+  background-image: url('./assets/characters/hero_idle.png');
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: 512px 640px;
+  image-rendering: pixelated;
+  animation: inventory-hero-idle 1s steps(4) infinite;
+}
+
+@keyframes inventory-hero-idle {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -512px 0;
+  }
+}
+
+.inventory-hero-name {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 332px;
+  margin: 0 auto;
+}
+
+.inventory-slot {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.inventory-slot[data-empty='true']::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px dashed rgba(232, 193, 112, 0.09);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.inventory-slot-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: var(--gold-strong);
+}
+
+.inventory-slot-image {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
+  pointer-events: none;
+}
+
+.inventory-slot-image[hidden] {
+  display: none;
+}
+
+.inventory-slot:hover .inventory-slot-image {
+  filter: brightness(1.08) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.45));
+}
+
+.inventory-slot-index {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-size: 9px;
+  line-height: 1;
+  color: rgba(185, 178, 160, 0.32);
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-details {
+  position: relative;
+  min-height: 34px;
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(232, 193, 112, 0.18);
+  border-radius: 2px;
+}
+
+.inventory-footer {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(232, 193, 112, 0.16);
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.inventory-footer kbd {
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 10px;
+  color: var(--gold-strong);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(232, 193, 112, 0.32);
+  border-radius: 2px;
+}
+
+@media (max-width: 780px) {
+  .inventory-window {
+    width: min(560px, calc(100vw - 16px));
+    padding: 14px 14px 12px;
+  }
+
+  .inventory-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (max-width: 460px) {
+  .inventory-overlay {
+    padding: 8px;
+  }
+
+  .inventory-window {
+    padding: 10px 10px 8px;
+  }
+
+  .inventory-title {
+    font-size: 22px;
+  }
+
+  .inventory-section {
+    padding: 8px;
+  }
+
+  .inventory-paperdoll {
+    --equip-slot-width: 62px;
+    --equip-slot-height: 60px;
+    gap: 6px;
+    grid-template-columns: var(--equip-slot-width) minmax(100px, 1fr) var(--equip-slot-width);
+  }
+
+  .equip-slot {
+    padding: 4px 1px 3px;
+  }
+
+  .equip-slot-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .equip-slot-image {
+    width: 30px;
+    height: 30px;
+  }
+
+  .equip-slot-label {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+
+  .inventory-hero-figure {
+    width: 108px;
+    height: 135px;
+  }
+
+  .inventory-hero-sprite {
+    width: 108px;
+    height: 135px;
+    background-size: 432px 540px;
+    animation-name: inventory-hero-idle-small;
+  }
+
+  .inventory-grid {
+    max-width: 300px;
+    gap: 6px;
+  }
+}
+
+@keyframes inventory-hero-idle-small {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -432px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-hero-sprite {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Telas pequenas                                                      */
 /* ------------------------------------------------------------------ */
 

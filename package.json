@@ -1,12 +1,12 @@
 {
   "name": "cripta-do-portal",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "RPG isométrico 2D em pixel art com Phaser 4.3.0 — Etapa 2 (Esqueleto, IA e combate).",
+  "description": "RPG isométrico 2D em pixel art com Phaser 4.3.0 — Etapa 2 (combate) com inventário e equipamentos funcionais (60 itens: armaduras e armas).",
   "scripts": {
     "serve": "python -m http.server 8080",
-    "test": "node --test tests/isoMath.test.js tests/directions.test.js tests/pathfinder.test.js tests/movement.test.js tests/navigator.test.js tests/dungeonMap.test.js tests/dungeonData.test.js tests/animations.test.js tests/cameraConfig.test.js tests/sceneModel.test.js tests/hud.test.js tests/stats.test.js tests/combat.test.js tests/vision.test.js tests/skeletonAI.test.js tests/heroCombat.test.js",
+    "test": "node --test tests/isoMath.test.js tests/directions.test.js tests/pathfinder.test.js tests/movement.test.js tests/navigator.test.js tests/dungeonMap.test.js tests/dungeonData.test.js tests/animations.test.js tests/cameraConfig.test.js tests/sceneModel.test.js tests/hud.test.js tests/inventory.test.js tests/items.test.js tests/stats.test.js tests/combat.test.js tests/vision.test.js tests/skeletonAI.test.js tests/turns.test.js tests/heroCombat.test.js",
     "assets": "python tools/build_assets.py"
   },
   "engines": {

@@ -55,6 +55,30 @@ export function createStats(base) {
 }
 
 /**
+ * Aplica bônus de itens equipados a um conjunto de atributos, preservando os
+ * PV atuais e o máximo. `atk`/`def` nunca ficam negativos e `eva` é limitada a
+ * 0..100 (itens pesados podem ter bônus negativo de evasão). Campos ausentes ou
+ * não finitos em `bonuses` contam como zero.
+ *
+ * @param {{maxHp: number, hp: number, atk: number, def: number, eva: number}} stats
+ * @param {{atk?: number, def?: number, eva?: number}} [bonuses]
+ * @returns {Readonly<{maxHp: number, hp: number, atk: number, def: number, eva: number}>} Novo estado.
+ */
+export function withStatBonuses(stats, bonuses = {}) {
+  const base = createStats(stats);
+  const bonusAtk = Number.isFinite(bonuses?.atk) ? bonuses.atk : 0;
+  const bonusDef = Number.isFinite(bonuses?.def) ? bonuses.def : 0;
+  const bonusEva = Number.isFinite(bonuses?.eva) ? bonuses.eva : 0;
+  return createStats({
+    maxHp: base.maxHp,
+    hp: base.hp,
+    atk: Math.max(0, base.atk + bonusAtk),
+    def: Math.max(0, base.def + bonusDef),
+    eva: Math.max(0, Math.min(100, base.eva + bonusEva)),
+  });
+}
+
+/**
  * Dano físico corpo a corpo: sempre pelo menos 1 ponto.
  *
  * @param {number} atk Ataque do atacante.

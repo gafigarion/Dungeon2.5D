@@ -49,7 +49,17 @@ import {
   runHeroAttackTurn,
 } from '../systems/turns.js';
 import { resolveAttack } from '../systems/combat.js';
-import { createStats } from '../systems/stats.js';
+import { createStats, withStatBonuses } from '../systems/stats.js';
+import {
+  EQUIP_RESULT,
+  UNEQUIP_RESULT,
+  computeEquipmentBonuses,
+  createStarterInventory,
+  equipItemFromInventory,
+  getEquipmentSlot,
+  unequipSlot,
+} from '../systems/inventory.js';
+import { formatItemSummary } from '../ui/hud.js';
 import { Hero } from '../entities/Hero.js';
 import { Skeleton } from '../entities/Skeleton.js';
 import { formatCell } from '../ui/hud.js';
@@ -71,6 +81,9 @@ export class DungeonScene extends Phaser.Scene {
     this._unbindHud = null;
     this.heroStats = null;
     this.heroCombat = null;
+    this.inventory = null;
+    /** true enquanto a tela de inventário estiver aberta (mundo pausado). */
+    this.inventoryOpen = false;
     this.defeated = false;
     this._restarting = false;
     /** Fase do turno: o herói age ou os inimigos executam suas ações. */
@@ -86,12 +99,19 @@ export class DungeonScene extends Phaser.Scene {
     this._restarting = false;
     this.turnPhase = TURN_PHASES.HERO;
     this._worldTurnHoldMs = 0;
+    this.inventory = createStarterInventory();
+    this.inventoryOpen = false;
     this.hud?.hideDefeat();
+    this.hud?.closeInventory();
+    this.hud?.setInventory(this.inventory);
     this.hud?.clearFloatingTexts();
 
     // --- Modelos puros -----------------------------------------------------
     this.map = new DungeonMap(DUNGEON_ONE);
-    this.heroStats = createStats(HERO_COMBAT_STATS);
+    this.heroStats = withStatBonuses(
+      createStats(HERO_COMBAT_STATS),
+      computeEquipmentBonuses(this.inventory),
+    );
     this.movement = new HeroMovement({
       x: this.map.heroStart.x,
       y: this.map.heroStart.y,
@@ -161,6 +181,10 @@ export class DungeonScene extends Phaser.Scene {
   update(_time, deltaMs) {
     const clampedMs = Math.min(Math.max(Number.isFinite(deltaMs) ? deltaMs : 0, 0), 250);
     const dtSeconds = clampedMs / 1000;
+
+    // Com o inventário aberto o mundo fica pausado (turnos, passos e animações
+    // de movimento não avançam); a cena volta ao estado anterior ao fechar.
+    if (this.inventoryOpen) return;
 
     if (this.defeated) {
       this.hero.refresh();
@@ -494,6 +518,7 @@ export class DungeonScene extends Phaser.Scene {
   _handleHeroDefeat() {
     if (this.defeated) return;
     this.defeated = true;
+    this._setInventoryOpen(false);
     this.heroCombat.cancel();
     this.hero.markDefeated();
     this._hideCursor();
@@ -514,6 +539,7 @@ export class DungeonScene extends Phaser.Scene {
   _restart() {
     if (!this.defeated || this._restarting) return;
     this._restarting = true;
+    this._setInventoryOpen(false);
     this.hud?.hideDefeat();
     this.hud?.clearFloatingTexts();
     this.scene.restart();
@@ -861,6 +887,7 @@ export class DungeonScene extends Phaser.Scene {
     if (keyboard) {
       keyboard.on('keydown-C', this._onRecenterKey, this);
       keyboard.on('keydown-ESC', this._onCancelKey, this);
+      keyboard.on('keydown-I', this._onInventoryKey, this);
       keyboard.on('keydown-R', this._onRestartKey, this);
       keyboard.on('keydown-PLUS', this._onZoomInKey, this);
       keyboard.on('keydown-NUMPAD_ADD', this._onZoomInKey, this);
@@ -881,6 +908,10 @@ export class DungeonScene extends Phaser.Scene {
       onZoomOut: () => this._zoomBy(-1),
       onCancel: () => this._cancelCurrentOrder(),
       onRestart: () => this._restart(),
+      onInventory: () => this._toggleInventory(),
+      onInventoryClose: () => this._setInventoryOpen(false),
+      onEquipItem: (index) => this._equipInventoryItem(index),
+      onUnequipSlot: (slotId) => this._unequipEquipmentSlot(slotId),
     });
   }
 
@@ -895,6 +926,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onPointerDown(pointer) {
+    if (this.inventoryOpen) return;
     if (pointer.rightButtonDown()) {
       if (!this.defeated) this._cancelCurrentOrder();
       return;
@@ -1000,6 +1032,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onPointerMove(pointer) {
+    if (this.inventoryOpen) return;
     const world = this._worldPointFromPointer(pointer);
     const target = resolvePointerTarget(
       this.map,
@@ -1019,24 +1052,35 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onPointerOut() {
+    if (this.inventoryOpen) return;
     this._hideCursor();
     this.hud?.setHover('—', null);
   }
 
   /** @private */
   _onWheel(_pointer, _over, _deltaX, deltaY) {
-    if (!deltaY) return;
+    if (this.inventoryOpen || !deltaY) return;
     this._zoomBy(deltaY > 0 ? -1 : 1);
   }
 
   /** @private */
   _onRecenterKey() {
+    if (this.inventoryOpen) return;
     this._recenter();
   }
 
   /** @private */
   _onCancelKey() {
+    if (this.inventoryOpen) {
+      this._setInventoryOpen(false);
+      return;
+    }
     if (!this.defeated) this._cancelCurrentOrder();
+  }
+
+  /** @private */
+  _onInventoryKey() {
+    this._toggleInventory();
   }
 
   /** @private */
@@ -1046,12 +1090,111 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onZoomInKey() {
+    if (this.inventoryOpen) return;
     this._zoomBy(1);
   }
 
   /** @private */
   _onZoomOutKey() {
+    if (this.inventoryOpen) return;
     this._zoomBy(-1);
+  }
+
+  /**
+   * Alterna a tela de inventário/equipamentos (tecla I ou botão do HUD).
+   * @private
+   */
+  _toggleInventory() {
+    if (this.defeated) return;
+    this._setInventoryOpen(!this.inventoryOpen);
+  }
+
+  /**
+   * Abre ou fecha o inventário; ao abrir, pausa o mundo e oculta o cursor do
+   * mapa. A derrota bloqueia a abertura, mas permite fechar a tela.
+   * @param {boolean} open
+   * @private
+   */
+  _setInventoryOpen(open) {
+    const next = Boolean(open);
+    if (next && this.defeated) return;
+    this.inventoryOpen = next;
+    if (next) {
+      this._hideCursor();
+      this.hud?.openInventory(this.inventory);
+    } else {
+      this.hud?.closeInventory();
+    }
+  }
+
+  /**
+   * Equipa um item da mochila (clique no espaço): escolhe o espaço compatível
+   * vazio ou troca com o primeiro compatível, preserva a imutabilidade e
+   * recalcula os atributos do herói (ATK/DEF/EVA) mantendo os PV atuais.
+   * @param {number} index
+   * @private
+   */
+  _equipInventoryItem(index) {
+    const result = equipItemFromInventory(this.inventory, index);
+    if (!result.changed) {
+      if (result.reason === EQUIP_RESULT.INCOMPATIBLE) {
+        this.hud?.setInventoryMessage('Este item não pode ser equipado neste espaço.');
+      }
+      return;
+    }
+    this.inventory = result.inventory;
+    this._recomputeHeroStats();
+    const slotLabel = getEquipmentSlot(result.slotId)?.label ?? result.slotId;
+    const message =
+      result.reason === EQUIP_RESULT.SWAPPED && result.previousItem
+        ? `Equipado: ${formatItemSummary(result.item)} em ${slotLabel}. ${formatItemSummary(result.previousItem)} voltou para a mochila.`
+        : `Equipado: ${formatItemSummary(result.item)} em ${slotLabel}.`;
+    this._syncInventoryUi(message);
+  }
+
+  /**
+   * Guarda um item equipado no primeiro espaço livre da mochila; se a mochila
+   * estiver cheia, apenas informa sem alterar o estado.
+   * @param {string} slotId
+   * @private
+   */
+  _unequipEquipmentSlot(slotId) {
+    const result = unequipSlot(this.inventory, slotId);
+    if (!result.changed) {
+      if (result.reason === UNEQUIP_RESULT.FULL) {
+        this.hud?.setInventoryMessage(
+          `Mochila cheia: não há espaço para guardar ${formatItemSummary(result.item)}.`,
+        );
+      }
+      return;
+    }
+    this.inventory = result.inventory;
+    this._recomputeHeroStats();
+    const slotLabel = getEquipmentSlot(slotId)?.label ?? slotId;
+    this._syncInventoryUi(
+      `Guardado: ${formatItemSummary(result.item)} (${slotLabel}) foi para o espaço ${result.index + 1}.`,
+    );
+  }
+
+  /**
+   * Recalcula os atributos do herói a partir dos atributos-base e dos bônus dos
+   * itens equipados, preservando os PV atuais.
+   * @private
+   */
+  _recomputeHeroStats() {
+    const hp = this.heroStats?.hp ?? HERO_COMBAT_STATS.maxHp;
+    const base = createStats({ ...HERO_COMBAT_STATS, hp });
+    this.heroStats = withStatBonuses(base, computeEquipmentBonuses(this.inventory));
+  }
+
+  /**
+   * @param {string} message
+   * @private
+   */
+  _syncInventoryUi(message) {
+    this.hud?.setInventory(this.inventory);
+    this.hud?.setInventoryMessage(message);
+    this._refreshHud(true);
   }
 
   /** @private */
@@ -1284,6 +1427,7 @@ export class DungeonScene extends Phaser.Scene {
     if (keyboard) {
       keyboard.off('keydown-C', this._onRecenterKey, this);
       keyboard.off('keydown-ESC', this._onCancelKey, this);
+      keyboard.off('keydown-I', this._onInventoryKey, this);
       keyboard.off('keydown-R', this._onRestartKey, this);
       keyboard.off('keydown-PLUS', this._onZoomInKey, this);
       keyboard.off('keydown-NUMPAD_ADD', this._onZoomInKey, this);
@@ -1297,7 +1441,9 @@ export class DungeonScene extends Phaser.Scene {
     this.enemies = [];
     this.turnPhase = TURN_PHASES.HERO;
     this._worldTurnHoldMs = 0;
+    this.inventoryOpen = false;
     this.heroCombat?.cancel();
+    this.hud?.closeInventory();
     this.hud?.clearFloatingTexts();
     this.hud?.hideDefeat();
   }

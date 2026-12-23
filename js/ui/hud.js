@@ -5,6 +5,87 @@
  */
 
 import { DIRECTION_LABELS } from '../systems/directions.js';
+import {
+  EQUIPMENT_SLOTS,
+  INVENTORY_CONFIG,
+} from '../config/inventoryConfig.js';
+
+/** Silhuetas pixeladas (grade 16×16) exibidas nos espaços de equipamento vazios. */
+const EQUIPMENT_SLOT_ICONS = Object.freeze({
+  helmet:
+    '<path fill="currentColor" fill-rule="evenodd" d="M4 1h8v1h1v2h1v3h1v6h-3v-2H4v2H1V7h1V4h1V2h1zM5 6h6v2H5z"/>',
+  armor:
+    '<path fill="currentColor" fill-rule="evenodd" d="M4 1h3l1 1 1-1h3v1h1v3h1v4h-2v5H4v-5H2V5h1V2h1zm2 2v1h4V3H6zm1 3v4h2V6H7z"/>',
+  legs: '<path fill="currentColor" d="M4 1h8v2h1v12h-4V9H7v6H3V3h1z"/>',
+  boots: '<path fill="currentColor" d="M4 1h6v1h1v7h3v1h1v4h-2v1H3V5h1z"/>',
+  cape: '<path fill="currentColor" d="M6 1h4v1h1v2h1v2l1 2 2 9-3-1-1 1-2-1-2 1-1-1-3 1 2-9 1-2V2h1z"/>',
+  gloves:
+    '<path fill="currentColor" d="M4 5V2h2v3h1V1h2v4h1V2h2v3h1V4h2v5l-2 3v3H5v-3L3 9V6h1z"/>',
+  shield:
+    '<path fill="currentColor" fill-rule="evenodd" d="M2 1h12v7l-6 7-6-7zm2 2v5l4 5 4-5V3z"/>',
+  sword: '<path fill="currentColor" d="M7 1h2v9h3v2H9v3H7v-3H4v-2h3z"/>',
+  accessory1:
+    '<path fill="currentColor" fill-rule="evenodd" d="M7 1h2v1h1v2H6V2h1zM5 4h6v1h1v1h1v5h-1v1h-1v1H5v-1H4v-1H3V6h1V5h1zm1 2v4h4V6z"/>',
+  accessory2:
+    '<path fill="currentColor" fill-rule="evenodd" d="M7 1h2v1h1v2H6V2h1zM5 4h6v1h1v1h1v5h-1v1h-1v1H5v-1H4v-1H3V6h1V5h1zm1 2v4h4V6z"/>',
+});
+
+/**
+ * Texto exibido no espaço para um item (aceita string ou objeto com
+ * `name`/`label`); retorna null quando o espaço está vazio.
+ *
+ * @param {unknown} item
+ * @returns {string | null}
+ */
+function itemLabelOf(item) {
+  if (!item) return null;
+  if (typeof item === 'string') return item;
+  if (typeof item === 'object') {
+    if (typeof item.name === 'string') return item.name;
+    if (typeof item.label === 'string') return item.label;
+  }
+  return null;
+}
+
+/** Texto padrão da área de detalhes do inventário. */
+const INVENTORY_HINT =
+  'Clique em um item da mochila para equipar; clique em um equipado para guardar.';
+
+/**
+ * Formata os bônus de um item para exibição (ex.: "ATK +1 · DEF +2 · EVA −3%").
+ * Bônus zerados são omitidos; sem bônus retorna "Sem bônus".
+ *
+ * @param {{atk?: number, def?: number, eva?: number} | null | undefined} bonuses
+ * @returns {string}
+ */
+export function formatItemBonuses(bonuses) {
+  if (!bonuses || typeof bonuses !== 'object') return 'Sem bônus';
+  const parts = [];
+  const format = (value, suffix = '') => {
+    const sign = value > 0 ? '+' : '−';
+    return `${sign}${Math.abs(value)}${suffix}`;
+  };
+  if (Number.isFinite(bonuses.atk) && bonuses.atk !== 0) parts.push(`ATK ${format(bonuses.atk)}`);
+  if (Number.isFinite(bonuses.def) && bonuses.def !== 0) parts.push(`DEF ${format(bonuses.def)}`);
+  if (Number.isFinite(bonuses.eva) && bonuses.eva !== 0) {
+    parts.push(`EVA ${format(bonuses.eva, '%')}`);
+  }
+  return parts.length > 0 ? parts.join(' · ') : 'Sem bônus';
+}
+
+/**
+ * Resumo de uma linha para o item (nome + bônus).
+ *
+ * @param {unknown} item
+ * @returns {string}
+ */
+export function formatItemSummary(item) {
+  const name = itemLabelOf(item) ?? 'Item';
+  if (item && typeof item === 'object' && item.bonuses) {
+    return `${name} — ${formatItemBonuses(item.bonuses)}`;
+  }
+  return name;
+}
 
 /**
  * Formata uma célula lógica (base 0) para exibição humana (base 1).
@@ -60,11 +141,20 @@ export class Hud {
       enemyHpFill: doc.getElementById('hud-enemy-hp-fill'),
       enemyHpText: doc.getElementById('hud-enemy-hp'),
       floaters: doc.getElementById('hud-floaters'),
+      inventoryOverlay: doc.getElementById('inventory-overlay'),
+      inventoryEquipment: doc.getElementById('inventory-equipment'),
+      inventoryGrid: doc.getElementById('inventory-grid'),
+      inventoryUsed: doc.getElementById('inventory-used'),
+      inventoryCapacity: doc.getElementById('inventory-capacity'),
+      inventoryEquipped: doc.getElementById('inventory-equipped'),
+      inventoryEquippedCapacity: doc.getElementById('inventory-equipped-capacity'),
+      inventoryDetails: doc.getElementById('inventory-details'),
       defeatOverlay: doc.getElementById('defeat-overlay'),
       buttons: Array.from(doc.querySelectorAll('#hud [data-action]')),
     };
     this._toastTimer = null;
     this._floaterTimers = new Set();
+    this._inventory = null;
   }
 
   /** Mostra o overlay de carregamento (estado inicial). */
@@ -125,6 +215,10 @@ export class Hud {
    *   onZoomOut?: Function,
    *   onCancel?: Function,
    *   onRestart?: Function,
+   *   onInventory?: Function,
+   *   onInventoryClose?: Function,
+   *   onEquipItem?: (index: number) => void,
+   *   onUnequipSlot?: (slotId: string) => void,
    * }} handlers
    * @returns {Function} Função para remover os listeners.
    */
@@ -135,22 +229,101 @@ export class Hud {
       'zoom-out': handlers.onZoomOut,
       cancel: handlers.onCancel,
       restart: handlers.onRestart,
+      inventory: handlers.onInventory,
+      'inventory-close': handlers.onInventoryClose,
     };
     const listeners = [];
+    const listen = (element, type, listener) => {
+      if (!element) return;
+      element.addEventListener(type, listener);
+      listeners.push([element, type, listener]);
+    };
     for (const button of this.el.buttons) {
       const action = button.dataset.action;
       const callback = map[action];
       if (!callback) continue;
-      const listener = (event) => {
+      listen(button, 'click', (event) => {
         event.preventDefault();
         callback();
-      };
-      button.addEventListener('click', listener);
-      listeners.push([button, listener]);
+      });
     }
-    return () => {
-      for (const [button, listener] of listeners) button.removeEventListener('click', listener);
+    const overlay = this.el.inventoryOverlay;
+    if (overlay && handlers.onInventoryClose) {
+      listen(overlay, 'click', (event) => {
+        if (event.target === overlay) handlers.onInventoryClose();
+      });
+    }
+
+    const equipment = this.el.inventoryEquipment;
+    const grid = this.el.inventoryGrid;
+    if (equipment && handlers.onUnequipSlot) {
+      listen(equipment, 'click', (event) => {
+        const node = event.target?.closest?.('[data-equip-slot]');
+        if (node && equipment.contains(node)) handlers.onUnequipSlot(node.dataset.equipSlot);
+      });
+    }
+    if (grid && handlers.onEquipItem) {
+      listen(grid, 'click', (event) => {
+        const node = event.target?.closest?.('[data-inventory-slot]');
+        if (!node || !grid.contains(node)) return;
+        const index = Number(node.dataset.inventorySlot);
+        if (Number.isInteger(index)) handlers.onEquipItem(index);
+      });
+    }
+
+    const showSlotDetails = (container, slotAttr, describe) => {
+      listen(container, 'mouseover', (event) => {
+        const node = event.target?.closest?.(`[${slotAttr}]`);
+        if (!node || !container.contains(node)) return;
+        this._setInventoryDetails(describe(node.getAttribute(slotAttr)));
+      });
+      listen(container, 'mouseout', (event) => {
+        if (container.contains(event.relatedTarget)) return;
+        this._resetInventoryDetails();
+      });
     };
+    if (equipment) {
+      showSlotDetails(equipment, 'data-equip-slot', (slotId) => {
+        const slot = EQUIPMENT_SLOTS.find((entry) => entry.id === slotId);
+        const item = this._inventory?.equipment?.[slotId] ?? null;
+        if (!item) return INVENTORY_HINT;
+        return `${formatItemSummary(item)} — clique para guardar na mochila${slot ? ` (${slot.label})` : ''}.`;
+      });
+    }
+    if (grid) {
+      showSlotDetails(grid, 'data-inventory-slot', (rawIndex) => {
+        const index = Number(rawIndex);
+        const item = Number.isInteger(index) ? (this._inventory?.slots?.[index] ?? null) : null;
+        if (!item) return `Espaço ${index + 1} — vazio.`;
+        return `${formatItemSummary(item)} — clique para equipar.`;
+      });
+    }
+
+    return () => {
+      for (const [element, type, listener] of listeners) {
+        element.removeEventListener(type, listener);
+      }
+    };
+  }
+
+  /**
+   * Atualiza a mensagem da área de detalhes do inventário.
+   * @param {string} text
+   */
+  setInventoryMessage(text) {
+    if (this.el.inventoryDetails) {
+      this.el.inventoryDetails.textContent = text || INVENTORY_HINT;
+    }
+  }
+
+  /** @private */
+  _setInventoryDetails(text) {
+    this.setInventoryMessage(text);
+  }
+
+  /** @private */
+  _resetInventoryDetails() {
+    this.setInventoryMessage(INVENTORY_HINT);
   }
 
   /** @param {string} name Nome do mapa. */
@@ -333,6 +506,206 @@ export class Hud {
       toast.classList.remove('is-visible');
       this._toastTimer = null;
     }, durationMs);
+  }
+
+  /**
+   * Renderiza os espaços de equipamento e a mochila a partir do estado puro
+   * criado por `createInventory()`. Os slots são criados uma única vez e
+   * atualizados nas chamadas seguintes.
+   *
+   * @param {object | null} inventory Estado do inventário (ou null = tudo vazio).
+   */
+  setInventory(inventory) {
+    this._inventory = inventory ?? null;
+    this._renderEquipmentSlots();
+    this._renderInventoryGrid();
+  }
+
+  /**
+   * Abre a tela de inventário/equipamentos, opcionalmente atualizando o estado.
+   *
+   * @param {object} [inventory]
+   */
+  openInventory(inventory) {
+    if (inventory) this.setInventory(inventory);
+    else if (!this._inventory) this.setInventory(null);
+    this._resetInventoryDetails();
+    const overlay = this.el.inventoryOverlay;
+    if (overlay) overlay.hidden = false;
+  }
+
+  /** Fecha a tela de inventário/equipamentos. */
+  closeInventory() {
+    const overlay = this.el.inventoryOverlay;
+    if (overlay) overlay.hidden = true;
+    this._resetInventoryDetails();
+  }
+
+  /**
+   * Alterna a tela de inventário.
+   *
+   * @param {object} [inventory]
+   * @returns {boolean} true se a tela ficou aberta.
+   */
+  toggleInventory(inventory) {
+    if (this.isInventoryOpen) {
+      this.closeInventory();
+      return false;
+    }
+    this.openInventory(inventory);
+    return true;
+  }
+
+  /** @returns {boolean} true enquanto a tela de inventário estiver visível. */
+  get isInventoryOpen() {
+    return Boolean(this.el.inventoryOverlay && !this.el.inventoryOverlay.hidden);
+  }
+
+  /** @private */
+  _renderEquipmentSlots() {
+    const container = this.el.inventoryEquipment;
+    if (!container) return;
+    const inventory = this._inventory;
+
+    if (this.el.inventoryEquippedCapacity) {
+      this.el.inventoryEquippedCapacity.textContent = String(EQUIPMENT_SLOTS.length);
+    }
+
+    for (const slot of EQUIPMENT_SLOTS) {
+      let node = container.querySelector(`[data-equip-slot="${slot.id}"]`);
+      if (!node) {
+        node = this.doc.createElement('button');
+        node.type = 'button';
+        node.className = 'equip-slot';
+        node.dataset.equipSlot = slot.id;
+        node.setAttribute('role', 'listitem');
+
+        const icon = this.doc.createElement('span');
+        icon.className = 'equip-slot-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" focusable="false">${EQUIPMENT_SLOT_ICONS[slot.id] ?? ''}</svg>`;
+
+        const image = this.doc.createElement('img');
+        image.className = 'equip-slot-image';
+        image.alt = '';
+        image.draggable = false;
+        image.hidden = true;
+
+        const label = this.doc.createElement('span');
+        label.className = 'equip-slot-label';
+
+        node.appendChild(icon);
+        node.appendChild(image);
+        node.appendChild(label);
+        container.appendChild(node);
+      }
+
+      const item = inventory?.equipment?.[slot.id] ?? null;
+      const itemLabel = itemLabelOf(item);
+      const empty = item === null || item === undefined;
+      const hasImage = !empty && typeof item.icon === 'string';
+      node.dataset.empty = empty ? 'true' : 'false';
+      node.dataset.itemId = !empty && typeof item.id === 'string' ? item.id : '';
+      node.title = empty
+        ? `${slot.label} — vazio`
+        : `${slot.label}: ${formatItemSummary(item)} — clique para guardar na mochila`;
+      node.setAttribute('aria-label', node.title);
+      const icon = node.querySelector('.equip-slot-icon');
+      if (icon) icon.style.display = hasImage || !empty ? 'none' : '';
+      const image = node.querySelector('.equip-slot-image');
+      if (image) {
+        if (hasImage) {
+          if (image.getAttribute('src') !== item.icon) image.setAttribute('src', item.icon);
+          image.hidden = false;
+        } else {
+          image.hidden = true;
+          image.removeAttribute('src');
+        }
+      }
+      const label = node.querySelector('.equip-slot-label');
+      if (label) label.textContent = empty ? slot.label : (itemLabel ?? slot.label);
+    }
+
+    if (this.el.inventoryEquipped) {
+      const equipped = EQUIPMENT_SLOTS.reduce(
+        (total, slot) => total + (inventory?.equipment?.[slot.id] ? 1 : 0),
+        0,
+      );
+      this.el.inventoryEquipped.textContent = String(equipped);
+    }
+  }
+
+  /** @private */
+  _renderInventoryGrid() {
+    const grid = this.el.inventoryGrid;
+    if (!grid) return;
+
+    if (this.el.inventoryCapacity) {
+      this.el.inventoryCapacity.textContent = String(INVENTORY_CONFIG.capacity);
+    }
+
+    if (grid.childElementCount === 0) {
+      grid.style.gridTemplateColumns = `repeat(${INVENTORY_CONFIG.columns}, minmax(0, 1fr))`;
+      for (let index = 0; index < INVENTORY_CONFIG.capacity; index += 1) {
+        const node = this.doc.createElement('button');
+        node.type = 'button';
+        node.className = 'inventory-slot';
+        node.dataset.inventorySlot = String(index);
+        node.setAttribute('role', 'listitem');
+
+        const icon = this.doc.createElement('span');
+        icon.className = 'inventory-slot-icon';
+        icon.setAttribute('aria-hidden', 'true');
+
+        const image = this.doc.createElement('img');
+        image.className = 'inventory-slot-image';
+        image.alt = '';
+        image.draggable = false;
+        image.hidden = true;
+
+        const number = this.doc.createElement('span');
+        number.className = 'inventory-slot-index';
+        number.textContent = String(index + 1);
+
+        node.appendChild(icon);
+        node.appendChild(image);
+        node.appendChild(number);
+        grid.appendChild(node);
+      }
+    }
+
+    const slots = this._inventory?.slots ?? [];
+    let used = 0;
+    for (let index = 0; index < grid.children.length; index += 1) {
+      const node = grid.children[index];
+      const item = slots[index] ?? null;
+      const itemLabel = itemLabelOf(item);
+      const empty = item === null || item === undefined;
+      const hasImage = !empty && typeof item.icon === 'string';
+      if (!empty) used += 1;
+      node.dataset.empty = empty ? 'true' : 'false';
+      node.dataset.itemId = !empty && typeof item.id === 'string' ? item.id : '';
+      node.title = empty
+        ? `Espaço ${index + 1} — vazio`
+        : `${formatItemSummary(item)} — clique para equipar`;
+      node.setAttribute('aria-label', node.title);
+      const icon = node.querySelector('.inventory-slot-icon');
+      if (icon) icon.textContent = !empty && !hasImage && itemLabel ? itemLabel.slice(0, 1).toUpperCase() : '';
+      const image = node.querySelector('.inventory-slot-image');
+      if (image) {
+        if (hasImage) {
+          if (image.getAttribute('src') !== item.icon) image.setAttribute('src', item.icon);
+          image.hidden = false;
+        } else {
+          image.hidden = true;
+          image.removeAttribute('src');
+        }
+      }
+      const number = node.querySelector('.inventory-slot-index');
+      if (number) number.textContent = empty ? String(index + 1) : '';
+    }
+
+    if (this.el.inventoryUsed) this.el.inventoryUsed.textContent = String(used);
   }
 
   /** Remove listeners/timers pendentes. */

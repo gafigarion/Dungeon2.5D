@@ -2,9 +2,9 @@
 
 Este arquivo orienta qualquer pessoa ou agente que for alterar o projeto.
 Leia-o antes de modificar código. As **Etapas 1 (Fundação)** e **2 (Esqueleto,
-IA e combate)** estão concluídas e estáveis; as etapas seguintes (inventário,
-saída/objetivos, narrativa) só devem ser iniciadas com autorização explícita do
-usuário.
+IA e combate)**, o **inventário/equipamentos com itens** e as regras de turnos
+estão concluídas e estáveis; as etapas seguintes (saída/objetivos, narrativa,
+loot/uso de itens) só devem ser iniciadas com autorização explícita do usuário.
 
 ## 1. Visão geral e princípios
 
@@ -54,8 +54,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 
 - `js/systems/isoMath.js`, `directions.js`, `dungeonMap.js`, `pathfinder.js`,
   `movement.js`, `navigator.js`, `sceneModel.js`, `stats.js`, `combat.js`,
-  `vision.js`, `skeletonAI.js` e `heroCombat.js` **não podem** importar
-  `'phaser'` nem acessar `document`/`window`.
+  `vision.js`, `skeletonAI.js`, `heroCombat.js` e `inventory.js` **não podem**
+  importar `'phaser'` nem acessar `document`/`window`.
 - `js/config/*` também não importa `'phaser'`; `animations.js` recebe a cena
   como parâmetro em `registerAnimations(scene)`.
 - Apenas `js/systems/cameraController.js`, `js/entities/Hero.js`,
@@ -74,6 +74,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA) e `COMBAT_CONFIG` (cooldowns, recálculo, tempos de feedback, tints). |
 | `js/config/enemyConfig.js` | `ENEMY_TYPES`: atributos, velocidade, visão (alcance/cone), tempos de IA, animações, pick, sombra e barra de vida do esqueleto. |
+| `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
+| `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
 | `js/config/movementConfig.js` | Duração do passo e FPS de idle/walk. |
 | `js/config/sceneConfig.js` | Posicionamento de tochas/portal, sombras, marcadores, oclusão e ambiência. |
 | `js/systems/isoMath.js` | Projeção e inversa, célula sob ponto, losango, polígono, profundidade, bounds do mundo. |
@@ -82,18 +84,19 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/pathfinder.js` | A* ortogonal com heap binário e `findPathToAdjacent`; aceita qualquer objeto `{cols, rows, isWalkable}`. |
 | `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, cancelamento e `halt`. |
 | `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), chegada, sem rota; `MOVE_STATUS`. |
-| `js/systems/stats.js` | `createStats` imutável, `computeDamage`, `computeHitChance`, `applyDamage`, `isDefeated`, `hpFraction`. |
+| `js/systems/stats.js` | `createStats` imutável, `withStatBonuses` (bônus de itens preservando PV, clamp de EVA), `computeDamage`, `computeHitChance`, `applyDamage`, `isDefeated`, `hpFraction`. |
 | `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto, dano, PV antes/depois, derrota). |
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
 | `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
+| `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
 | `js/systems/sceneModel.js` | Listas de desenho da cena, pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual, tochas/portal, oclusão de paredes, herói, esqueleto (IA/combate), marcadores, entrada, HUD, derrota/reinício, loop. |
+| `js/scenes/DungeonScene.js` | Montagem visual, tochas/portal, oclusão de paredes, herói, esqueleto (IA/combate em turnos), marcadores, entrada, HUD, inventário (abre/fecha, pausa o mundo, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; sincroniza `HeroMovement`; ataque, clarão de dano e derrota. |
 | `js/entities/Skeleton.js` | Sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
-| `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, botões, toast, loading/erro; `formatCell`/`formatDirection`. |
+| `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
 ## 4. Regras de jogo da Etapa 1 (não quebrar)
@@ -177,6 +180,70 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   floaters DOM posicionados por `(mundo - camera.worldView) * camera.zoom`. No
   `SHUTDOWN`, limpar listeners de teclado/input, HUD, floaters e overlay.
 
+## 4.2 Inventário, itens e equipamentos (não quebrar)
+
+- **Configuração** (`inventoryConfig.js`): `INVENTORY_CONFIG = { capacity: 20,
+  columns: 5, rows: 4 }`; `EQUIPMENT_SLOTS` na ordem Elmo (`helmet`), Armadura
+  (`armor`), Calça (`legs`), Bota (`boots`), Capa (`cape`), Luva (`gloves`),
+  Escudo (`shield`), Arma (`sword`), Acessório 1 (`accessory1`) e Acessório 2
+  (`accessory2`). As duas categorias de acessório usam `accepts: 'accessory'`;
+  todas as armas (espadas, clava, maça, lança e cajado) usam `accepts: 'sword'`.
+- **Catálogo** (`items.js`): 60 itens congelados
+  `{id, name, category, icon: 'assets/items/<id>.png', bonuses: {atk, def, eva}}`:
+  - 50 armaduras do pacote *Idylwild's Armory* (7 elmos, 11 armaduras, 6 calças,
+    4 botas, 7 luvas/braçadeiras, 1 capa, 6 escudos, 8 acessórios — 4 anéis e
+    4 amuletos `tile046`–`tile049`);
+  - 10 armas do pacote *Weapons*, todas `category: 'sword'`: `wooden_club`
+    (+2 ATK), `nature_staff` (+3 ATK/+1 DEF/+1 EVA), `stone_mace` (+4 ATK/−1
+    EVA), `crystal_lance` (+5 ATK/+1 EVA), `silver_sword` (+5 ATK/+1 DEF),
+    `crimson_sword` (+7 ATK/−1 EVA), `lightning_blade` (+7 ATK/+2 EVA),
+    `twilight_sword` (+9 ATK/−2 EVA), `solar_sword` (+10 ATK/−1 EVA) e
+    `arcane_sword` (+12 ATK/+1 EVA).
+  `eva` é em pontos percentuais e pode ser negativa. Ícones são assets DOM
+  (não entram em `ASSET_MANIFEST`); `tests/items.test.js` valida existência,
+  tamanho 32×32 e a escala de ATK das armas.
+- **Inventário inicial**: `STARTER_EQUIPMENT = { armor: 'leather_jacket',
+  boots: 'cloth_shoes', accessory1: 'copper_ring', sword: 'wooden_club' }`
+  (herói começa 18 ATK, 6 DEF, 15% EVA) e `STARTER_BACKPACK` com 18 itens
+  (9 armaduras variadas + as 9 demais armas, para todas serem testáveis),
+  deixando 2 espaços livres; os 39 itens restantes ficam para loot futuro.
+- **Modelo puro** (`inventory.js`): estado congelado com `equipment` e `slots`.
+  `equipItemFromInventory(inventory, index, slotId = null)` equipa no primeiro
+  espaço compatível vazio ou troca com o primeiro compatível (acessórios usam
+  `accessory2` se `accessory1` estiver ocupado; o item antigo volta ao índice de
+  origem); retorna `{inventory, changed, reason, slotId, item, previousItem}`
+  com `EQUIP_RESULT = { EQUIPPED, SWAPPED, EMPTY, INCOMPATIBLE }`.
+  `unequipSlot(inventory, slotId)` guarda no primeiro espaço vazio
+  (`UNEQUIP_RESULT = { UNEQUIPPED, EMPTY, FULL }`; mochila cheia não altera o
+  estado). `computeEquipmentBonuses(inventory)` soma bônus de itens equipados
+  (tolera itens sem `bonuses`/valores não finitos). Índice/espaço inválidos
+  lançam `RangeError`.
+- **Atributos**: `withStatBonuses(stats, bonuses)` em `stats.js` soma ATK/DEF/EVA,
+  preserva `hp`/`maxHp`, mantém ATK/DEF ≥ 0 e limita EVA a 0..100.
+  `DungeonScene` recalcula `heroStats` a cada equipar/desequipar
+  (`_recomputeHeroStats`) e o combate/HUD usam o valor atualizado.
+- **UI** (`index.html`/`style.css`/`hud.js`): overlay modal em DOM puro com
+  paperdoll do herói (`hero_idle` animado em CSS), 10 slots ao redor (2
+  acessórios na base), grade 5×4 com 20 espaços, contadores `x/10` e `x/20`,
+  painel `#inventory-details` e botão **Fechar**. Slots são `<button>` gerados a
+  partir da configuração; ocupados exibem `<img>` 32×32 (`image-rendering:
+  pixelated`), vazios exibem silhueta SVG. Hover mostra nome + bônus; clique
+  chama `onEquipItem(index)`/`onUnequipSlot(slotId)` via delegação de eventos
+  registrada em `Hud.bind` (removida no retorno do bind). Mensagens de feedback
+  vão para `#inventory-details` (`setInventoryMessage`).
+- **Abertura/fechamento**: tecla `I` (`keydown-I`) ou botão
+  `data-action="inventory"` alternam; fechar também por `Esc` (tem prioridade
+  sobre cancelar ordem), botão `data-action="inventory-close"` ou clique no
+  backdrop. Com o inventário aberto `DungeonScene.update` retorna cedo (mundo
+  pausado: passos, turnos e animações de movimento não avançam) e cliques,
+  roda, `C` e `+/-` são ignorados. A derrota fecha a tela e bloqueia nova
+  abertura; `SHUTDOWN` e reinício fecham a tela e restauram o inventário
+  inicial.
+- **Escopo**: não há loot/drops, uso de itens, durabilidade nem efeitos além de
+  ATK/DEF/EVA. `tests/inventory.test.js`, `tests/items.test.js` e
+  `tests/stats.test.js` cobrem modelo, catálogo, ícones, inventário inicial,
+  equipar/trocar/desequipar, mochila cheia e bônus.
+
 ## 5. Compatibilidade com Phaser 4.3.0
 
 Consulte os tipos oficiais em `vendor/phaser`/documentação da versão antes de
@@ -223,7 +290,9 @@ usar APIs novas. Regras específicas já validadas:
    console, clique em piso, clique em parede/objeto, troca de rota, `Esc`,
    zoom, recentralizar, redimensionamento, patrulha/visão/perseguição do
    esqueleto, clique no inimigo (aproximação + ataque único), cancelamento,
-   dano/HP, morte do esqueleto e derrota + reinício (`R`/botão).
+   dano/HP, morte do esqueleto, derrota + reinício (`R`/botão) e inventário
+   (abrir/fechar por `I`/botão/`Esc`/backdrop, 10 slots + 20 espaços, pausa e
+   retomada do mundo).
 6. Atualize `README.md`/`AGENTS.md` quando mudar comportamento, estrutura ou
    controles.
 
@@ -258,18 +327,25 @@ usar APIs novas. Regras específicas já validadas:
   `fx/enemy_bar_fill.png`.
 - Depois de mudar arte, rode `python tools/build_assets.py` e confira o número
   de PNGs gerados (42 arquivos).
+- **Assets de itens**: os 60 ícones de 32×32 (50 armaduras + 10 armas) ficam em
+  `assets/items/` e são carregados pelo `<img>` da UI (DOM), não pelo manifesto
+  Phaser; o teste `tests/items.test.js` valida que cada `ITEMS[].icon` existe e
+  mede 32×32.
 - Fontes e licenças ficam em `assets/fonts/`; Phaser em `vendor/phaser/` — não
-  alterar os arquivos vendorizados.
+  alterar os arquivos vendorizados. Ícones de `assets/items/` são dos pacotes
+  *Idylwild's Armory* (armaduras) e *Weapons* (armas).
 
 ## 7. Preparação para etapas futuras (não implementar sem autorização)
 
-Requisitos já conhecidos que devem orientar a extensão da arquitetura, mas
-**não** fazer parte das Etapas 1 e 2 (exigem nova autorização):
+Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
+**não** fazem parte das Etapas 1 e 2 (exigem nova autorização):
 
-- **Inventário/equipamentos**: 20 espaços e 10 slots (espada, escudo, capa,
-  armadura, capacete, luvas, calça, botas, acessório 1, acessório 2). Modelar
-  dados puros antes de UI; `assets/items/` permanece reservada para a etapa e
-  `assets/enemies/` já contém o esqueleto.
+- **Itens do inventário/equipamentos**: catálogo, equipar/desequipar e bônus já
+  existem (`items.js`/`inventory.js`/`withStatBonuses`), mas ainda não há
+  loot/drops, uso de itens, durabilidade, progressão nem efeitos além de
+  ATK/DEF/EVA. `assets/items/` contém os 60 ícones dos pacotes *Idylwild's
+  Armory* e *Weapons*; novos itens devem entrar em `items.js` e ter ícone em
+  `assets/items/` validado por `tests/items.test.js`.
 - **Saída/objetivos/narrativa/vitória**: o símbolo `S` já marca a saída no mapa
   e é transitável hoje; a regra de liberação após derrotar o esqueleto, a
   introdução narrativa e a tela de vitória entram nas etapas correspondentes.
@@ -290,6 +366,10 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura, mas
 - [ ] Colisão, A*, troca/cancelamento de rota e HUD continuam funcionando.
 - [ ] Patrulha/visão/IA, ataque único por clique, dano/HP, morte do esqueleto e
       derrota/reinício (`R`/botão) validados no navegador.
-- [ ] Assets referenciados existem em `assets/` e estão no manifesto.
+- [ ] Inventário abre/fecha (`I`/botão/`Esc`/backdrop), exibe 10 slots de
+      equipamento + 20 espaços de mochila, pausa/retoma o mundo, equipa/troca/
+      desequipa por clique e atualiza ATK/DEF/EVA no HUD sem erros.
+- [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
+      DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.
 - [ ] Nada de etapas futuras implementado sem autorização explícita.

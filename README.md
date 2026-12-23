@@ -1,18 +1,21 @@
-# Cripta do Portal — RPG isométrico 2D (Etapa 2 · Combate)
+# Cripta do Portal — RPG isométrico 2D (Etapa 2 · Combate + Inventário)
 
 RPG isométrico 2D em pixel art construído com **Phaser 4.3.0**, HTML5, CSS3 e
 JavaScript moderno (módulos ES6), sem etapa de build e sem dependências npm em
 tempo de execução.
 
 A **Etapa 1 (Fundação)** entregou a dungeon navegável com grade lógica, colisão,
-A*, movimento point-and-click, câmera suave e HUD. A **Etapa 2 (Combate)**,
-concluída nesta versão, adiciona um **esqueleto** com IA de patrulha, visão,
-alerta, perseguição, busca e retorno, além de atributos, ataques corpo a corpo
-nas quatro direções, feedback visual, HUD de vitais e tratamento mínimo de
-derrota com reinício.
+A*, movimento point-and-click, câmera suave e HUD. A **Etapa 2 (Combate)**
+adiciona um **esqueleto** com IA de patrulha, visão, alerta, perseguição, busca
+e retorno, atributos, ataques corpo a corpo nas quatro direções, feedback
+visual, HUD de vitais e tratamento mínimo de derrota com reinício. Esta versão
+também inclui o **inventário e equipamentos funcionais**: 10 espaços de
+equipamento e mochila de 20 espaços, com **60 itens** — 50 peças de armadura
+do pacote *Idylwild's Armory* e 10 armas do pacote *Weapons* (ícones 32×32),
+bônus de ATK/DEF/EVA e ações de equipar, trocar e desequipar por clique.
 
-Inventário/equipamentos, liberação da saída, objetivos, introdução narrativa e
-tela de vitória continuam **fora do escopo** e não foram implementados.
+A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
+drops continuam **fora do escopo** e não foram implementados.
 
 ## Como executar
 
@@ -40,12 +43,14 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **109 testes** cobrindo matemática isométrica, direções, mapa (incluindo o
+São **134 testes** cobrindo matemática isométrica, direções, mapa (incluindo o
 esqueleto e sua patrulha), A* (inclusive `findPathToAdjacent`), movimento,
 navegador (células ocupadas por inimigos), modelo de cena/clique (prioridade do
-inimigo), animações, câmera, HUD, atributos, combate, visão, IA do esqueleto e
-controlador de ataque do herói. Toda a lógica testada roda sem Phaser e sem
-navegador.
+inimigo), animações, câmera, HUD, catálogo de itens (60 itens, armas, bônus e
+ícones em `assets/items/`), inventário/equipamentos (configuração dos espaços,
+estado imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
+inicial), atributos, combate, visão, IA do esqueleto, turnos e controlador de
+ataque do herói. Toda a lógica testada roda sem Phaser e sem navegador.
 
 ### Regerar os assets de arte (opcional)
 
@@ -66,6 +71,8 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 | Ordenar ataque ao esqueleto | Clique esquerdo no esqueleto (aproxima e tenta **um** ataque) |
 | Cancelar ordem de ataque / rota | Botão direito, `Esc` ou botão **Cancelar ordem** |
 | Cancelar apenas a ordem de ataque | Clique esquerdo em qualquer ponto do cenário |
+| Abrir/fechar inventário e equipamentos | Tecla `I` ou botão **Inventário** (fecha com `I`, `Esc`, **Fechar** ou clique fora) |
+| Equipar / guardar item | Clique esquerdo em um item da mochila (equipa no espaço compatível) ou em um espaço equipado (guarda na mochila) |
 | Reiniciar após ser derrotado | Tecla `R` ou botão **Tentar novamente** |
 | Aproximar / afastar a câmera | Roda do mouse, `+` / `-` ou botões `−` / `+` |
 | Recentralizar a câmera no herói | `C` ou botão **Centralizar** |
@@ -79,6 +86,15 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
   ordem é encerrada.
 - Com o herói derrotado, cliques e teclas de movimento/ataque ficam bloqueados;
   apenas `R`/botão de reinício agem.
+- Com o inventário aberto o mundo fica pausado (passos, turnos e animações de
+  movimento não avançam); ao fechar, a cena retoma de onde parou. A tela não
+  abre após a derrota.
+- No inventário, clicar em um item da mochila equipa no primeiro espaço
+  compatível vazio; se os dois acessórios já estiverem ocupados (ou o espaço
+  estiver ocupado), o item equipado anterior volta para o mesmo espaço da
+  mochila. Clicar em um espaço equipado guarda o item no primeiro espaço vazio;
+  com a mochila cheia, a ação é bloqueada com aviso. Bônus e nomes aparecem ao
+  passar o mouse e no painel de detalhes.
 - O HUD exibe posição em base 1, direção, estado, passos restantes, PV/ATK/DEF/EVA
   do herói, painel do esqueleto (PV e estado da IA), zoom e o que está sob o
   cursor.
@@ -165,15 +181,63 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
   bloqueia novas ordens; `R` ou **Tentar novamente** reiniciam a cena (herói e
   esqueleto restaurados). Não há narrativa nem vitória nesta etapa.
 
+### Inventário e equipamentos
+
+- **Tela modal** em DOM/CSS sobre o jogo, com estética de madeira e moldura
+  dourada: paperdoll do herói (sprite idle animado) cercado por **10 espaços de
+  equipamento** — Elmo, Armadura, Calça, Bota, Capa, Luva, Escudo, Arma,
+  Acessório 1 e Acessório 2 — e **mochila com 20 espaços** (grade 5×4), com
+  contadores de ocupação, ícones reais dos itens e painel de detalhes.
+- **Configuração única** (`js/config/inventoryConfig.js`): capacidade, colunas,
+  linhas, identificadores, rótulos e categorias aceitas por cada espaço.
+- **Catálogo de itens** (`js/config/items.js`): **60 itens** congelados:
+  - **50 armaduras** do pacote *Idylwild's Armory* (7 elmos, 11 armaduras,
+    6 calças, 4 botas, 7 luvas e braçadeiras, 1 capa, 6 escudos e 8 acessórios
+    entre anéis e amuletos). Os bônus seguem a aparência: roupas leves e capa
+    somam EVA; couro soma defesa e evasão leves; malha e placas somam DEF e
+    penalizam EVA (até +6 DEF/−6 EVA); manoplas, luvas tachadas e chifres somam
+    ATK; anéis e amuletos dão bônus pequenos.
+  - **10 armas** do pacote *Weapons* (todas na categoria `sword`, que ocupa o
+    espaço **Arma**): Clava de madeira (+2 ATK), Cajado da natureza (+3 ATK,
+    +1 DEF, +1% EVA), Maça de pedra (+4 ATK, −1% EVA), Lança de cristal (+5 ATK,
+    +1% EVA), Espada de prata (+5 ATK, +1 DEF), Espada carmesim (+7 ATK, −1%
+    EVA), Lâmina de relâmpago (+7 ATK, +2% EVA), Espada crepuscular (+9 ATK,
+    −2% EVA), Espada solar (+10 ATK, −1% EVA) e Espada arcana (+12 ATK, +1%
+    EVA). As armas pesadas trocam evasão por dano; a arcana é a mais forte.
+- **Inventário inicial** (`STARTER_EQUIPMENT`/`STARTER_BACKPACK`): o herói começa
+  com Armadura de couro, Sapatos, Anel de cobre e Clava de madeira equipados
+  (18 ATK, 6 DEF, 15% EVA) e 18 itens na mochila — 9 peças de armadura variadas
+  e as outras 9 armas do catálogo —, deixando 2 espaços livres. Os 39 itens
+  restantes do catálogo ficam disponíveis para loot futuro.
+- **Modelo puro imutável** (`js/systems/inventory.js`): `createInventory`/
+  `createStarterInventory`, getters/setters por espaço/índice,
+  `canEquipItem`, `equipItemFromInventory` (equipa, troca com o espaço ocupado ou
+  usa `accessory2`; retorna `EQUIP_RESULT`), `unequipSlot` (primeiro espaço
+  livre ou `UNEQUIP_RESULT.FULL`), `computeEquipmentBonuses` e contadores.
+  Nenhuma regra conhece Phaser, DOM ou cenas.
+- **Efeito nos atributos** (`js/systems/stats.js` → `withStatBonuses`): soma os
+  bônus ao ATK/DEF/EVA base, preserva os PV atuais/máximos, mantém ATK/DEF ≥ 0
+  e limita EVA a 0..100. A cena recalcula `heroStats` ao equipar/desequipar, de
+  modo que combate e HUD refletem os itens na hora.
+- **Controles**: tecla `I` ou botão **Inventário** abrem; `I`, `Esc`, botão
+  **Fechar** ou clique no fundo escuro fecham. Enquanto aberto, o mundo fica
+  pausado e os atalhos de jogo (clique, zoom, centralizar, cancelar ordem) são
+  ignorados; a derrota fecha a tela e bloqueia nova abertura. Equipar/desequipar
+  é por clique nos espaços; passar o mouse mostra nome e bônus no painel de
+  detalhes.
+
 ### Limitações e escopo
 
 - O **selo de saída** em `(3, 6)` continua transitável: ainda não há regra de
   liberação após derrotar o esqueleto nem condição de vitória.
 - O **portal** e a **grade de ferro** seguem apenas visuais.
-- Não há inventário, equipamentos, progressão, narrativa ou outras cenas além
-  de `BootScene` e `DungeonScene`.
-- A arte do esqueleto e do ataque do herói é original e gerada por código em
-  `tools/art/` (sem reutilizar arte de terceiros).
+- O **inventário** tem catálogo, equipar/desequipar e bônus funcionais, mas
+  ainda não há loot/drops, uso de itens nem progressão; todas as armas não
+  equipadas já vêm na mochila inicial para poderem ser testadas. Não há
+  narrativa nem outras cenas além de `BootScene` e `DungeonScene`.
+- A arte de tiles, objetos, personagens e efeitos é original e gerada por
+  código em `tools/art/`; os 60 ícones de itens vêm dos pacotes *Idylwild's
+  Armory* (50) e *Weapons* (10) — ver licenças abaixo.
 - Para depuração, `?debug` na URL expõe `window.__GAME__`; sem o parâmetro não
   há variável global de jogo.
 
@@ -192,6 +256,8 @@ js/
     dungeon1.js             mapa 25×19 + objetos + tochas + início + inimigos
     enemyConfig.js          catálogo de inimigos, visão, IA, barras e animações
     gridConfig.js           dimensões do tile, origens e camadas de profundidade
+    inventoryConfig.js      espaços de equipamento (10) e mochila (20)
+    items.js                catálogo dos 60 itens (armaduras e armas), bônus e starter
     mapConfig.js            legenda dos símbolos, rótulos e variações
     movementConfig.js       duração do passo e FPS das animações
     props.js                catálogo de objetos (textura, origem, footprint, pick)
@@ -203,11 +269,12 @@ js/
     pathfinder.js           A* em grade com heap binário e `findPathToAdjacent`
     movement.js             fila de passos, interpolação, cancelamento e `halt`
     navigator.js            orquestra clique → A* → movimento (células ocupadas)
-    stats.js                atributos imutáveis e dano
+    stats.js                atributos imutáveis, dano e bônus de itens
     combat.js               resolução de ataques (acerto, dano, derrota)
     vision.js               cone, alcance e linha de visão
     skeletonAI.js           máquina de estados pura do esqueleto
     heroCombat.js           ordem de ataque/aproximação do herói
+    inventory.js            modelo imutável, equipar/desequipar, bônus e starter
     sceneModel.js           listas de desenho, áreas de clique (inclui inimigos)
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
@@ -217,8 +284,8 @@ js/
     Hero.js                 sprite, sombra, animações, ataque e derrota
     Skeleton.js             sprite, sombra, barra de vida, ataque e morte
   ui/
-    hud.js                  ligação com elementos HTML do HUD/floaters/overlay
-tests/                      testes com node --test (109 testes)
+    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay
+tests/                      testes com node --test (134 testes)
 assets/
   tiles/                    pisos, decalques e paredes (PNG originais)
   objects/                  barril, caixote, pilar, pilar quebrado, mesa, suporte
@@ -226,7 +293,7 @@ assets/
                             faísca de impacto e barra de vida do inimigo
   characters/               hero_idle/walk/attack (4 direções)
   enemies/                  skeleton_idle/walk/attack/death (4 direções)
-  items/                    pasta reservada para etapas futuras
+  items/                    60 ícones 32×32 de itens (armaduras e armas)
   fonts/                    PixelifySans.ttf + licença OFL
 vendor/phaser/              Phaser 4.3.0 (ESM) + licença
 tools/                      gerador Python/Pillow da pixel art original
@@ -262,7 +329,11 @@ tools/                      gerador Python/Pillow da pixel art original
   `vendor/phaser/` (licença MIT em `vendor/phaser/LICENSE.md`).
 - HTML5, CSS3 e JavaScript ES2022+ (módulos nativos, sem bundler).
 - Fonte **Pixelify Sans** (SIL Open Font License) em `assets/fonts/`.
-- Sprites e tiles originais desenhados por código em `tools/art/`.
+- Ícones dos itens em `assets/items/`: pacotes **Idylwild's Armory** (50 ícones
+  de armaduras 32×32) e **Weapons** (10 ícones de armas 32×32), fornecidos pelo
+  usuário.
+- Sprites, tiles e efeitos restantes são originais e desenhados por código em
+  `tools/art/`.
 - Python 3 + Pillow apenas para regerar arte; Node.js apenas para testes.
 
 Consulte `AGENTS.md` para arquitetura, convenções e regras de evolução.

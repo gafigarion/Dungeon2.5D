@@ -108,6 +108,9 @@
           <button type="button" class="hud-button hud-button--wide" data-action="center" title="Centralizar a câmera no herói (C)">
             Centralizar <kbd>C</kbd>
           </button>
+          <button type="button" class="hud-button hud-button--wide" data-action="inventory" title="Abrir inventário e equipamentos (I)">
+            Inventário <kbd>I</kbd>
+          </button>
           <button type="button" class="hud-button hud-button--wide" data-action="cancel" title="Cancelar rota ou ordem de ataque (Esc ou botão direito)">
             Cancelar ordem <kbd>Esc</kbd>
           </button>
@@ -122,9 +125,84 @@
         <div id="hud-toast" class="hud-toast" role="status" data-tone="info"></div>
         <div id="hud-floaters" class="hud-floaters" aria-hidden="true"></div>
 
-        <p class="hud-hint" title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · Roda ou +/−: zoom · C: centralizar">
-          Clique: mover ou atacar · Esc/direito: cancelar · Roda +/−: zoom · C: centralizar
+        <p class="hud-hint" title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · I: inventário · Roda ou +/−: zoom · C: centralizar">
+          Clique: mover ou atacar · Esc/direito: cancelar · I: inventário · Roda +/−: zoom · C: centralizar
         </p>
+
+        <div
+          id="inventory-overlay"
+          class="inventory-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inventory-title"
+          hidden
+        >
+          <div class="inventory-window">
+            <header class="inventory-header">
+              <div>
+                <p class="inventory-eyebrow">Equipamentos do herói</p>
+                <h2 id="inventory-title" class="inventory-title">Inventário</h2>
+              </div>
+              <button
+                type="button"
+                class="hud-button inventory-close"
+                data-action="inventory-close"
+                title="Fechar inventário (I ou Esc)"
+              >
+                Fechar <kbd>I</kbd>
+              </button>
+            </header>
+
+            <div class="inventory-body">
+              <section class="inventory-section inventory-section--equipment" aria-label="Equipamentos">
+                <h3 class="inventory-section-title">
+                  Equipamentos
+                  <span class="inventory-count">
+                    <span id="inventory-equipped">0</span>/<span id="inventory-equipped-capacity">10</span>
+                  </span>
+                </h3>
+                <div
+                  id="inventory-equipment"
+                  class="inventory-paperdoll"
+                  role="list"
+                  aria-label="Espaços de equipamento"
+                >
+                  <div class="inventory-hero" role="presentation" aria-hidden="true">
+                    <div class="inventory-hero-figure">
+                      <span class="inventory-hero-aura"></span>
+                      <span class="inventory-hero-shadow"></span>
+                      <span class="inventory-hero-sprite"></span>
+                    </div>
+                    <span class="inventory-hero-name">Herói</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="inventory-section inventory-section--bag" aria-label="Mochila">
+                <h3 class="inventory-section-title">
+                  Mochila
+                  <span class="inventory-count">
+                    <span id="inventory-used">0</span>/<span id="inventory-capacity">20</span>
+                  </span>
+                </h3>
+                <div
+                  id="inventory-grid"
+                  class="inventory-grid"
+                  role="list"
+                  aria-label="Espaços do inventário"
+                ></div>
+              </section>
+            </div>
+
+            <p id="inventory-details" class="inventory-details" aria-live="polite">
+              Clique em um item da mochila para equipar; clique em um equipado para guardar.
+            </p>
+
+            <footer class="inventory-footer">
+              <span><kbd>I</kbd> ou <kbd>Esc</kbd> fecham o inventário</span>
+            </footer>
+          </div>
+        </div>
 
         <div
           id="defeat-overlay"
