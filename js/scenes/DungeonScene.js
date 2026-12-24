@@ -41,6 +41,7 @@ import {
   gridToWorld,
 } from '../systems/isoMath.js';
 import { CameraController } from '../systems/cameraController.js';
+import { computeVisionOverlayLayout } from '../systems/visionOverlay.js';
 import { SkeletonAI, AI_EVENTS, AI_STATE_LABELS } from '../systems/skeletonAI.js';
 import { HeroCombatController, HERO_COMBAT_EVENTS } from '../systems/heroCombat.js';
 import {
@@ -160,6 +161,7 @@ export class DungeonScene extends Phaser.Scene {
       (zoom) => this.hud?.setZoom(zoom),
     );
     this.cameraController.initialize(this.scale.width, this.scale.height);
+    this._syncVisionOverlay();
 
     this._bindInput();
     this._bindHud();
@@ -184,7 +186,10 @@ export class DungeonScene extends Phaser.Scene {
 
     // Com o inventário aberto o mundo fica pausado (turnos, passos e animações
     // de movimento não avançam); a cena volta ao estado anterior ao fechar.
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen) {
+      this._syncVisionOverlay();
+      return;
+    }
 
     if (this.defeated) {
       this.hero.refresh();
@@ -212,6 +217,7 @@ export class DungeonScene extends Phaser.Scene {
 
     this._updateWallOcclusion(dtSeconds);
     this._syncRouteVisuals();
+    this._syncVisionOverlay();
     this._refreshHud(false);
   }
 
@@ -1197,9 +1203,28 @@ export class DungeonScene extends Phaser.Scene {
     this._refreshHud(true);
   }
 
+  /**
+   * Sincroniza a vinheta do campo de visão com a posição do herói na tela.
+   * @private
+   */
+  _syncVisionOverlay() {
+    if (!this.hero || !this.hud) return;
+    const camera = this.cameras.main;
+    const view = camera.worldView;
+    const layout = computeVisionOverlayLayout({
+      heroWorldX: this.hero.sprite.x,
+      heroWorldY: this.hero.sprite.y,
+      viewX: view.x,
+      viewY: view.y,
+      zoom: camera.zoom,
+    });
+    this.hud.setVisionOverlay(layout);
+  }
+
   /** @private */
   _onResize() {
     this.cameraController?.handleResize();
+    this._syncVisionOverlay();
   }
 
   // ---------------------------------------------------------------------------

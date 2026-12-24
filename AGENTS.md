@@ -54,8 +54,9 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 
 - `js/systems/isoMath.js`, `directions.js`, `dungeonMap.js`, `pathfinder.js`,
   `movement.js`, `navigator.js`, `sceneModel.js`, `stats.js`, `combat.js`,
-  `vision.js`, `skeletonAI.js`, `heroCombat.js` e `inventory.js` **não podem**
-  importar `'phaser'` nem acessar `document`/`window`.
+  `vision.js`, `visionOverlay.js`, `skeletonAI.js`, `heroCombat.js` e
+  `inventory.js` **não podem** importar `'phaser'` nem acessar
+  `document`/`window`.
 - `js/config/*` também não importa `'phaser'`; `animations.js` recebe a cena
   como parâmetro em `registerAnimations(scene)`.
 - Apenas `js/systems/cameraController.js`, `js/entities/Hero.js`,
@@ -77,7 +78,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
 | `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
 | `js/config/movementConfig.js` | Duração do passo e FPS de idle/walk. |
-| `js/config/sceneConfig.js` | Posicionamento de tochas/portal, sombras, marcadores, oclusão e ambiência. |
+| `js/config/sceneConfig.js` | Posicionamento de tochas/portal, sombras, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
 | `js/systems/isoMath.js` | Projeção e inversa, célula sob ponto, losango, polígono, profundidade, bounds do mundo. |
 | `js/systems/directions.js` | `DIRECTIONS` (se/sw/ne/nw), deltas, ordem das linhas, oposto, `directionFromDelta`/`directionBetween`, rótulos. |
 | `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), tochas (face), saída, início, inimigos (`enemies`), `isWalkable`, vizinhos. |
@@ -87,16 +88,17 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/stats.js` | `createStats` imutável, `withStatBonuses` (bônus de itens preservando PV, clamp de EVA), `computeDamage`, `computeHitChance`, `applyDamage`, `isDefeated`, `hpFraction`. |
 | `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto, dano, PV antes/depois, derrota). |
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
+| `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
 | `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
 | `js/systems/sceneModel.js` | Listas de desenho da cena, pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual, tochas/portal, oclusão de paredes, herói, esqueleto (IA/combate em turnos), marcadores, entrada, HUD, inventário (abre/fecha, pausa o mundo, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
+| `js/scenes/DungeonScene.js` | Montagem visual, tochas/portal, oclusão de paredes, herói, esqueleto (IA/combate em turnos), marcadores, entrada, HUD, campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; sincroniza `HeroMovement`; ataque, clarão de dano e derrota. |
 | `js/entities/Skeleton.js` | Sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
-| `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
+| `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
 ## 4. Regras de jogo da Etapa 1 (não quebrar)
@@ -244,6 +246,26 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `tests/stats.test.js` cobrem modelo, catálogo, ícones, inventário inicial,
   equipar/trocar/desequipar, mochila cheia e bônus.
 
+## 4.3 Campo de visão visual do herói (não quebrar)
+
+- `HERO_FIELD_OF_VIEW` em `sceneConfig.js` define `innerRadiusCells = 3.5`,
+  `midRadiusCells = 5.5`, `outerRadiusCells = 8.5`, `midOpacity = 0.46`,
+  `maxOpacity = 0.93`, `focusOffsetY = -28` e `worldPixelsPerCell =
+  hypot(32, 16)` (passo ortogonal isométrico). O efeito é **apenas visual**:
+  não altera colisão, IA, visão do esqueleto, linha de visão nem combate.
+- `computeVisionOverlayLayout` (`js/systems/visionOverlay.js`) é pura e recebe
+  posição do herói, canto visível da câmera (`camera.worldView`) e zoom;
+  devolve centro em px de tela, raios em px e opacidades limitadas a 0..1.
+- A cena chama `_syncVisionOverlay()` em `create`, no `update` (inclusive com o
+  inventário aberto), no `RESIZE` e passa o layout para `Hud.setVisionOverlay`,
+  que atualiza variáveis CSS de `#vignette`. A vinheta fica em `z-index: 5`,
+  abaixo do HUD (`10`), inventário (`15`) e overlays, com `pointer-events: none`
+  para não roubar cliques. O `#vignette` também mantém o gradiente linear
+  superior/inferior.
+- Ajustes visuais devem ser feitos em `HERO_FIELD_OF_VIEW`/CSS; o teste
+  `tests/visionOverlay.test.js` cobre conversão tela/mundo, escala por zoom,
+  raios crescentes, clamp de opacidades e entradas inválidas.
+
 ## 5. Compatibilidade com Phaser 4.3.0
 
 Consulte os tipos oficiais em `vendor/phaser`/documentação da versão antes de
@@ -369,6 +391,8 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 - [ ] Inventário abre/fecha (`I`/botão/`Esc`/backdrop), exibe 10 slots de
       equipamento + 20 espaços de mochila, pausa/retoma o mundo, equipa/troca/
       desequipa por clique e atualiza ATK/DEF/EVA no HUD sem erros.
+- [ ] Campo de visão acompanha o herói e o zoom, deixa o HUD/cliques
+      funcionando acima/através da vinheta e não gera erros no redimensionamento.
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

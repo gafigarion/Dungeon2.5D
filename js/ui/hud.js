@@ -115,6 +115,7 @@ export class Hud {
     this.doc = doc;
     this.el = {
       hud: doc.getElementById('hud'),
+      vignette: doc.getElementById('vignette'),
       loading: doc.getElementById('loading'),
       loadingFill: doc.getElementById('loading-bar-fill'),
       loadingText: doc.getElementById('loading-text'),
@@ -487,6 +488,26 @@ export class Hud {
    */
   setZoom(zoom) {
     if (this.el.zoom) this.el.zoom.textContent = `${zoom.toFixed(2)}×`;
+  }
+
+  /**
+   * Atualiza a vinheta de campo de visão do herói (apenas visual).
+   *
+   * @param {{screenX: number, screenY: number, innerRadiusPx: number,
+   *   midRadiusPx: number, outerRadiusPx: number, midOpacity: number,
+   *   maxOpacity: number}} layout Medidas vindas de `computeVisionOverlayLayout`.
+   */
+  setVisionOverlay(layout) {
+    const node = this.el.vignette;
+    if (!node || !layout) return;
+    const style = node.style;
+    style.setProperty('--vision-x', `${layout.screenX.toFixed(1)}px`);
+    style.setProperty('--vision-y', `${layout.screenY.toFixed(1)}px`);
+    style.setProperty('--vision-inner', `${layout.innerRadiusPx.toFixed(1)}px`);
+    style.setProperty('--vision-mid', `${layout.midRadiusPx.toFixed(1)}px`);
+    style.setProperty('--vision-outer', `${layout.outerRadiusPx.toFixed(1)}px`);
+    style.setProperty('--vision-mid-opacity', layout.midOpacity.toFixed(3));
+    style.setProperty('--vision-max-opacity', layout.maxOpacity.toFixed(3));
   }
 
   /**

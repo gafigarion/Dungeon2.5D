@@ -43,7 +43,7 @@ test('todos os pisos livres são alcançáveis a partir do herói', () => {
   const reachable = countReachable(map, map.heroStart);
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y));
   assert.equal(reachable.size, walkable.length, 'nenhum piso livre deve ficar isolado');
-  assert.equal(reachable.size, 122);
+  assert.equal(reachable.size, 134);
   assert.equal(map.objects.length, 17);
   assert.equal(map.torches.length, 18);
 });

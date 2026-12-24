@@ -3,6 +3,8 @@
  * Mantidas separadas dos dados do mapa para facilitar ajustes de arte.
  */
 
+import { HALF_TILE_HEIGHT, HALF_TILE_WIDTH } from './gridConfig.js';
+
 export const TORCH_LAYOUT = Object.freeze({
   /** Deslocamento horizontal do ponto da face da parede (face esquerda/direita). */
   faceOffsetX: 16,
@@ -103,4 +105,27 @@ export const AMBIENCE_CONFIG = Object.freeze({
   dustFloatDurationMinMs: 4200,
   dustFloatDurationMaxMs: 7800,
   dustDepth: 5000,
+});
+
+/**
+ * Campo de visão do herói (efeito puramente visual): a vinheta em DOM escurece
+ * progressivamente o cenário conforme a distância do herói, acompanhando câmera
+ * e zoom. Os raios são medidos em passos ortogonais da grade e convertidos para
+ * pixels do mundo pela projeção isométrica.
+ */
+export const HERO_FIELD_OF_VIEW = Object.freeze({
+  /** Raio totalmente claro ao redor do herói, em células. */
+  innerRadiusCells: 3.5,
+  /** Raio intermediário da penumbra, em células. */
+  midRadiusCells: 5.5,
+  /** Raio em que a escuridão atinge a opacidade máxima, em células. */
+  outerRadiusCells: 8.5,
+  /** Opacidade da penumbra no raio intermediário (0..1). */
+  midOpacity: 0.46,
+  /** Opacidade máxima nas bordas (0..1). */
+  maxOpacity: 0.93,
+  /** Ajuste vertical do centro do clarão em relação aos pés do sprite (px do mundo). */
+  focusOffsetY: -28,
+  /** Distância no mundo de um passo ortogonal da grade (ex.: (1,0) → (32, 16)). */
+  worldPixelsPerCell: Math.hypot(HALF_TILE_WIDTH, HALF_TILE_HEIGHT),
 });

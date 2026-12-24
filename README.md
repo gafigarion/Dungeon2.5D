@@ -12,7 +12,10 @@ visual, HUD de vitais e tratamento mínimo de derrota com reinício. Esta versã
 também inclui o **inventário e equipamentos funcionais**: 10 espaços de
 equipamento e mochila de 20 espaços, com **60 itens** — 50 peças de armadura
 do pacote *Idylwild's Armory* e 10 armas do pacote *Weapons* (ícones 32×32),
-bônus de ATK/DEF/EVA e ações de equipar, trocar e desequipar por clique.
+bônus de ATK/DEF/EVA e ações de equipar, trocar e desequipar por clique. Esta
+versão também inclui um **campo de visão visual** centrado no herói: uma
+vinheta radial dinâmica escurece progressivamente o cenário com a distância,
+acompanhando câmera, zoom e movimento (sem alterar regras de jogo).
 
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados.
@@ -43,10 +46,10 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **134 testes** cobrindo matemática isométrica, direções, mapa (incluindo o
+São **139 testes** cobrindo matemática isométrica, direções, mapa (incluindo o
 esqueleto e sua patrulha), A* (inclusive `findPathToAdjacent`), movimento,
 navegador (células ocupadas por inimigos), modelo de cena/clique (prioridade do
-inimigo), animações, câmera, HUD, catálogo de itens (60 itens, armas, bônus e
+inimigo), animações, câmera, campo de visão visual, HUD, catálogo de itens (60 itens, armas, bônus e
 ícones em `assets/items/`), inventário/equipamentos (configuração dos espaços,
 estado imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
 inicial), atributos, combate, visão, IA do esqueleto, turnos e controlador de
@@ -129,6 +132,14 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 - **HUD HTML/CSS** responsivo com painéis de status, controles, inspeção e dica
   de teclas, usando a fonte pixelada `Pixelify Sans`.
 - **Ambientação**: fundo tileável do abismo, partículas de poeira e vinheta CSS.
+- **Campo de visão visual**: vinheta radial dinâmica centrada no herói (com
+  ajuste vertical no tronco), transparente no centro e progressivamente escura
+  até quase opaca nas bordas; acompanha posição, zoom, redimensionamento e
+  pausa do inventário. Os raios são definidos em células em
+  `HERO_FIELD_OF_VIEW` (`js/config/sceneConfig.js`) e convertidos para pixels
+  de tela por `computeVisionOverlayLayout` (`js/systems/visionOverlay.js`).
+  É apenas estética: cliques atravessam a vinheta (`pointer-events: none`), o
+  HUD fica acima dela e nenhuma regra de IA, colisão ou combate muda.
 
 ### Etapa 2 — Esqueleto, IA e combate
 
@@ -230,6 +241,9 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 
 - O **selo de saída** em `(3, 6)` continua transitável: ainda não há regra de
   liberação após derrotar o esqueleto nem condição de vitória.
+- O **campo de visão** do herói é uma vinheta visual em tela: escurece pela
+  distância, mas ainda não bloqueia a luz por paredes/objetos (linha de visão)
+  nem esconde inimigos; evoluir para escuridão por células fica para depois.
 - O **portal** e a **grade de ferro** seguem apenas visuais.
 - O **inventário** tem catálogo, equipar/desequipar e bônus funcionais, mas
   ainda não há loot/drops, uso de itens nem progressão; todas as armas não
@@ -261,7 +275,7 @@ js/
     mapConfig.js            legenda dos símbolos, rótulos e variações
     movementConfig.js       duração do passo e FPS das animações
     props.js                catálogo de objetos (textura, origem, footprint, pick)
-    sceneConfig.js          posicionamento de tochas/portal, sombras, oclusão
+    sceneConfig.js          tochas/portal, sombras, oclusão, ambiência e campo de visão
   systems/                  lógica pura/testável (sem DOM; só câmera usa Phaser)
     isoMath.js              conversões grade ↔ mundo, losango, polígono
     directions.js           SE/SW/NE/NW, deltas, opostos e rótulos
@@ -272,6 +286,7 @@ js/
     stats.js                atributos imutáveis, dano e bônus de itens
     combat.js               resolução de ataques (acerto, dano, derrota)
     vision.js               cone, alcance e linha de visão
+    visionOverlay.js        geometria pura da vinheta de campo de visão do herói
     skeletonAI.js           máquina de estados pura do esqueleto
     heroCombat.js           ordem de ataque/aproximação do herói
     inventory.js            modelo imutável, equipar/desequipar, bônus e starter
@@ -279,13 +294,13 @@ js/
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
     BootScene.js            carregamento e registro de animações
-    DungeonScene.js         cenário, IA, combate, entrada, loop e HUD
+    DungeonScene.js         cenário, IA, combate, entrada, loop, campo de visão e HUD
   entities/
     Hero.js                 sprite, sombra, animações, ataque e derrota
     Skeleton.js             sprite, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay
-tests/                      testes com node --test (134 testes)
+tests/                      testes com node --test (139 testes)
 assets/
   tiles/                    pisos, decalques e paredes (PNG originais)
   objects/                  barril, caixote, pilar, pilar quebrado, mesa, suporte
@@ -312,7 +327,7 @@ tools/                      gerador Python/Pillow da pixel art original
 - Legenda: `#` parede, `G` parede com grade, `P` parede com portal, `.` piso,
   `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída.
 - Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
-  da Grade e Cripta ligados por corredores; 122 células livres, todas
+  da Grade e Cripta ligados por corredores; 134 células livres, todas
   alcançáveis a partir do início `(4, 15)`. O esqueleto ocupa uma delas ao
   iniciar (`(20, 14)`), e a patrulha passa por células de piso livres.
 - Profundidade: piso/decalques em camadas fixas negativas; paredes, tochas,
