@@ -1,25 +1,26 @@
 /**
- * Entidade visual do esqueleto: sprite direcional, sombra, barra de vida e
- * feedback de combate (ataque, clarão de dano e colapso/fade na morte).
+ * Entidade visual genérica de inimigo: sprite direcional, sombra, barra de vida
+ * e feedback de combate (ataque, clarão de dano e colapso/fade na morte).
  *
- * Toda a decisão (patrulha, visão, perseguição) vive em `SkeletonAI`; aqui só
- * há adaptação para o Phaser, espelhando o padrão de `Hero`.
+ * Texturas, chaves de animação, origem, área de clique, sombra e barra de vida
+ * vêm de `definition` (`ENEMY_TYPES[tipo]`). Toda a decisão (patrulha, visão,
+ * perseguição) vive em `SkeletonAI`; aqui só há adaptação para o Phaser,
+ * espelhando o padrão de `Hero`.
  */
 
 import Phaser from 'phaser';
 
 import { DEPTH_LAYERS, DEPTH_STEP } from '../config/gridConfig.js';
-import { skeletonAnimationKey } from '../config/animations.js';
+import { enemyAnimationKey, enemyTextureKey } from '../config/animations.js';
 import { COMBAT_CONFIG } from '../config/combatConfig.js';
 import { buildEnemyPickable } from '../systems/sceneModel.js';
+import { DIRECTION_ORDER } from '../systems/directions.js';
 import { gridToWorld } from '../systems/isoMath.js';
 import { hpFraction } from '../systems/stats.js';
 
-const DIRECTIONS = Object.freeze(['se', 'sw', 'ne', 'nw']);
-
-export class Skeleton {
+export class Enemy {
   /**
-   * @param {Phaser.Scene} scene Cena onde o esqueleto será desenhado.
+   * @param {Phaser.Scene} scene Cena onde o inimigo será desenhado.
    * @param {{
    *   ai: import('../systems/skeletonAI.js').SkeletonAI,
    *   definition: object,
@@ -52,7 +53,7 @@ export class Skeleton {
       .setOrigin(0.5, 0.5);
 
     this.sprite = scene.add
-      .sprite(startWorld.x, startWorld.y, 'skeleton_idle', 0)
+      .sprite(startWorld.x, startWorld.y, enemyTextureKey(definition.id, 'idle'), 0)
       .setOrigin(0.5, definition.originY);
 
     const hpBar = definition.hpBar;
@@ -72,7 +73,7 @@ export class Skeleton {
     return this.ai.cell;
   }
 
-  /** @returns {boolean} true enquanto o esqueleto está vivo. */
+  /** @returns {boolean} true enquanto o inimigo está vivo. */
   get alive() {
     return this.ai.alive;
   }
@@ -94,7 +95,7 @@ export class Skeleton {
 
   /**
    * Monta a área de clique dinâmica acompanhando a posição interpolada do
-   * sprite. Retorna null quando o esqueleto está morto (deixa de ser alvo).
+   * sprite. Retorna null quando o inimigo está morto (deixa de ser alvo).
    *
    * @returns {object | null}
    */
@@ -132,8 +133,8 @@ export class Skeleton {
    * @param {string} direction Direção isométrica do ataque.
    */
   playAttack(direction) {
-    if (!this.alive || !DIRECTIONS.includes(direction)) return;
-    const key = skeletonAnimationKey('attack', direction);
+    if (!this.alive || !DIRECTION_ORDER.includes(direction)) return;
+    const key = enemyAnimationKey(this.definition.id, 'attack', direction);
     this._attackTimer = this.definition.attackAnimationSeconds;
     this._animationKey = key;
     this.sprite.play(key, true);
@@ -157,7 +158,7 @@ export class Skeleton {
 
   /**
    * Executa o colapso visual da morte (animação única), esconde a barra de
-   * vida e agenda o fade da ossada. A IA já deve ter sido encerrada via kill().
+   * vida e agenda o fade do corpo. A IA já deve ter sido encerrada via kill().
    *
    * @param {string} [direction='se'] Direção da animação de morte.
    */
@@ -170,12 +171,19 @@ export class Skeleton {
     this.hpBarBg.setVisible(false);
     this.hpBarFill.setVisible(false);
 
-    const facing = DIRECTIONS.includes(direction) ? direction : 'se';
-    const key = skeletonAnimationKey('death', facing);
+    const facing = DIRECTION_ORDER.includes(direction) ? direction : 'se';
+    const key = enemyAnimationKey(this.definition.id, 'death', facing);
     this._animationKey = key;
     this.sprite.play(key, true);
 
-    this.scene.time.delayedCall(COMBAT_CONFIG.enemyCorpseFadeDelayMs, () => {
+    // O fade começa perto do fim da animação de morte, que varia com o tipo.
+    const deathSeconds =
+      this.definition.frames.death / this.definition.animations.deathFrameRate;
+    const fadeDelayMs = Math.max(
+      COMBAT_CONFIG.enemyCorpseFadeDelayMs,
+      deathSeconds * 1000 * 0.65,
+    );
+    this.scene.time.delayedCall(fadeDelayMs, () => {
       if (!this.sprite) return;
       this.scene.tweens.add({
         targets: [this.sprite, this.shadow],
@@ -219,7 +227,7 @@ export class Skeleton {
 
     const movement = this.ai.movement;
     const state = movement.isMoving ? 'walk' : 'idle';
-    const key = skeletonAnimationKey(state, movement.direction);
+    const key = enemyAnimationKey(this.definition.id, state, movement.direction);
     if (key !== this._animationKey) {
       this._animationKey = key;
       this.sprite.play(key, true);

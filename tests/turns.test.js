@@ -202,3 +202,48 @@ test('turno de movimento não ataca mesmo com o herói adjacente em perseguiçã
   assert.deepEqual(enemy.ai.cell, { x: 3, y: 1 });
   assert.equal(enemy.ai.movement.direction, 'se');
 });
+
+test('turnos respeitam células reservadas pela rota do herói (blockedCells)', () => {
+  const map = openGrid(5, 1);
+  const enemy = createEnemy('a', map, { x: 1, y: 0, patrol: [{ x: 4, y: 0 }] });
+
+  const results = runEnemyMoveTurn({
+    enemies: [enemy],
+    hero: { x: 0, y: 0, alive: true },
+    blockedCells: [{ x: 2, y: 0 }],
+  });
+
+  assert.equal(results[0].moved, false);
+  assert.deepEqual(enemy.ai.cell, { x: 1, y: 0 });
+  assert.equal(enemy.ai.movement.isMoving, false);
+
+  // Sem o bloqueio extra, um inimigo equivalente avança para (2, 0).
+  const openEnemy = createEnemy('b', map, { x: 1, y: 0, patrol: [{ x: 4, y: 0 }] });
+  const openResults = runEnemyMoveTurn({
+    enemies: [openEnemy],
+    hero: { x: 0, y: 0, alive: true },
+  });
+  assert.equal(openResults[0].moved, true);
+  assert.deepEqual(openEnemy.ai.cell, { x: 2, y: 0 });
+});
+
+test('turno de ataque: alvo revida e demais respeitam as células reservadas', () => {
+  const map = openGrid(7, 1);
+  const target = createEnemy('alvo', map, { x: 1, y: 0, patrol: [{ x: 1, y: 0 }] });
+  const other = createEnemy('outro', map, { x: 3, y: 0, patrol: [{ x: 6, y: 0 }] });
+
+  const results = runHeroAttackTurn({
+    enemies: [target, other],
+    hero: { x: 0, y: 0, alive: true },
+    targetId: 'alvo',
+    blockedCells: [{ x: 4, y: 0 }],
+  });
+
+  const targetResult = results.find((result) => result.enemyId === 'alvo');
+  const otherResult = results.find((result) => result.enemyId === 'outro');
+  assert.equal(targetResult.action, TURN_ACTIONS.RETALIATE);
+  assert.equal(targetResult.events.length, 1);
+  assert.equal(targetResult.events[0].type, AI_EVENTS.ATTACK);
+  assert.equal(otherResult.moved, false);
+  assert.deepEqual(other.ai.cell, { x: 3, y: 0 });
+});

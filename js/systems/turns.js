@@ -34,15 +34,19 @@ function idOf(enemy) {
 /**
  * Cria o predicado que bloqueia, para um inimigo, as células ocupadas pelos
  * demais inimigos vivos (os passos lógicos são aplicados em sequência, então
- * quem decide depois já enxerga o destino de quem decidiu antes).
+ * quem decide depois já enxerga o destino de quem decidiu antes) e as células
+ * reservadas pelo herói (`blockedCells`, ex.: o próximo passo da rota dele).
  */
-function blockerFor(enemies, self) {
-  return (x, y) => enemies.some(
-    (other) => other !== self &&
-      other?.ai?.alive &&
-      other.ai.cell.x === x &&
-      other.ai.cell.y === y,
-  );
+function blockerFor(enemies, self, blockedCells = null) {
+  return (x, y) =>
+    enemies.some(
+      (other) => other !== self &&
+        other?.ai?.alive &&
+        other.ai.cell.x === x &&
+        other.ai.cell.y === y,
+    ) ||
+    (Array.isArray(blockedCells) &&
+      blockedCells.some((cell) => cell?.x === x && cell?.y === y));
 }
 
 /**
@@ -51,17 +55,19 @@ function blockerFor(enemies, self) {
  * @param {{
  *   enemies?: Array<{id?: string, ai: import('./skeletonAI.js').SkeletonAI}>,
  *   hero?: ({x: number, y: number, alive?: boolean} | null),
- * }} [context]
+ *   blockedCells?: Array<{x: number, y: number}>,
+ * }} [context] `blockedCells` são células extras indisponíveis aos inimigos
+ *   (ex.: os próximos passos já enfileirados do herói).
  * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
  */
-export function runEnemyMoveTurn({ enemies = [], hero = null } = {}) {
+export function runEnemyMoveTurn({ enemies = [], hero = null, blockedCells = null } = {}) {
   const results = [];
   for (const enemy of enemies) {
     if (!enemy?.ai?.alive) continue;
     const ai = enemy.ai;
     const events = ai.takeTurn({
       hero,
-      isCellBlocked: blockerFor(enemies, enemy),
+      isCellBlocked: blockerFor(enemies, enemy, blockedCells),
     });
     results.push(Object.freeze({
       enemyId: idOf(enemy),
@@ -81,10 +87,17 @@ export function runEnemyMoveTurn({ enemies = [], hero = null } = {}) {
  *   enemies?: Array<{id?: string, ai: import('./skeletonAI.js').SkeletonAI}>,
  *   hero?: ({x: number, y: number, alive?: boolean} | null),
  *   targetId?: string | null,
- * }} [context]
+ *   blockedCells?: Array<{x: number, y: number}>,
+ * }} [context] `blockedCells` são células extras indisponíveis aos inimigos
+ *   que se movem neste turno (o alvo apenas revida).
  * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
  */
-export function runHeroAttackTurn({ enemies = [], hero = null, targetId = null } = {}) {
+export function runHeroAttackTurn({
+  enemies = [],
+  hero = null,
+  targetId = null,
+  blockedCells = null,
+} = {}) {
   const results = [];
   for (const enemy of enemies) {
     if (!enemy?.ai?.alive) continue;
@@ -102,7 +115,7 @@ export function runHeroAttackTurn({ enemies = [], hero = null, targetId = null }
     }
     const events = ai.takeTurn({
       hero,
-      isCellBlocked: blockerFor(enemies, enemy),
+      isCellBlocked: blockerFor(enemies, enemy, blockedCells),
     });
     results.push(Object.freeze({
       enemyId: idOf(enemy),

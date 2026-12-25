@@ -30,6 +30,7 @@ export class HeroCombatController {
    *   movement: import('./movement.js').HeroMovement,
    *   pathfinder?: Function,
    *   adjacentPathfinder?: Function,
+   *   isCellOccupied?: ((x: number, y: number) => boolean) | null,
    *   config?: typeof COMBAT_CONFIG,
    * }} dependencies
    */
@@ -38,6 +39,7 @@ export class HeroCombatController {
     movement,
     pathfinder = findPath,
     adjacentPathfinder = findPathToAdjacent,
+    isCellOccupied = null,
     config = COMBAT_CONFIG,
   }) {
     if (!map || typeof map.isWalkable !== 'function') {
@@ -50,6 +52,7 @@ export class HeroCombatController {
     this.movement = movement;
     this.pathfinder = pathfinder;
     this.adjacentPathfinder = adjacentPathfinder;
+    this.isCellOccupied = typeof isCellOccupied === 'function' ? isCellOccupied : null;
     this.config = config;
 
     /** Id do alvo da ordem atual (ou null quando não há ordem). */
@@ -178,12 +181,15 @@ export class HeroCombatController {
     const needsRepath = !this.movement.isMoving || this.repathTimer <= 0 || targetChanged;
     if (!needsRepath) return events;
 
-    // Para o A*, a célula do alvo conta como bloqueada; a busca mira seus vizinhos.
+    // Para o A*, a célula do alvo e as ocupadas por outros inimigos contam como
+    // bloqueadas; a busca mira os vizinhos livres do alvo.
     const grid = {
       cols: this.map.cols,
       rows: this.map.rows,
       isWalkable: (x, y) =>
-        this.map.isWalkable(x, y) && !(x === targetCell.x && y === targetCell.y),
+        this.map.isWalkable(x, y) &&
+        !(x === targetCell.x && y === targetCell.y) &&
+        !(this.isCellOccupied && this.isCellOccupied(x, y)),
     };
     const path = this.adjacentPathfinder(grid, cell, targetCell, this.pathfinder);
     this._lastTargetCell = targetCell;

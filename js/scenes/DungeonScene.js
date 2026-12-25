@@ -1,8 +1,8 @@
 /**
  * Cena principal da dungeon (Etapa 2 — Combate).
  *
- * Monta o cenário isométrico a partir do DungeonMap, cria o herói e o
- * esqueleto (IA + entidade visual) e traduz cliques/teclas em ordens de
+ * Monta o cenário isométrico a partir do DungeonMap, cria o herói e os
+ * inimigos (IA + entidade visual) e traduz cliques/teclas em ordens de
  * movimento ou ataque. As regras (colisão, A*, interpolação, visão, IA e
  * combate) vivem nos sistemas puros; esta cena apenas adapta entrada, desenho,
  * câmera e feedback (HUD, números flutuantes, tremor e animações).
@@ -42,7 +42,7 @@ import {
 } from '../systems/isoMath.js';
 import { CameraController } from '../systems/cameraController.js';
 import { computeVisionOverlayLayout } from '../systems/visionOverlay.js';
-import { SkeletonAI, AI_EVENTS, AI_STATE_LABELS } from '../systems/skeletonAI.js';
+import { SkeletonAI, AI_EVENTS, AI_STATES, AI_STATE_LABELS } from '../systems/skeletonAI.js';
 import { HeroCombatController, HERO_COMBAT_EVENTS } from '../systems/heroCombat.js';
 import {
   TURN_PHASES,
@@ -62,7 +62,7 @@ import {
 } from '../systems/inventory.js';
 import { formatItemSummary } from '../ui/hud.js';
 import { Hero } from '../entities/Hero.js';
-import { Skeleton } from '../entities/Skeleton.js';
+import { Enemy } from '../entities/Enemy.js';
 import { formatCell } from '../ui/hud.js';
 
 /** Altura (px do mundo) do ponto de impacto em relação aos pés do personagem. */
@@ -127,6 +127,7 @@ export class DungeonScene extends Phaser.Scene {
     this.heroCombat = new HeroCombatController({
       map: this.map,
       movement: this.movement,
+      isCellOccupied: (x, y) => this._isCellOccupiedByEnemy(x, y),
     });
     this.bounds = getGridWorldBounds(
       this.map.cols,
@@ -145,6 +146,7 @@ export class DungeonScene extends Phaser.Scene {
     this._createWallsAndPortal();
     this._createProps();
     this._createTorches();
+    this._createLanterns();
     this._createAmbience();
 
     // --- Herói, inimigos e marcadores --------------------------------------
@@ -171,7 +173,7 @@ export class DungeonScene extends Phaser.Scene {
       this.hud.setMapName(`${this.map.name} · ${this.map.cols}×${this.map.rows}`);
       this.hud.setHover('Mova o cursor sobre o mapa', null);
       this.hud.setStatus(
-        'Clique em um piso livre (cada passo é um turno) ou no esqueleto para atacar.',
+        'Clique em um piso livre (cada passo é um turno) ou em um inimigo para atacar.',
         { tone: 'info', durationMs: 4600 },
       );
     }
@@ -286,13 +288,17 @@ export class DungeonScene extends Phaser.Scene {
     this._worldTurnHoldMs = 0;
     const heroCell = this._heroTurnCell();
     const heroContext = { x: heroCell.x, y: heroCell.y, alive: true };
+    // As próximas células da rota do herói ficam reservadas neste turno: um
+    // inimigo não pode terminar o passo onde o herói já vai entrar em seguida.
+    const blockedCells = this.movement.remainingCells;
     const results = attackTargetId !== null
       ? runHeroAttackTurn({
         enemies: this.enemies,
         hero: heroContext,
         targetId: attackTargetId,
+        blockedCells,
       })
-      : runEnemyMoveTurn({ enemies: this.enemies, hero: heroContext });
+      : runEnemyMoveTurn({ enemies: this.enemies, hero: heroContext, blockedCells });
 
     for (const result of results) {
       const enemy = this._findEnemy(result.enemyId);
@@ -329,7 +335,7 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Instancia a IA pura e a entidade visual de um inimigo declarado no mapa.
    * @param {object} data Registro de `map.enemies`.
-   * @returns {{id: string, type: string, definition: object, ai: SkeletonAI, entity: Skeleton, stats: object}}
+   * @returns {{id: string, type: string, definition: object, ai: SkeletonAI, entity: Enemy, stats: object}}
    * @private
    */
   _createEnemy(data) {
@@ -344,7 +350,7 @@ export class DungeonScene extends Phaser.Scene {
       config: definition,
     });
     const stats = createStats(definition.stats);
-    const entity = new Skeleton(this, { ai, definition, stats });
+    const entity = new Enemy(this, { ai, definition, stats });
     return { id: data.id, type: data.type, definition, ai, entity, stats };
   }
 
@@ -396,7 +402,7 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Resolve o golpe do esqueleto contra o herói, com dano, feedback e derrota.
+   * Resolve o golpe de um inimigo contra o herói, com dano, feedback e derrota.
    * @param {object} enemy
    * @param {{direction: string, target: {x: number, y: number}}} event
    * @private
@@ -418,7 +424,7 @@ export class DungeonScene extends Phaser.Scene {
         durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
       });
       this.hud?.setStatus(
-        `O esqueleto acertou você: −${result.damage} PV (${result.hpAfter}/${result.defender.maxHp}).`,
+        `O ${enemy.definition.name} acertou você: −${result.damage} PV (${result.hpAfter}/${result.defender.maxHp}).`,
         { tone: 'warn', durationMs: 1700 },
       );
     } else {
@@ -426,7 +432,7 @@ export class DungeonScene extends Phaser.Scene {
         tone: 'miss',
         durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
       });
-      this.hud?.setStatus('Você desviou do ataque do esqueleto.', {
+      this.hud?.setStatus(`Você desviou do ataque do ${enemy.definition.name}.`, {
         tone: 'info',
         durationMs: 1400,
       });
@@ -453,7 +459,7 @@ export class DungeonScene extends Phaser.Scene {
         if (enemy) {
           this._showBlockedMarker(enemy.ai.cell.x, enemy.ai.cell.y);
           this.hud?.setStatus(
-            `Sem rota até o esqueleto em ${formatCell(enemy.ai.cell)}.`,
+            `Sem rota até ${enemy.definition.name} em ${formatCell(enemy.ai.cell)}.`,
             { tone: 'warn' },
           );
         }
@@ -462,7 +468,7 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Resolve o golpe do herói contra o esqueleto (dano, feedback, morte).
+   * Resolve o golpe do herói contra um inimigo (dano, feedback, morte).
    * @param {{targetId: string, direction: string}} event
    * @private
    */
@@ -506,8 +512,8 @@ export class DungeonScene extends Phaser.Scene {
       enemy.ai.onAttacked(this._heroTurnCell());
       this.hud?.setStatus(
         result.hit
-          ? `Você acertou o esqueleto: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
-          : 'O esqueleto desviou do ataque.',
+          ? `Você acertou no ${enemy.definition.name}: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
+          : `${enemy.definition.name} desviou do ataque.`,
         { tone: result.hit ? 'good' : 'info', durationMs: 1700 },
       );
     }
@@ -616,6 +622,12 @@ export class DungeonScene extends Phaser.Scene {
     for (const decal of this.sceneModel.decals) {
       this.add.image(decal.x, decal.y, decal.texture).setDepth(decal.depth);
     }
+    for (const rail of this.sceneModel.rails) {
+      this.add
+        .image(rail.x, rail.y, rail.texture)
+        .setOrigin(rail.originX, rail.originY)
+        .setDepth(rail.depth);
+    }
   }
 
   /** @private */
@@ -665,11 +677,37 @@ export class DungeonScene extends Phaser.Scene {
           .setDepth(prop.depth - 0.3);
       }
 
+      if (prop.animation) {
+        const sprite = this.add
+          .sprite(prop.x, prop.y, prop.texture, 0)
+          .setOrigin(prop.originX, prop.originY)
+          .setDepth(prop.depth);
+        sprite.play(prop.animation);
+        // Dessincroniza células vizinhas para a água não pulsar em bloco.
+        sprite.anims.setProgress((((prop.tileX + prop.tileY) * 0.23) % 1));
+        continue;
+      }
+
       this.add
         .image(prop.x, prop.y, prop.texture)
         .setOrigin(prop.originX, prop.originY)
         .setDepth(prop.depth);
     }
+  }
+
+  /** @private */
+  _createLanterns() {
+    this.sceneModel.lanterns.forEach((lantern, index) => {
+      const sprite = this.add
+        .sprite(lantern.x, lantern.y, lantern.texture, 0)
+        .setOrigin(lantern.originX, lantern.originY)
+        .setFlipX(lantern.flipX)
+        .setDepth(lantern.depth);
+      sprite.play(lantern.animation);
+      sprite.anims.setProgress((index * 0.27) % 1);
+      // Participa da oclusão da parede como tochas e chamas.
+      this._registerWallItem(lantern.tileX, lantern.tileY, lantern.depth, lantern.x, lantern.y, sprite, 1);
+    });
   }
 
   /** @private */
@@ -989,7 +1027,7 @@ export class DungeonScene extends Phaser.Scene {
     if (!enemy || !enemy.ai.alive) return;
     this.heroCombat.requestAttack(target.enemyId);
     this._refreshHud(true);
-    this.hud?.setStatus(`Atacando o esqueleto em ${formatCell(enemy.ai.cell)}.`, {
+    this.hud?.setStatus(`Atacando ${enemy.definition.name} em ${formatCell(enemy.ai.cell)}.`, {
       tone: 'info',
     });
   }
@@ -1360,6 +1398,44 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
+   * Escolhe o inimigo destacado no painel do HUD: o alvo da ordem de ataque,
+   * senão o primeiro em alerta/perseguição/investigação, senão o vivo mais
+   * próximo do herói e, por fim, o primeiro da lista.
+   * @returns {object | null}
+   * @private
+   */
+  _featuredEnemy() {
+    const targetId = this.heroCombat?.targetId ?? null;
+    if (targetId !== null) {
+      const target = this._findEnemy(targetId);
+      if (target?.ai.alive) return target;
+    }
+    const alive = this.enemies.filter((enemy) => enemy.ai.alive);
+    if (alive.length === 0) return this.enemies[0] ?? null;
+
+    const engaged = alive.find(
+      (enemy) =>
+        enemy.ai.state === AI_STATES.ALERT ||
+        enemy.ai.state === AI_STATES.CHASE ||
+        enemy.ai.state === AI_STATES.SEARCH,
+    );
+    if (engaged) return engaged;
+
+    const heroCell = this._heroTurnCell();
+    let nearest = alive[0];
+    let bestDistance = Infinity;
+    for (const enemy of alive) {
+      const distance =
+        Math.abs(enemy.ai.cell.x - heroCell.x) + Math.abs(enemy.ai.cell.y - heroCell.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        nearest = enemy;
+      }
+    }
+    return nearest;
+  }
+
+  /**
    * Atualiza os textos do HUD apenas quando algo mudou.
    * @param {boolean} force
    * @private
@@ -1409,7 +1485,7 @@ export class DungeonScene extends Phaser.Scene {
             : '—',
         );
         this.hud.setHeroVitals(this.heroStats);
-        const featured = this.enemies.find((enemy) => enemy.ai.alive) ?? this.enemies[0] ?? null;
+        const featured = this._featuredEnemy();
         if (featured) {
           this.hud.setEnemyStatus({
             name: featured.definition.name,

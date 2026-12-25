@@ -46,7 +46,7 @@ loot/uso de itens) só devem ser iniciadas com autorização explícita do usuá
 ```text
 js/config/*        dados e constantes (não importa systems/scenes/entities)
 js/systems/*       lógica pura + cameraController (adaptador Phaser isolado)
-js/entities/*      objetos visuais Phaser (Hero, Skeleton)
+js/entities/*      objetos visuais Phaser (Hero, Enemy)
 js/scenes/*        orquestração Phaser (BootScene, DungeonScene)
 js/ui/*            HUD HTML (não conhece Phaser nem regras)
 js/main.js         composição: Hud + Phaser.Game + importmap
@@ -60,28 +60,28 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - `js/config/*` também não importa `'phaser'`; `animations.js` recebe a cena
   como parâmetro em `registerAnimations(scene)`.
 - Apenas `js/systems/cameraController.js`, `js/entities/Hero.js`,
-  `js/entities/Skeleton.js`, `js/scenes/*` e `js/main.js` importam Phaser.
+  `js/entities/Enemy.js`, `js/scenes/*` e `js/main.js` importam Phaser.
 
 ### Responsabilidade de cada pasta
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade. |
-| `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição), `TILE_LABELS`, contagem de variações. |
-| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `torches`, `enemies`). |
-| `js/config/props.js` | `PROP_TYPES`: textura, origem, footprint, `depthOffset`, forma de clique (`rect`/`polygon`), rótulo. |
-| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot. |
-| `js/config/animations.js` | Chaves, quadros e FPS das animações do herói e do esqueleto; `heroAnimationKey`, `skeletonAnimationKey`, `registerAnimations`. |
+| `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade (inclui `FLOOR_OVERLAY = -880` e `LANTERN = 3.45`). |
+| `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição), `TILE_LABELS` (inclui os props Gridwright), contagem de variações. |
+| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`). |
+| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
+| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright). |
+| `js/config/animations.js` | Chaves, quadros e FPS das animações do herói, de todos os inimigos e dos props animados (`prop_cavewater_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA) e `COMBAT_CONFIG` (cooldowns, recálculo, tempos de feedback, tints). |
-| `js/config/enemyConfig.js` | `ENEMY_TYPES`: atributos, velocidade, visão (alcance/cone), tempos de IA, animações, pick, sombra e barra de vida do esqueleto. |
+| `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. |
 | `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
 | `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
 | `js/config/movementConfig.js` | Duração do passo e FPS de idle/walk. |
-| `js/config/sceneConfig.js` | Posicionamento de tochas/portal, sombras, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
+| `js/config/sceneConfig.js` | Posicionamento de tochas/lanternas/portal, `PROP_SHADOWS`, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
 | `js/systems/isoMath.js` | Projeção e inversa, célula sob ponto, losango, polígono, profundidade, bounds do mundo. |
 | `js/systems/directions.js` | `DIRECTIONS` (se/sw/ne/nw), deltas, ordem das linhas, oposto, `directionFromDelta`/`directionBetween`, rótulos. |
-| `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), tochas (face), saída, início, inimigos (`enemies`), `isWalkable`, vizinhos. |
+| `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), saída, início, inimigos (`enemies`), `isWalkable`, vizinhos. |
 | `js/systems/pathfinder.js` | A* ortogonal com heap binário e `findPathToAdjacent`; aceita qualquer objeto `{cols, rows, isWalkable}`. |
 | `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, cancelamento e `halt`. |
 | `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), chegada, sem rota; `MOVE_STATUS`. |
@@ -92,12 +92,12 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
-| `js/systems/sceneModel.js` | Listas de desenho da cena, pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
+| `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual, tochas/portal, oclusão de paredes, herói, esqueleto (IA/combate em turnos), marcadores, entrada, HUD, campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
+| `js/scenes/DungeonScene.js` | Montagem visual (trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), marcadores, entrada, HUD (inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; sincroniza `HeroMovement`; ataque, clarão de dano e derrota. |
-| `js/entities/Skeleton.js` | Sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
+| `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
 | `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
@@ -115,18 +115,18 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   atual e para no centro de uma célula. Nunca “teleportar” a posição lógica.
 - A* usa Manhattan e ordem fixa de expansão das direções; é determinístico.
 - Colisão: parede, objeto (footprint), fora do mapa e célula ocupada por
-  esqueleto vivo. **O selo de saída é transitável nesta etapa** (não há regra de
+  inimigo vivo. **O selo de saída é transitável nesta etapa** (não há regra de
   vitória); a liberação/bloqueio da saída fica para a etapa de objetivos.
 - Clique: `resolvePointerTarget` prioriza inimigos vivos (área de clique
-  dinâmica do esqueleto, testada primeiro); em seguida a região central de um
+  dinâmica do inimigo, testada primeiro); em seguida a região central de um
   piso livre (raio fracionário `FLOOR_CLICK_CENTER_RADIUS = 0.36` em cada eixo)
   para que paredes altas desenhadas à frente não roubem o clique; fora disso,
   valem as áreas de clique de paredes/objetos, testadas da maior para a menor
   profundidade. Clicar em bloqueado mostra marcador e **não altera a rota**.
 - Profundidade: piso `-1000`, decalque `-900`; objetos com volume usam
   `(x + y) * 10 + camada` (parede 3, tocha 3.2–3.5, portal 3.6, objeto 4,
-  esqueleto 4.8, herói 5, mesa soma +1 pela célula mais à frente). Barra de vida
-  do esqueleto usa a camada do esqueleto `+0.6`. Marcadores de rota usam a
+  inimigo 4.8, herói 5, mesa soma +1 pela célula mais à frente). Barra de vida
+  do inimigo usa a camada do inimigo `+0.6`. Marcadores de rota usam a
   camada da célula; marcador de bloqueio fica acima de tudo (`100000`).
 - Paredes: imagem 64×88, origem `(0.5, 72/88)`, posicionada no centro da célula
   (topo 72 px acima do centro, base 16 px abaixo). Não usar alinhamento antigo.
@@ -140,43 +140,77 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 
 ## 4.1 Regras da Etapa 2 (combate — não quebrar)
 
-- **Esqueleto** em `DUNGEON_ONE.enemies`: `{ type: 'skeleton', x: 20, y: 14,
-  facing: 'nw', patrol: [(20,15), (17,14), (20,12), (22,13)] }`; id derivado
-  `<tipo>-<índice>` (`skeleton-0`). `DungeonMap` valida tipo em `ENEMY_TYPES`,
-  piso livre, sem sobreposição com objetos/herói e patrulha em piso livre.
+- **Inimigos** em `DUNGEON_ONE.enemies` (6 tipos, na ordem):
+  `skeleton` em `(20, 14)` `nw`, `goblin_scout` em `(9, 2)` `sw`,
+  `corrupted_forest_wolf` em `(13, 7)` `nw`, `wandering_zombie` em `(6, 9)`
+  `nw`, `skeleton_guard` em `(22, 16)` `nw` e `stonehide_ogre` em `(20, 4)`
+  `sw`; cada um com sua patrulha em ciclo (ver `js/config/dungeon1.js`). Id
+  derivado `<tipo>-<índice>` (`skeleton-0`). `DungeonMap` valida tipo em
+  `ENEMY_TYPES`, piso livre, sem sobreposição com objetos/herói e patrulha em
+  piso livre.
+- **Catálogo `ENEMY_TYPES`** (`enemyConfig.js`, congelado): `skeleton` (`60 PV,
+  10 ATK, 3 DEF, 5% EVA`, passo 0,36 s, visão 8/120°); `goblin_scout` (`35 PV,
+  8 ATK, 2 DEF, 15% EVA`, passo 0,26 s, visão 7/130°); `skeleton_guard` (`75 PV,
+  12 ATK, 5 DEF, 5% EVA`, passo 0,40 s, visão 8/120°); `wandering_zombie` (`80
+  PV, 11 ATK, 4 DEF, 0% EVA`, passo 0,48 s, visão 6/100°);
+  `corrupted_forest_wolf` (`50 PV, 12 ATK, 2 DEF, 20% EVA`, passo 0,24 s, visão
+  9/140°); `stonehide_ogre` (`110 PV, 15 ATK, 6 DEF, 0% EVA`, passo 0,55 s,
+  visão 7/110°). `ai` traz padrões (`alertWaitTurns`, `patrolPauseTurns`,
+  `searchPauseTurns`, `memoryTurns`, `patrolRetryTurns`, `attackRangeCells`),
+  sobrescritos por tipo; a IA (`SkeletonAI`, nome histórico) é orientada a
+  dados e não hardcoda tipo. `Enemy.js` é a entidade visual genérica única.
+- **Frames e chaves**: todos os spritesheets de inimigo têm 4 linhas
+  (`SE, SW, NE, NW`); chaves `<tipo>_<estado>_<direção>`
+  (`enemyAnimationKey`/`enemyTextureKey`) e texturas `<tipo>_<estado>`
+  registradas no manifesto. `skeleton` usa quadros 64×80, origem `74/80` e
+  `idle/walk/attack/death = 4/6/4/4`. Os cinco novos usam quadros 128×128,
+  `idle/walk/attack/death = 6/6/8/6`, origem vertical calculada do apoio dos
+  pés (`lowest_pixel_y_by_direction` do pacote, pela metade), com `pick`,
+  `shadow`, `hpBar.offsetY` e FPS próprios em `enemyConfig.js`.
 - **Atributos** (fonte: `combatConfig.js`/`enemyConfig.js`): herói `100 PV, 15
-  ATK, 5 DEF, 10% EVA`; esqueleto `60 PV, 10 ATK, 3 DEF, 5% EVA`. Dano
-  `max(1, ATK - DEF)`; acerto `100% - EVA` do defensor (percentuais 0..100).
-  `stats`/`combat` são puros e imutáveis; `resolveAttack` devolve
+  ATK, 5 DEF, 10% EVA`; inimigos conforme a tabela de `ENEMY_TYPES` acima.
+  Dano `max(1, ATK - DEF)`; acerto `100% - EVA` do defensor (percentuais
+  0..100). `stats`/`combat` são puros e imutáveis; `resolveAttack` devolve
   `{outcome: 'miss'|'hit'|'defeated', hit, roll, chance, damage, hpBefore,
   hpAfter, defeated, defender}`.
-- **Visão** (`vision.js`): alcance 8 células (euclidiano), cone de 120° (±60°)
-  centrado na direção encarada, linha de visão por Bresenham bloqueada por
-  paredes/objetos. Em `chase`, um herói adjacente dentro de `attackRangeCells`
-  com linha de visão livre continua visível mesmo fora do cone.
-- **IA** (`skeletonAI.js`): estados `patrol`, `alert`, `chase`, `search`,
-  `return`, `dead`; `alertSeconds = 0.26`; passo `0.36 s`; pausa de patrulha
-  `1.0 s`; recarga de ataque `1.05 s`; memória `2.6 s`; pausa de busca `0.7 s`;
-  recálculo `0.4 s`. Ao parar um passo em `chase`, o esqueleto encara o herói.
-  Ser atacado (`onAttacked`) alerta e registra a célula do atacante como última
-  posição conhecida. Herói morto/ausente (`alive: false`) faz o esqueleto
-  voltar à patrulha sem atacar. A grade de pathfinding bloqueia a célula do
-  herói e `findPathToAdjacent` resolve a aproximação.
-- **Ordem de ataque do herói** (`heroCombat.js`): cada clique no esqueleto
+- **Visão** (`vision.js`): alcance e cone vêm de `definition.vision` (limites
+  atuais 6–9 células, 100°–140°; esqueleto 8 células/120°), linha de visão por
+  Bresenham bloqueada por paredes/objetos. Em `chase`, um herói adjacente
+  dentro de `attackRangeCells` com linha de visão livre continua visível mesmo
+  fora do cone.
+- **IA** (`skeletonAI.js`, parâmetros padrão do esqueleto): estados `patrol`,
+  `alert`, `chase`, `search`, `return`, `dead`; `alertSeconds = 0.26`; passo
+  `0.36 s` (sobrescrito por `definition.tileDurationSeconds`); pausa de
+  patrulha `1.0 s`; recarga de ataque `1.05 s`; memória `2.6 s`; pausa de busca
+  `0.7 s`; recálculo `0.4 s` (pausas em turnos vêm de `definition.ai`). Ao parar
+  um passo em `chase`, o inimigo encara o herói. Ser atacado (`onAttacked`)
+  alerta e registra a célula do atacante como última posição conhecida. Herói
+  morto/ausente (`alive: false`) faz o inimigo voltar à patrulha sem atacar. A
+  grade de pathfinding bloqueia a célula do herói e `findPathToAdjacent`
+  resolve a aproximação.
+- **Ordem de ataque do herói** (`heroCombat.js`): cada clique em um inimigo
   chama `requestAttack(id)` e gera no máximo **uma** tentativa de ataque quando
   o herói está adjacente e sem recarga (`heroAttackCooldownSeconds = 0.6`,
-  `heroRepathSeconds = 0.35`). A aproximação bloqueia a célula do alvo e mira
-  vizinhos ortogonais livres. Clicar em piso/parede/fora cancela a ordem
+  `heroRepathSeconds = 0.35`). A aproximação bloqueia a célula do alvo e as
+  células ocupadas por outros inimigos vivos, e mira vizinhos ortogonais
+  livres. Clicar em piso/parede/fora cancela a ordem
   pendente; botão direito/`Esc`/botão **Cancelar ordem** cancela ordem e rota;
-  clicar em outro esqueleto reordena para o novo alvo.
+  clicar em outro inimigo reordena para o novo alvo. O HUD destacado mostra o
+  alvo da ordem, senão um inimigo em alerta/perseguição/busca, senão o vivo
+  mais próximo.
 - **Caminhos ocupados**: `HeroNavigator` recebe `isOccupied(x, y)` e bloqueia
-  células com inimigos vivos; o esqueleto bloqueia a célula do herói.
+  células com inimigos vivos; cada inimigo bloqueia a célula do herói, as dos
+  demais inimigos no mesmo turno e as `blockedCells` reservadas pela rota do
+  herói (`runEnemyMoveTurn`/`runHeroAttackTurn` recebem `blockedCells`; a cena
+  passa `movement.remainingCells`), evitando que inimigo e herói terminem o
+  passo na mesma célula.
 - **Derrota/reinício**: herói com 0 PV para imediatamente (`movement.halt()`),
   `hero.defeated = true`, HUD “Derrotado”, overlay de derrota visível e ordens
   bloqueadas. `R` ou o botão `data-action="restart"` chamam `scene.restart()`
-  somente quando `defeated`; o estado (`heroStats`, IA, esqueleto) é recriado do
-  zero em `create()`. O esqueleto derrotado chama `ai.kill()`, toca morte e fade,
-  oculta barra e deixa de ser alvo. Não há vitória/narrativa nesta etapa.
+  somente quando `defeated`; o estado (`heroStats`, IA, todos os inimigos) é
+  recriado do zero em `create()`. O inimigo derrotado chama `ai.kill()`, toca
+  morte e fade, oculta barra e deixa de ser alvo. Não há vitória/narrativa nesta
+  etapa.
 - **Feedback**: clarão de dano via `setTint` + `Phaser.TintModes.FILL` e
   `clearTint`; faísca aditiva `fx_hit_spark`; tremor `camera.shake(140, 0.004)`;
   floaters DOM posicionados por `(mundo - camera.worldView) * camera.zoom`. No
@@ -252,7 +286,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `midRadiusCells = 5.5`, `outerRadiusCells = 8.5`, `midOpacity = 0.46`,
   `maxOpacity = 0.93`, `focusOffsetY = -28` e `worldPixelsPerCell =
   hypot(32, 16)` (passo ortogonal isométrico). O efeito é **apenas visual**:
-  não altera colisão, IA, visão do esqueleto, linha de visão nem combate.
+  não altera colisão, IA, visão dos inimigos, linha de visão nem combate.
 - `computeVisionOverlayLayout` (`js/systems/visionOverlay.js`) é pura e recebe
   posição do herói, canto visível da câmera (`camera.worldView`) e zoom;
   devolve centro em px de tela, raios em px e opacidades limitadas a 0..1.
@@ -265,6 +299,59 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - Ajustes visuais devem ser feitos em `HERO_FIELD_OF_VIEW`/CSS; o teste
   `tests/visionOverlay.test.js` cobre conversão tela/mundo, escala por zoom,
   raios crescentes, clamp de opacidades e entradas inválidas.
+
+## 4.4 Cenário adicional (amostra Gridwright — não quebrar)
+
+- **Licença**: amostra *Gridwright Isometric Dungeon & Caves - Free Sample
+  v1.0* (“Art by Gridwright”). Uso pessoal/comercial, modificação e distribuição
+  dentro do jogo final permitidos; proibido revender/redistribuir o pacote (ou
+  versões modificadas) como assets; crédito mantido em `assets/objects/CREDITS.md`
+  e no `README.md`. O pacote bruto **não** entra no repositório.
+- **Assets**: 22 arquivos derivados em `assets/objects/` — `rail_01..15.png`
+  (64×64 ou 64×32), `lantern.png` (tira 256×128, 4 quadros 64×128),
+  `cavewater.png` (tira 256×64, 4 quadros 64×64), `chest_wood.png`,
+  `minecart_gold.png`, `stalagmite_large.png` (64×96), `crystals_violet.png` e
+  `mushrooms_glowing.png`. Gerados por `python tools/import_gridwright.py --pack
+  <pasta da amostra>`; não editar PNGs à mão.
+- **Âncoras (corrigidas em relação ao 1x)**: o pacote 2x posiciona o desenho em
+  `cellRef - anchor2x`, onde `cellRef` é o centro do losango. Origens Phaser:
+  - peças de trilho 64×64 (joins 1, 3, 5, 7–15): `originX = 0.5`,
+    `originY = 0.5` (`railOriginY` devolve `0.5`);
+  - peças de trilho 64×32 (joins 2, 4, 6): `originY = 0` (a âncora 2x fica no
+    topo da imagem);
+  - `minecart_gold`, `chest_wood`, `crystals_violet`, `mushrooms_glowing` e
+    `cave_water` (64×64): `originY = 0.5`;
+  - `stalagmite_large` (64×96): `originY = 64/96`;
+  - lanterna (64×128): `originY = 96/128 = 0.75` (`LANTERN_LAYOUT`), `offsetY =
+    12` no centro da parede e `flipX` quando presa à face esquerda.
+  `tests/props.test.js`, `tests/sceneModel.test.js` e `tests/animations.test.js`
+  cobrem essas origens e dimensões.
+- **Trilhos** (`rails` em `dungeon1.js`): 8 células — `(8..13, 9)`, `(12, 8)`,
+  `(12, 7)`. São overlay de piso (`DEPTH_LAYERS.FLOOR_OVERLAY = -880`), **não
+  bloqueiam** movimento nem clique e não entram em `pickables`. O bitmask de
+  joins é calculado por `DungeonMap` pela vizinhança ortogonal (`NE=1` →
+  `(x, y-1)`, `SE=2` → `(x+1, y)`, `SW=4` → `(x, y+1)`, `NW=8` → `(x-1, y)`),
+  escolhendo `railTextureKey(joins)` = `prop_rail_XX`. Células precisam ser piso
+  livre (sem parede/objeto) e únicas.
+- **Lanternas** (`lanterns` em `dungeon1.js`): 4 em paredes simples (`#`, nunca
+  portal/grade) com piso visível na face: `(2, 12)` left, `(7, 11)` right,
+  `(19, 3)` left e `(17, 11)` left. `side` é derivado quando omitido; a face
+  esquerda exige piso em `(x, y+1)` e a direita em `(x+1, y)`. Animação
+  `prop_lantern_burn` (4 quadros, 8 fps), profundidade
+  `cellDepth(x, y, DEPTH_LAYERS.LANTERN = 3.45)` e registro em
+  `_registerWallItem` com `lantern.x/lantern.y` para participar da oclusão.
+- **Props novos**: `minecart_gold` em `(10, 9)`, `chest_wood` em `(2, 6)`,
+  `stalagmite_large` em `(19, 12)`, `crystals_violet` em `(5, 13)`,
+  `glowing_mushrooms` em `(5, 14)`, `cave_water` em `(3, 13)` e `(4, 13)` (mais o
+  barril do Salão de Entrada em `(2, 13)`). Todos têm footprint 1×1, bloqueiam
+  movimento e exibem rótulo/hover; a água é `Sprite` animado
+  (`prop_cavewater_flow`, 4 quadros, 8 fps, progresso dessincronizado por
+  célula) e os demais são imagens estáticas com sombra em `PROP_SHADOWS`. O baú
+  e o carrinho são apenas visuais: **não** há loot, interação nem novas regras.
+- **Mapa atual**: 24 objetos (17 originais + 7 novos), 193 pisos livres e todos
+  alcançáveis a partir de `(4, 15)`; patrulhas dos 6 inimigos e saída continuam
+  válidas (`tests/dungeonData.test.js`, `tests/dungeonMap.test.js`,
+  `tests/props.test.js`).
 
 ## 5. Compatibilidade com Phaser 4.3.0
 
@@ -310,25 +397,28 @@ usar APIs novas. Regras específicas já validadas:
 4. Rode `npm test` (ou o caminho do Node disponível com `node --test tests/*.test.js`).
 5. Valide no navegador via servidor HTTP local: carregamento sem erros no
    console, clique em piso, clique em parede/objeto, troca de rota, `Esc`,
-   zoom, recentralizar, redimensionamento, patrulha/visão/perseguição do
-   esqueleto, clique no inimigo (aproximação + ataque único), cancelamento,
-   dano/HP, morte do esqueleto, derrota + reinício (`R`/botão) e inventário
-   (abrir/fechar por `I`/botão/`Esc`/backdrop, 10 slots + 20 espaços, pausa e
-   retomada do mundo).
+   zoom, recentralizar, redimensionamento, patrulha/visão/perseguição dos
+   inimigos (incluindo os cinco novos tipos), clique no inimigo (aproximação +
+   ataque único), cancelamento, dano/HP, morte do inimigo, derrota + reinício
+   (`R`/botão) e inventário (abrir/fechar por `I`/botão/`Esc`/backdrop, 10
+   slots + 20 espaços, pausa e retomada do mundo).
 6. Atualize `README.md`/`AGENTS.md` quando mudar comportamento, estrutura ou
    controles.
 
 ### Editar o mapa com segurança
 
-- Altere `DUNGEON_ONE.layout`, `objects`, `torches` ou `heroStart` em
-  `js/config/dungeon1.js`. Cada linha deve ter exatamente `cols` caracteres e
-  usar apenas símbolos de `MAP_LEGEND`.
+- Altere `DUNGEON_ONE.layout`, `objects`, `rails`, `torches`, `lanterns` ou
+  `heroStart` em `js/config/dungeon1.js`. Cada linha deve ter exatamente `cols`
+  caracteres e usar apenas símbolos de `MAP_LEGEND`.
 - Objetos precisam ficar sobre piso, sem sobreposição, fora do selo de saída;
-  cada footprint conta como célula bloqueada.
+  cada footprint conta como célula bloqueada. Trilhos ficam sobre piso livre e
+  não bloqueiam. Lanternas seguem a mesma regra de face das tochas.
 - `tests/dungeonData.test.js` verifica conectividade total, contagem de células
-  livres, objetos/tochas e pontos-chave. Se o mapa mudar de propósito, atualize
-  as expectativas desse teste (ex.: `reachable.size`) com intenção.
-- Tochas novas precisam de uma parede `#` com piso na face correspondente.
+  livres, objetos/trilhos/lanternas/tochas e pontos-chave. Se o mapa mudar de
+  propósito, atualize as expectativas desse teste (ex.: `reachable.size`) com
+  intenção.
+- Tochas e lanternas novas precisam de uma parede `#` com piso na face
+  correspondente (lanternas nunca em portal/grade).
 
 ### Editar/gerar arte
 
@@ -336,19 +426,37 @@ usar APIs novas. Regras específicas já validadas:
   `python tools/build_assets.py` (Python 3 + Pillow).
 - Toda textura nova deve entrar em `js/config/assets.js` **e** ser usada por uma
   chave existente; `tests/animations.test.js` valida o manifesto.
-- Movimento do esqueleto, IA, visão e combate em `js/systems/` com testes
+- Movimento dos inimigos, IA, visão e combate em `js/systems/` com testes
   (herói: `combatConfig.js`/`stats.js`/`combat.js`/`vision.js`/`skeletonAI.js`/
-  `heroCombat.js`; esqueleto visual em `js/entities/Skeleton.js`).
-- Spritesheets: herói `hero_idle` 4 quadros, `hero_walk` 6, `hero_attack` 4;
-  esqueleto `skeleton_idle` 4, `skeleton_walk` 6, `skeleton_attack` 4,
-  `skeleton_death` 4. Todos com linhas `SE, SW, NE, NW`, quadro 64×80, origem
-  vertical `74/80`. `tools/art/hero.py`, `tools/art/enemy.py`,
-  `js/config/animations.js`, `assets.js` e `tests/animations.test.js` precisam
-  concordar (o teste valida a existência dos arquivos). O gerador de arte
-  também produz `fx/hit_spark.png` e as barras `fx/enemy_bar_bg.png` /
-  `fx/enemy_bar_fill.png`.
-- Depois de mudar arte, rode `python tools/build_assets.py` e confira o número
-  de PNGs gerados (42 arquivos).
+  `heroCombat.js`; entidade visual genérica em `js/entities/Enemy.js`; dados por
+  tipo em `enemyConfig.js`, cobertos por `tests/enemyConfig.test.js`).
+- Spritesheets originais (`tools/art/`): herói `hero_idle` 4 quadros,
+  `hero_walk` 6, `hero_attack` 4; esqueleto `skeleton_idle` 4, `skeleton_walk`
+  6, `skeleton_attack` 4, `skeleton_death` 4. Todos com linhas `SE, SW, NE,
+  NW`, quadro 64×80, origem vertical `74/80`. `tools/art/hero.py`,
+  `tools/art/enemy.py`, `js/config/animations.js`, `assets.js` e
+  `tests/animations.test.js` precisam concordar (o teste valida a existência e
+  as dimensões dos arquivos). O gerador de arte também produz
+  `fx/hit_spark.png` e as barras `fx/enemy_bar_bg.png` / `fx/enemy_bar_fill.png`.
+- Spritesheets derivadas dos cinco novos inimigos (`assets/characters/<tipo>_{idle,
+  walk,attack,death}.png`, 4 linhas × 4–8 colunas de 128×128): geradas por
+  `python tools/import_enemies.py --crypt <pasta> --forest <pasta>` a partir
+  dos pacotes locais de *elie automata* (os pacotes brutos **não** entram no
+  repositório; só as spritesheets derivadas). Créditos e licença ficam em
+  `assets/characters/CREDITS.md` e no `README.md` — o crédito a *elie
+  automata* é obrigatório e é proibida revenda/redistribuição avulsa dos
+  assets dos pacotes. O script usa amostragem uniforme de 6/6/8/6 quadros em
+  `idle/walk/attack/death`; qualquer mudança nas contagens exige regerar os
+  PNGs e atualizar `ENEMY_TYPES`/testes.
+- Depois de mudar arte `tools/art/`, rode `python tools/build_assets.py` e
+  confira o número de PNGs gerados (42 arquivos); ele não sobrescreve os
+  arquivos derivados dos pacotes de monstros nem os do Gridwright.
+- **Objetos Gridwright**: os 22 arquivos de `assets/objects/` derivados da
+  amostra Gridwright (trilhos, lanterna, água, baú, carrinho, estalagmite,
+  cristais e cogumelos) são gerados por `python tools/import_gridwright.py --pack
+  <pasta>` e entram em `js/config/assets.js`/`animations.js`; créditos e licença
+  em `assets/objects/CREDITS.md`. Não versionar o pacote bruto e não alterar as
+  âncoras sem conferir o `isometric.json` 2x do pacote e `tests/props.test.js`.
 - **Assets de itens**: os 60 ícones de 32×32 (50 armaduras + 10 armas) ficam em
   `assets/items/` e são carregados pelo `<img>` da UI (DOM), não pelo manifesto
   Phaser; o teste `tests/items.test.js` valida que cada `ITEMS[].icon` existe e
@@ -369,12 +477,17 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
   Armory* e *Weapons*; novos itens devem entrar em `items.js` e ter ícone em
   `assets/items/` validado por `tests/items.test.js`.
 - **Saída/objetivos/narrativa/vitória**: o símbolo `S` já marca a saída no mapa
-  e é transitável hoje; a regra de liberação após derrotar o esqueleto, a
+  e é transitável hoje; a regra de liberação após derrotar os inimigos, a
   introdução narrativa e a tela de vitória entram nas etapas correspondentes.
   A derrota do herói já tem tratamento mínimo (estado “Derrotado”, bloqueio de
   ordens, overlay e reinício por `R`/botão), sem narrativa.
-- **Novos inimigos/habilidades**: `ENEMY_TYPES` e `SkeletonAI` são pontos de
-  extensão; mantenha regras puras e dados em `js/config/`.
+- **Novos inimigos/habilidades**: `ENEMY_TYPES`, `Enemy` e `SkeletonAI` são
+  pontos de extensão; adicionar um monstro dos pacotes exige incluir o tipo em
+  `tools/import_enemies.py` (e rodar o script), `enemyConfig.js`,
+  `dungeon1.js` e nos testes. Os demais monstros dos pacotes (corpse-walker,
+  skeleton-sentinel, cavern-spider, ursos/javalis/treants da floresta) não foram
+  importados; treants não têm animação de andar. Mantenha regras puras e dados
+  em `js/config/`.
 - **Cenas extras**: `BootScene` e `DungeonScene` são registradas em
   `js/main.js`; novas cenas devem seguir o mesmo padrão de limpeza no
   `SHUTDOWN` e carregar dados de `js/config/`.
@@ -386,13 +499,16 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       `systems` puros.
 - [ ] Nenhum erro/aviso no console do navegador; carregamento e resize OK.
 - [ ] Colisão, A*, troca/cancelamento de rota e HUD continuam funcionando.
-- [ ] Patrulha/visão/IA, ataque único por clique, dano/HP, morte do esqueleto e
-      derrota/reinício (`R`/botão) validados no navegador.
+- [ ] Patrulha/visão/IA dos inimigos, ataque único por clique, dano/HP, morte
+      do inimigo e derrota/reinício (`R`/botão) validados no navegador.
 - [ ] Inventário abre/fecha (`I`/botão/`Esc`/backdrop), exibe 10 slots de
       equipamento + 20 espaços de mochila, pausa/retoma o mundo, equipa/troca/
       desequipa por clique e atualiza ATK/DEF/EVA no HUD sem erros.
 - [ ] Campo de visão acompanha o herói e o zoom, deixa o HUD/cliques
       funcionando acima/através da vinheta e não gera erros no redimensionamento.
+- [ ] Cenário Gridwright validado no navegador: trilhos visíveis sem bloquear
+      cliques/movimento, lanternas animadas em paredes e participando da
+      oclusão, água animada, props com rótulo/hover e bloqueio de rota corretos.
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

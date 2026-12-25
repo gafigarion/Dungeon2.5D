@@ -32,7 +32,9 @@ test('modelo de cena cobre todos os tiles do mapa com profundidades coerentes', 
   assert.equal(model.walls.length, walls.length);
   assert.equal(model.decals.length, decals.length);
   assert.equal(model.props.length, map.objects.length);
+  assert.equal(model.rails.length, map.rails.length);
   assert.equal(model.torches.length, map.torches.length);
+  assert.equal(model.lanterns.length, map.lanterns.length);
   assert.equal(model.portals.length, 1);
 
   for (const floor of model.floors) {
@@ -54,6 +56,46 @@ test('modelo de cena cobre todos os tiles do mapa com profundidades coerentes', 
   assert.equal(table.depth, cellDepth(11, 8, DEPTH_LAYERS.PROP) + 1);
   assert.equal(table.originX, 64 / 160);
   assert.equal(table.originY, 64 / 112);
+});
+
+test('trilhos, lanternas e props animados do pacote Gridwright', () => {
+  const model = buildSceneModel(map);
+
+  const railEnd = model.rails.find((rail) => rail.tileX === 8 && rail.tileY === 9);
+  assert.equal(railEnd.joins, 2);
+  assert.equal(railEnd.texture, 'prop_rail_02');
+  assert.equal(railEnd.originX, 0.5);
+  assert.equal(railEnd.originY, 0);
+  assert.equal(railEnd.depth, DEPTH_LAYERS.FLOOR_OVERLAY);
+
+  const railStraight = model.rails.find((rail) => rail.tileX === 9 && rail.tileY === 9);
+  assert.equal(railStraight.joins, 10);
+  assert.equal(railStraight.texture, 'prop_rail_10');
+  assert.equal(railStraight.originY, 0.5);
+
+  const railJunction = model.rails.find((rail) => rail.tileX === 12 && rail.tileY === 9);
+  assert.equal(railJunction.joins, 11);
+  assert.equal(railJunction.texture, 'prop_rail_11');
+  assert.equal(railJunction.originY, 0.5);
+
+  const water = model.props.find((prop) => prop.type === 'cave_water');
+  assert.equal(water.texture, 'prop_cavewater');
+  assert.equal(water.animation, 'prop_cavewater_flow');
+  assert.equal(water.originY, 0.5);
+
+  const leftLantern = model.lanterns.find((lantern) => lantern.tileX === 2 && lantern.tileY === 12);
+  const leftCenter = gridToWorld(2, 12);
+  assert.equal(leftLantern.side, 'left');
+  assert.equal(leftLantern.flipX, true);
+  assert.equal(leftLantern.x, leftCenter.x);
+  assert.equal(leftLantern.y, leftCenter.y + 12);
+  assert.equal(leftLantern.texture, 'prop_lantern');
+  assert.equal(leftLantern.animation, 'prop_lantern_burn');
+  assert.equal(leftLantern.depth, cellDepth(2, 12, DEPTH_LAYERS.LANTERN));
+
+  const rightLantern = model.lanterns.find((lantern) => lantern.tileX === 7 && lantern.tileY === 11);
+  assert.equal(rightLantern.side, 'right');
+  assert.equal(rightLantern.flipX, false);
 });
 
 test('texturas especiais de parede e portal', () => {
@@ -113,8 +155,8 @@ test('áreas de clique: paredes e objetos são detectados e ordenados da frente 
   const portalCenter = gridToWorld(3, 5);
   assert.equal(findPickableAt(portalCenter.x, portalCenter.y - 20, pickables).label, 'Portal antigo');
 
-  // Barril em (2,14).
-  const barrelCenter = gridToWorld(2, 14);
+  // Barril em (2,13).
+  const barrelCenter = gridToWorld(2, 13);
   const barrel = findPickableAt(barrelCenter.x, barrelCenter.y - 12, pickables);
   assert.equal(barrel.kind, 'prop');
   assert.equal(barrel.label, 'Barril');
@@ -155,7 +197,7 @@ test('describeCell informa rótulos de parede, objeto, saída e piso', () => {
   assert.deepEqual(describeCell(map, 0, 0), { label: 'Parede de pedra', walkable: false, inBounds: true });
   assert.deepEqual(describeCell(map, 16, 5), { label: 'Grade de ferro', walkable: false, inBounds: true });
   assert.deepEqual(describeCell(map, 3, 5), { label: 'Portal antigo', walkable: false, inBounds: true });
-  assert.deepEqual(describeCell(map, 2, 14), { label: 'Barril', walkable: false, inBounds: true });
+  assert.deepEqual(describeCell(map, 2, 13), { label: 'Barril', walkable: false, inBounds: true });
   assert.deepEqual(describeCell(map, 10, 8), { label: 'Mesa', walkable: false, inBounds: true });
   assert.deepEqual(describeCell(map, 3, 6), { label: 'Selo da saída', walkable: true, inBounds: true });
   assert.deepEqual(describeCell(map, 4, 15), { label: 'Piso livre', walkable: true, inBounds: true });

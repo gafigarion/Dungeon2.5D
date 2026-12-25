@@ -15,8 +15,10 @@ import {
   worldToGrid,
 } from './isoMath.js';
 import { TILE_LABELS } from '../config/mapConfig.js';
+import { railOriginY, railTextureKey } from '../config/props.js';
 import {
   FLOOR_CLICK_CENTER_RADIUS,
+  LANTERN_LAYOUT,
   PORTAL_LAYOUT,
   TORCH_LAYOUT,
   WALL_PICK_BOX,
@@ -68,14 +70,16 @@ export function torchAnchor(torch) {
  * Constrói todas as listas de desenho da dungeon.
  *
  * @param {import('./dungeonMap.js').DungeonMap} map Mapa já validado.
- * @returns {{floors: Array, decals: Array, walls: Array, props: Array, torches: Array, portals: Array}}
+ * @returns {{floors: Array, decals: Array, rails: Array, walls: Array, props: Array, torches: Array, lanterns: Array, portals: Array}}
  */
 export function buildSceneModel(map) {
   const floors = [];
   const decals = [];
+  const rails = [];
   const walls = [];
   const props = [];
   const torches = [];
+  const lanterns = [];
   const portals = [];
 
   for (const tile of map.tiles) {
@@ -129,6 +133,21 @@ export function buildSceneModel(map) {
     }
   }
 
+  for (const rail of map.rails) {
+    const center = gridToWorld(rail.x, rail.y);
+    rails.push({
+      x: center.x,
+      y: center.y,
+      tileX: rail.x,
+      tileY: rail.y,
+      joins: rail.joins,
+      texture: railTextureKey(rail.joins),
+      originX: 0.5,
+      originY: railOriginY(rail.joins),
+      depth: DEPTH_LAYERS.FLOOR_OVERLAY,
+    });
+  }
+
   for (const object of map.objects) {
     const anchor = gridToWorld(object.x, object.y);
     const definition = object.definition;
@@ -141,6 +160,7 @@ export function buildSceneModel(map) {
       tileX: object.x,
       tileY: object.y,
       texture: definition.texture,
+      animation: definition.animation ?? null,
       originX: definition.originX,
       originY: definition.originY,
       depth: frontCellSum * DEPTH_STEP + DEPTH_LAYERS.PROP + (object.depthOffset ?? 0),
@@ -182,7 +202,24 @@ export function buildSceneModel(map) {
     });
   }
 
-  return { floors, decals, walls, props, torches, portals };
+  for (const lantern of map.lanterns) {
+    const center = gridToWorld(lantern.x, lantern.y);
+    lanterns.push({
+      tileX: lantern.x,
+      tileY: lantern.y,
+      side: lantern.side,
+      x: center.x,
+      y: center.y + LANTERN_LAYOUT.offsetY,
+      texture: 'prop_lantern',
+      originX: LANTERN_LAYOUT.originX,
+      originY: LANTERN_LAYOUT.originY,
+      flipX: lantern.side === 'left',
+      animation: LANTERN_LAYOUT.animation,
+      depth: cellDepth(lantern.x, lantern.y, DEPTH_LAYERS.LANTERN),
+    });
+  }
+
+  return { floors, decals, rails, walls, props, torches, lanterns, portals };
 }
 
 /**

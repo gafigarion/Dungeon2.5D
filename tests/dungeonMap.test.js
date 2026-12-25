@@ -97,6 +97,65 @@ test('variações visuais são determinísticas e ficam dentro dos catálogos', 
   assert.notEqual(cellKey(1, 2), cellKey(2, 1));
 });
 
+test('trilhos: bitmask das conexões e validações', () => {
+  const map = new DungeonMap(makeData({
+    rails: [
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 1, y: 2 },
+    ],
+  }));
+  assert.deepEqual(map.rails, [
+    { x: 1, y: 1, joins: 6 }, // SE (2) + SW (4)
+    { x: 2, y: 1, joins: 8 }, // NW
+    { x: 1, y: 2, joins: 1 }, // NE
+  ]);
+  assert.equal(Object.isFrozen(map.rails[0]), true);
+  // Trilhos são só visuais: o piso continua transitável e sem bloqueio.
+  assert.equal(map.isWalkable(1, 1), true);
+  assert.equal(map.getTile(1, 1).blockedBy, null);
+
+  assert.throws(() => new DungeonMap(makeData({ rails: 'x' })), /"rails" deve ser uma lista/);
+  assert.throws(() => new DungeonMap(makeData({ rails: [{ x: 1.5, y: 1 }] })), /trilho com coordenadas inválidas/);
+  assert.throws(
+    () => new DungeonMap(makeData({ rails: [{ x: 1, y: 1 }, { x: 1, y: 1 }] })),
+    /trilhos sobrepostos/,
+  );
+  assert.throws(() => new DungeonMap(makeData({ rails: [{ x: 0, y: 1 }] })), /precisa ficar sobre piso/);
+  assert.throws(() => new DungeonMap(makeData({ rails: [{ x: 9, y: 1 }] })), /sai do mapa/);
+  assert.throws(
+    () => new DungeonMap(makeData({ rails: [{ x: 2, y: 3 }] })),
+    /não pode cobrir o selo de saída/,
+  );
+  assert.throws(() => new DungeonMap(makeData({ rails: [{ x: 3, y: 3 }] })), /precisa conectar a pelo menos um vizinho/);
+});
+
+test('lanternas: lado automático, face visível e duplicidade', () => {
+  const map = new DungeonMap(makeData({
+    lanterns: [
+      { x: 1, y: 0 }, // piso abaixo (1,1) -> face esquerda
+      { x: 0, y: 1 }, // piso à direita (1,1) -> face direita
+    ],
+  }));
+  assert.deepEqual(map.lanterns, [
+    { x: 1, y: 0, side: 'left' },
+    { x: 0, y: 1, side: 'right' },
+  ]);
+  assert.equal(new DungeonMap(makeData()).lanterns.length, 0);
+
+  assert.throws(() => new DungeonMap(makeData({ lanterns: [null] })), /coordenadas inválidas/);
+  assert.throws(() => new DungeonMap(makeData({ lanterns: [{ x: 1, y: 1 }] })), /precisa estar sobre uma parede/);
+  assert.throws(() => new DungeonMap(makeData({ lanterns: [{ x: 0, y: 0 }] })), /não tem piso visível/);
+  assert.throws(
+    () => new DungeonMap(makeData({ lanterns: [{ x: 0, y: 2, side: 'cima' }] })),
+    /lado de lanterna inválido/,
+  );
+  assert.throws(
+    () => new DungeonMap(makeData({ lanterns: [{ x: 1, y: 0 }, { x: 1, y: 0 }] })),
+    /lanterna duplicada/,
+  );
+});
+
 test('tochas: lado automático e lado explícito', () => {
   const map = new DungeonMap(makeData({
     torches: [

@@ -1,4 +1,4 @@
-# Cripta do Portal — RPG isométrico 2D (Etapa 2 · Combate + Inventário)
+# Cripta do Portal — RPG isométrico 2D (Etapa 2 · Combate + Inventário + Cenário)
 
 RPG isométrico 2D em pixel art construído com **Phaser 4.3.0**, HTML5, CSS3 e
 JavaScript moderno (módulos ES6), sem etapa de build e sem dependências npm em
@@ -6,16 +6,22 @@ tempo de execução.
 
 A **Etapa 1 (Fundação)** entregou a dungeon navegável com grade lógica, colisão,
 A*, movimento point-and-click, câmera suave e HUD. A **Etapa 2 (Combate)**
-adiciona um **esqueleto** com IA de patrulha, visão, alerta, perseguição, busca
-e retorno, atributos, ataques corpo a corpo nas quatro direções, feedback
-visual, HUD de vitais e tratamento mínimo de derrota com reinício. Esta versão
-também inclui o **inventário e equipamentos funcionais**: 10 espaços de
+adiciona **seis tipos de inimigos** — o esqueleto original e cinco novos
+adversários (Goblin Batedor, Guarda Esqueleto, Zumbi Errante, Lobo Corrompido e
+Ogro Pele-de-Pedra) — com IA de patrulha, visão, alerta, perseguição, busca e
+retorno, atributos próprios, ataques corpo a corpo nas quatro direções,
+feedback visual, HUD de vitais e tratamento mínimo de derrota com reinício.
+Esta versão também inclui o **inventário e equipamentos funcionais**: 10 espaços de
 equipamento e mochila de 20 espaços, com **60 itens** — 50 peças de armadura
 do pacote *Idylwild's Armory* e 10 armas do pacote *Weapons* (ícones 32×32),
 bônus de ATK/DEF/EVA e ações de equipar, trocar e desequipar por clique. Esta
 versão também inclui um **campo de visão visual** centrado no herói: uma
 vinheta radial dinâmica escurece progressivamente o cenário com a distância,
-acompanhando câmera, zoom e movimento (sem alterar regras de jogo).
+acompanhando câmera, zoom e movimento (sem alterar regras de jogo). Por fim, o
+cenário ganhou **elementos decorativos do pacote Gridwright**: trilhos
+transitáveis, lanterna de parede animada, água da caverna animada, baú, carrinho
+de mina com ouro, estalagmite, cristais violetas e cogumelos brilhantes (sem
+regras novas de loot ou interação).
 
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados.
@@ -46,14 +52,18 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **139 testes** cobrindo matemática isométrica, direções, mapa (incluindo o
-esqueleto e sua patrulha), A* (inclusive `findPathToAdjacent`), movimento,
-navegador (células ocupadas por inimigos), modelo de cena/clique (prioridade do
-inimigo), animações, câmera, campo de visão visual, HUD, catálogo de itens (60 itens, armas, bônus e
-ícones em `assets/items/`), inventário/equipamentos (configuração dos espaços,
-estado imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
-inicial), atributos, combate, visão, IA do esqueleto, turnos e controlador de
-ataque do herói. Toda a lógica testada roda sem Phaser e sem navegador.
+São **155 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
+seis inimigos e suas patrulhas, trilhos e lanternas), A* (inclusive
+`findPathToAdjacent`), movimento,
+navegador (células ocupadas por inimigos), reserva de células da rota do herói
+nos turnos, modelo de cena/clique (prioridade do
+inimigo), animações, catálogo de inimigos (`ENEMY_TYPES`), câmera, campo de
+visão visual, HUD, catálogo de itens (60 itens, armas, bônus e ícones em
+`assets/items/`), inventário/equipamentos (configuração dos espaços, estado
+imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
+inicial), atributos, combate, visão, IA dos inimigos, turnos, controlador de
+ataque do herói e catálogo/origens de props (`tests/props.test.js`). Toda a
+lógica testada roda sem Phaser e sem navegador.
 
 ### Regerar os assets de arte (opcional)
 
@@ -63,7 +73,24 @@ Os PNGs já estão versionados em `assets/`. Para recriá-los:
 python tools/build_assets.py
 ```
 
-Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
+Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`
+(hero, esqueleto, tiles, objetos e efeitos). As spritesheets dos cinco novos
+inimigos são geradas à parte por `tools/import_enemies.py` a partir dos pacotes
+gratuitos de monstros de *elie automata* (ver **Tecnologias e licenças**).
+
+```bash
+python tools/import_enemies.py \
+  --crypt "CAMINHO/free-crypt-cavern-monster-pack" \
+  --forest "CAMINHO/free-forest-monster-pack"
+```
+
+Os objetos do pacote Gridwright são importados à parte (o pacote bruto não é
+versionado):
+
+```bash
+python tools/import_gridwright.py \
+  --pack "CAMINHO/Gridwright Isometric Dungeon & Caves - Free Sample"
+```
 
 ## Controles
 
@@ -71,7 +98,7 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 | --- | --- |
 | Mover o herói até um piso livre | Clique esquerdo no piso |
 | Trocar a rota no meio do caminho | Clique esquerdo em outro piso livre |
-| Ordenar ataque ao esqueleto | Clique esquerdo no esqueleto (aproxima e tenta **um** ataque) |
+| Ordenar ataque a um inimigo | Clique esquerdo no inimigo (aproxima e tenta **um** ataque) |
 | Cancelar ordem de ataque / rota | Botão direito, `Esc` ou botão **Cancelar ordem** |
 | Cancelar apenas a ordem de ataque | Clique esquerdo em qualquer ponto do cenário |
 | Abrir/fechar inventário e equipamentos | Tecla `I` ou botão **Inventário** (fecha com `I`, `Esc`, **Fechar** ou clique fora) |
@@ -81,12 +108,14 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 | Recentralizar a câmera no herói | `C` ou botão **Centralizar** |
 | Inspecionar célula/inimigo | Passar o mouse sobre o mapa |
 
-- Clicar em parede, portal, grade, mesa, barril, caixote ou pilar mostra o
-  marcador de bloqueio e **não** altera a rota em andamento.
-- Clicar no esqueleto enquanto ele se move ordena uma nova aproximação; cada
+- Clicar em parede, portal, grade, mesa, barril, caixote, pilar e nos props
+  novos (baú, carrinho de mina, estalagmite, cristais, cogumelos, água) mostra o
+  marcador de bloqueio e **não** altera a rota em andamento. Os trilhos são
+  apenas visuais: clicar sobre eles trata a célula como piso livre.
+- Clicar em um inimigo enquanto ele se move ordena uma nova aproximação; cada
   clique gera no máximo uma tentativa de ataque quando o herói fica adjacente
   (respeitando a recarga de 0,6 s). Se o alvo morrer ou ficar inalcançável, a
-  ordem é encerrada.
+  ordem é encerrada. Clicar em outro inimigo troca o alvo.
 - Com o herói derrotado, cliques e teclas de movimento/ataque ficam bloqueados;
   apenas `R`/botão de reinício agem.
 - Com o inventário aberto o mundo fica pausado (passos, turnos e animações de
@@ -99,8 +128,9 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
   com a mochila cheia, a ação é bloqueada com aviso. Bônus e nomes aparecem ao
   passar o mouse e no painel de detalhes.
 - O HUD exibe posição em base 1, direção, estado, passos restantes, PV/ATK/DEF/EVA
-  do herói, painel do esqueleto (PV e estado da IA), zoom e o que está sob o
-  cursor.
+  do herói, painel do inimigo em destaque (nome, PV e estado da IA — prioriza o
+  alvo da ordem, depois o inimigo em alerta/perseguição/busca e por fim o vivo
+  mais próximo), zoom e o que está sob o cursor.
 
 ## O que foi implementado
 
@@ -110,9 +140,10 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
   `pixelArt: true`, escala `RESIZE` e ESM via `importmap`.
 - **Carregamento** (`BootScene`): manifesto único de recursos, barra de
   progresso e mensagem de erro amigável, registro das animações.
-- **Dungeon isométrica** 25×19 células (tile 64×32) com 140 pisos, 335 paredes,
-  17 objetos de cenário, 18 tochas animadas com brilho, portal com brilho
-  pulsante e decalques (musgo, poça, rachadura, entulho, ossos, selo de saída).
+- **Dungeon isométrica** 25×19 células (tile 64×32) com 218 pisos, 257 paredes,
+  17 objetos de cenário originais (hoje 24 com o cenário Gridwright), 18 tochas
+  animadas com brilho, 4 lanternas, 8 trilhos, portal com brilho pulsante e
+  decalques (musgo, poça, rachadura, entulho, ossos, selo de saída).
 - **Grade lógica separada da renderização**: `gridToWorld`, projeção inversa
   `worldToFractionalGrid`/`worldToGrid` e teste de losango.
 - **Colisão**: validação do mapa em tempo de carga (dimensões, símbolos,
@@ -141,7 +172,7 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
   É apenas estética: cliques atravessam a vinheta (`pointer-events: none`), o
   HUD fica acima dela e nenhuma regra de IA, colisão ou combate muda.
 
-### Etapa 2 — Esqueleto, IA e combate
+### Etapa 2 — Inimigos, IA e combate
 
 - **Esqueleto como segunda entidade**: nasce em `(20, 14)` olhando para `NW`,
   com patrulha em ciclo por `(20, 15) → (17, 14) → (20, 12) → (22, 13)` e
@@ -166,31 +197,101 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 - **Atributos e combate puros** (`stats.js`, `combat.js`):
   - herói: 100 PV, 15 ATK, 5 DEF, 10% de evasão;
   - esqueleto: 60 PV, 10 ATK, 3 DEF, 5% de evasão;
+  - os cinco novos tipos têm atributos, velocidade, visão e tempos de IA
+    próprios em `ENEMY_TYPES` (`js/config/enemyConfig.js`), resumidos na seção
+    abaixo;
   - dano `max(1, ATK - DEF)`; chance de acerto `100% - EVA` do defensor;
   - `stats`/`combat` são imutáveis e devolvem novos objetos a cada golpe.
 - **Ordem de ataque do herói** (`HeroCombatController`): no máximo uma tentativa
   de ataque por clique, aproximação automática até célula adjacente livre com
   recálculo moderado, ataque nas 4 direções ortogonais, cooldown de 0,6 s;
   clicar no cenário cancela a ordem pendente.
-- **Colisão dinâmica com inimigos**: células ocupadas por esqueletos vivos
-  bloqueiam o planejamento do herói, e o esqueleto também trata a célula do
-  herói como bloqueada ao perseguir/investigar.
-- **Profundidade e clique**: esqueleto na camada `4.8` (atrás do herói `5`),
+- **Colisão dinâmica com inimigos**: células ocupadas por inimigos vivos
+  bloqueiam o planejamento do herói, e cada inimigo também trata a célula do
+  herói (e as dos demais inimigos no mesmo turno) como bloqueadas.
+- **Profundidade e clique**: inimigos na camada `4.8` (atrás do herói `5`),
   barra de vida `+0.6`; o clique em inimigo vivo tem prioridade sobre piso,
   paredes e objetos, e a área de clique acompanha a interpolação do sprite.
 - **Feedback de combate**: animação de ataque, clarão colorido ao levar dano
   (`setTint` + `TintModes.FILL`), faísca aditiva, números flutuantes em DOM
   (`−dano`, `Esquiva!`), tremor leve de câmera quando o herói é atingido,
-  animação de morte do esqueleto com fade da ossada e remoção da barra/área de
-  clique.
+  animação de morte com fade do corpo e remoção da barra/área de clique.
 - **HUD ampliado**: vitais do herói (barra de PV, ATK, DEF, EVA), painel do
-  esqueleto com PV e estado da IA traduzido (“Patrulhando”, “Alerta”,
-  “Perseguindo”, “Investigando”, “Retornando”, “Derrotado”), toast de combate e
-  botão **Cancelar ordem**.
+  inimigo em destaque com nome, PV e estado da IA traduzido (“Patrulhando”,
+  “Alerta”, “Perseguindo”, “Investigando”, “Retornando”, “Derrotado”), toast de
+  combate e botão **Cancelar ordem**.
 - **Derrota mínima**: ao chegar a 0 PV o herói para no centro da célula, fica
   translúcido, o estado do HUD vira “Derrotado”, o overlay de derrota aparece e
   bloqueia novas ordens; `R` ou **Tentar novamente** reiniciam a cena (herói e
-  esqueleto restaurados). Não há narrativa nem vitória nesta etapa.
+  todos os inimigos restaurados). Não há narrativa nem vitória nesta etapa.
+
+### Novos inimigos (pacotes de monstros)
+
+A primeira leva de inimigos usa sprites derivados dos pacotes gratuitos
+*Free Crypt & Cavern Monster Pack* e *Free Forest Monster Pack*, de **elie
+automata** (ver créditos e licença abaixo). Todos compartilham a mesma IA
+(`SkeletonAI`), a entidade visual `Enemy` e o catálogo `ENEMY_TYPES`
+(`js/config/enemyConfig.js`), variando atributos, velocidade de passo, alcance
+e cone de visão, tempos de patrulha/memória, animações e tamanho da área de
+clique, sombra e barra de vida.
+
+| Tipo | Nome | Onde começa | PV | ATK | DEF | EVA | Passo | Visão | Papel |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `skeleton` | Esqueleto | `(20, 14)` Cripta | 60 | 10 | 3 | 5% | 0,36 s | 8 / 120° | Guarda original da Cripta |
+| `goblin_scout` | Goblin Batedor | `(9, 2)` corredor superior | 35 | 8 | 2 | 15% | 0,26 s | 7 / 130° | Pequeno, rápido e frágil |
+| `skeleton_guard` | Guarda Esqueleto | `(22, 16)` Cripta | 75 | 12 | 5 | 5% | 0,40 s | 8 / 120° | Versão mais resistente |
+| `wandering_zombie` | Zumbi Errante | `(6, 9)` Câmara do Portal | 80 | 11 | 4 | 0% | 0,48 s | 6 / 100° | Lento, resistente e sem evasão |
+| `corrupted_forest_wolf` | Lobo Corrompido | `(13, 7)` Salão Principal | 50 | 12 | 2 | 20% | 0,24 s | 9 / 140° | Muito rápido, evasivo e de visão ampla |
+| `stonehide_ogre` | Ogro Pele-de-Pedra | `(20, 4)` Sala da Grade | 110 | 15 | 6 | 0% | 0,55 s | 7 / 110° | Grande e lento, com muita vida e ataque |
+
+- Cada tipo tem patrulha própria em piso livre (validada por `DungeonMap` e
+  `tests/dungeonData.test.js`); o HUD destaca o alvo da ordem de ataque, o
+  inimigo engajado ou o vivo mais próximo.
+- **Animações**: spritesheets `<tipo>_{idle,walk,attack,death}.png` com quatro
+  linhas (`SE, SW, NE, NW`) em `assets/characters/`. Os cinco novos tipos usam
+  quadros 128×128 (metade dos quadros 256×256 dos pacotes), com 6/6/8/6
+  quadros por direção em `idle/walk/attack/death` e origem vertical calculada
+  a partir do apoio dos pés (`lowest_pixel_y_by_direction` do pacote); o
+  esqueleto original mantém quadros 64×80 e origem `74/80`. As chaves de
+  animação são `<tipo>_<estado>_<direção>` (`enemyAnimationKey`).
+- **Pipeline de arte**: `tools/import_enemies.py` lê os pacotes locais (que
+  não são versionados no repositório), amostra os quadros uniformemente,
+  reduz pela metade e grava as 20 spritesheets derivadas em
+  `assets/characters/`. Os créditos e a licença estão em
+  `assets/characters/CREDITS.md`.
+
+### Cenário adicional (pacote Gridwright)
+
+- **Objetos derivados** da amostra gratuita *Gridwright Isometric Dungeon &
+  Caves - Free Sample v1.0* (`"Art by Gridwright"`), importados por
+  `tools/import_gridwright.py` a partir dos PNGs `2x` (o pacote bruto não é
+  versionado): 15 peças de trilho, lanterna animada, água animada, baú, carrinho
+  de mina com ouro, estalagmite, cristais violetas e cogumelos brilhantes — 22
+  arquivos em `assets/objects/`. Créditos e licença em
+  `assets/objects/CREDITS.md`.
+- **Trilhos** (`DUNGEON_ONE.rails`): 8 células — linha `(8..13, 9)` com desvio
+  por `(12, 8)` e `(12, 7)`. São **puramente visuais** (camada
+  `FLOOR_OVERLAY = -880`), não bloqueiam movimento nem clique. `DungeonMap`
+  calcula o bitmask de conexões pela vizinhança (`NE=1, SE=2, SW=4, NW=8`) e
+  escolhe a textura `prop_rail_01..15`; peças de 64×32 (joins 2/4/6) usam origem
+  vertical `0` e as de 64×64 usam `0,5`, conforme a âncora 2x do pacote.
+- **Lanterna de parede animada** (`DUNGEON_ONE.lanterns`): 4 em paredes simples
+  com piso visível na face — `(2, 12)`, `(7, 11)`, `(19, 3)` e `(17, 11)`, com
+  lado esquerdo/direito resolvido por `DungeonMap`. Usa spritesheet 4×64×128
+  (animação `prop_lantern_burn`, 8 fps), origem vertical `96/128 = 0,75`,
+  espelhamento horizontal por lado e participa da oclusão das paredes como as
+  tochas.
+- **Novos props bloqueantes** (footprint 1×1, rótulos e áreas de clique em
+  `props.js`/`sceneConfig.js`): carrinho de mina em `(10, 9)` sobre os trilhos,
+  baú de madeira em `(2, 6)`, estalagmite em `(19, 12)`, cristais violetas em
+  `(5, 13)`, cogumelos brilhantes em `(5, 14)` e dois blocos de água da caverna
+  em `(3, 13)` e `(4, 13)`. A água usa a animação `prop_cavewater_flow`
+  (4×64×64, 8 fps, quadros dessincronizados por célula). O baú e o carrinho são
+  apenas visuais (sem loot ou interação); a água bloqueia o movimento.
+- **Estado do mapa**: 24 objetos no total (17 originais + 7 novos), 193 pisos
+  livres e todos alcançáveis; as patrulhas dos seis inimigos continuam válidas
+  e o selo de saída segue transitável. Sombras elípticas em `PROP_SHADOWS`;
+  todas as peças usam a âncora 2x do pacote alinhada ao centro do losango.
 
 ### Inventário e equipamentos
 
@@ -240,7 +341,7 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
 ### Limitações e escopo
 
 - O **selo de saída** em `(3, 6)` continua transitável: ainda não há regra de
-  liberação após derrotar o esqueleto nem condição de vitória.
+  liberação após derrotar os inimigos nem condição de vitória.
 - O **campo de visão** do herói é uma vinheta visual em tela: escurece pela
   distância, mas ainda não bloqueia a luz por paredes/objetos (linha de visão)
   nem esconde inimigos; evoluir para escuridão por células fica para depois.
@@ -249,9 +350,12 @@ Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`.
   ainda não há loot/drops, uso de itens nem progressão; todas as armas não
   equipadas já vêm na mochila inicial para poderem ser testadas. Não há
   narrativa nem outras cenas além de `BootScene` e `DungeonScene`.
-- A arte de tiles, objetos, personagens e efeitos é original e gerada por
-  código em `tools/art/`; os 60 ícones de itens vêm dos pacotes *Idylwild's
-  Armory* (50) e *Weapons* (10) — ver licenças abaixo.
+- A arte de tiles, objetos, herói, esqueleto e efeitos é original e gerada por
+  código em `tools/art/`; os sprites dos cinco novos inimigos são derivados dos
+  pacotes de monstros de *elie automata*; os 60 ícones de itens vêm dos pacotes
+  *Idylwild's Armory* (50) e *Weapons* (10); os objetos decorativos adicionais
+  vêm da amostra *Gridwright Isometric Dungeon & Caves - Free Sample v1.0* —
+  ver licenças abaixo.
 - Para depuração, `?debug` na URL expõe `window.__GAME__`; sem o parâmetro não
   há variável global de jogo.
 
@@ -263,23 +367,23 @@ style.css                   estilos do HUD, barras, floaters, overlays e vinheta
 js/
   main.js                   inicialização do Phaser e do HUD
   config/                   dados e constantes centralizadas (sem regras)
-    assets.js               manifesto de texturas/spritesheets
-    animations.js           definições e registro das animações (herói/esqueleto)
+    assets.js               manifesto de texturas/spritesheets (inclui trilhos e Gridwright)
+    animations.js           definições e registro das animações (herói/inimigos/props)
     cameraConfig.js         parâmetros de câmera, zoom e limites
     combatConfig.js         atributos do herói, cooldowns e efeitos de combate
-    dungeon1.js             mapa 25×19 + objetos + tochas + início + inimigos
-    enemyConfig.js          catálogo de inimigos, visão, IA, barras e animações
+    dungeon1.js             mapa 25×19 + objetos + trilhos + tochas + lanternas + início + inimigos
+    enemyConfig.js          catálogo dos 6 tipos de inimigo (stats, visão, IA, frames, pick, sombra)
     gridConfig.js           dimensões do tile, origens e camadas de profundidade
     inventoryConfig.js      espaços de equipamento (10) e mochila (20)
     items.js                catálogo dos 60 itens (armaduras e armas), bônus e starter
     mapConfig.js            legenda dos símbolos, rótulos e variações
     movementConfig.js       duração do passo e FPS das animações
-    props.js                catálogo de objetos (textura, origem, footprint, pick)
+    props.js                catálogo de objetos, trilhos (bitmask/origem) e helpers
     sceneConfig.js          tochas/portal, sombras, oclusão, ambiência e campo de visão
   systems/                  lógica pura/testável (sem DOM; só câmera usa Phaser)
     isoMath.js              conversões grade ↔ mundo, losango, polígono
     directions.js           SE/SW/NE/NW, deltas, opostos e rótulos
-    dungeonMap.js           validação do mapa, colisão, objetos, inimigos
+    dungeonMap.js           validação do mapa, colisão, objetos, trilhos, tochas/lanternas, inimigos
     pathfinder.js           A* em grade com heap binário e `findPathToAdjacent`
     movement.js             fila de passos, interpolação, cancelamento e `halt`
     navigator.js            orquestra clique → A* → movimento (células ocupadas)
@@ -287,32 +391,36 @@ js/
     combat.js               resolução de ataques (acerto, dano, derrota)
     vision.js               cone, alcance e linha de visão
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
-    skeletonAI.js           máquina de estados pura do esqueleto
+    skeletonAI.js           máquina de estados pura dos inimigos (dirigida por configuração)
     heroCombat.js           ordem de ataque/aproximação do herói
     inventory.js            modelo imutável, equipar/desequipar, bônus e starter
-    sceneModel.js           listas de desenho, áreas de clique (inclui inimigos)
+    sceneModel.js           listas de desenho (piso/decalque/trilho/parede/tocha/lanterna/prop), áreas de clique
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
     BootScene.js            carregamento e registro de animações
-    DungeonScene.js         cenário, IA, combate, entrada, loop, campo de visão e HUD
+    DungeonScene.js         cenário (trilhos/lanternas/props animados), IA, combate, entrada, loop, campo de visão e HUD
   entities/
     Hero.js                 sprite, sombra, animações, ataque e derrota
-    Skeleton.js             sprite, sombra, barra de vida, ataque e morte
+    Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay
-tests/                      testes com node --test (139 testes)
+tests/                      testes com node --test (155 testes)
 assets/
   tiles/                    pisos, decalques e paredes (PNG originais)
   objects/                  barril, caixote, pilar, pilar quebrado, mesa, suporte
+                            + trilhos, lanterna, baú, carrinho, estalagmite,
+                            cristais, cogumelos e água (Gridwright) + CREDITS.md
   fx/                       tocha, chama, brilhos, marcadores, poeira, fundo,
                             faísca de impacto e barra de vida do inimigo
-  characters/               hero_idle/walk/attack (4 direções)
-  enemies/                  skeleton_idle/walk/attack/death (4 direções)
+  characters/               hero_* e skeleton_* originais; *_idle/walk/attack/death
+                            dos 5 novos inimigos (derivados) + CREDITS.md
   items/                    60 ícones 32×32 de itens (armaduras e armas)
   fonts/                    PixelifySans.ttf + licença OFL
 vendor/phaser/              Phaser 4.3.0 (ESM) + licença
-tools/                      gerador Python/Pillow da pixel art original
-  build_assets.py           executa todos os geradores
+tools/                      geradores Python/Pillow da arte
+  build_assets.py           executa os geradores originais (tiles, props, hero, skeleton, fx)
+  import_enemies.py         gera as 20 spritesheets derivadas dos pacotes de monstros
+  import_gridwright.py      gera os 22 assets derivados da amostra Gridwright
   art/                      módulos de desenho (tiles, props, hero, enemy, comum)
 ```
 
@@ -323,20 +431,27 @@ tools/                      gerador Python/Pillow da pixel art original
 - Projeção 2:1: `worldX = (x - y) * 32`, `worldY = (x + y) * 16` (centro do
   losango da célula).
 - Direções e deltas: `SE (+1,0)`, `SW (0,+1)`, `NE (0,-1)`, `NW (-1,0)` — mesma
-  ordem das linhas dos spritesheets do herói e do esqueleto.
+  ordem das linhas dos spritesheets do herói e de todos os inimigos.
 - Legenda: `#` parede, `G` parede com grade, `P` parede com portal, `.` piso,
   `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída.
 - Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
-  da Grade e Cripta ligados por corredores; 134 células livres, todas
-  alcançáveis a partir do início `(4, 15)`. O esqueleto ocupa uma delas ao
-  iniciar (`(20, 14)`), e a patrulha passa por células de piso livres.
-- Profundidade: piso/decalques em camadas fixas negativas; paredes, tochas,
-  objetos, inimigos (`4.8`), herói (`5`) e barras de vida usam
-  `(x + y) * 10 + camada`; mesa soma `+1` pela célula mais à frente.
+  da Grade e Cripta ligados por corredores; 24 objetos (7 bloqueiam células),
+  193 células livres, todas alcançáveis a partir do início `(4, 15)`. Os seis
+  inimigos ocupam seis delas ao iniciar — `(20, 14)`, `(9, 2)`, `(13, 7)`,
+  `(6, 9)`, `(22, 16)` e `(20, 4)` — e cada patrulha passa apenas por células de
+  piso livres. Os 8 trilhos são overlay de piso não bloqueante e as 4 lanternas
+  ficam em paredes simples com piso na face.
+- Profundidade: piso (`-1000`), decalques (`-900`) e trilhos (`-880`) em camadas
+  fixas negativas; paredes, tochas/lanternas, objetos, inimigos (`4.8`), herói
+  (`5`) e barras de vida usam `(x + y) * 10 + camada`; mesa soma `+1` pela
+  célula mais à frente.
 - Paredes: imagem 64×88 com origem vertical `72/88`, posicionada no centro da
   célula (topo 56 px acima do losango). Tochas: ponto da face esquerda/direita
   a ±16 px em x e −28,4 px em y, com suporte 16×24, chama 4 quadros 12×18 e
-  brilho aditivo 112×64.
+  brilho aditivo 112×64. Lanternas: spritesheet animado 4×64×128 com origem
+  `(0.5, 96/128)` no centro da parede +12 px em y. Objetos Gridwright seguem a
+  âncora 2x do pacote sobre o centro do losango: 64×64 → origem `0,5`; trilhos
+  64×32 → `0`; estalagmite 64×96 → `64/96`; lanterna 64×128 → `96/128`.
 
 ## Tecnologias e licenças
 
@@ -347,8 +462,22 @@ tools/                      gerador Python/Pillow da pixel art original
 - Ícones dos itens em `assets/items/`: pacotes **Idylwild's Armory** (50 ícones
   de armaduras 32×32) e **Weapons** (10 ícones de armas 32×32), fornecidos pelo
   usuário.
-- Sprites, tiles e efeitos restantes são originais e desenhados por código em
-  `tools/art/`.
+- Sprites dos cinco novos inimigos em `assets/characters/`: derivados dos
+  pacotes **Free Crypt & Cavern Monster Pack** e **Free Forest Monster Pack**,
+  de **elie automata** (uso comercial/pessoal em jogos e modificações
+  permitidos; crédito obrigatório a *elie automata*; proibida revenda ou
+  redistribuição avulsa dos assets originais ou modificados). Detalhes e
+  créditos completos em `assets/characters/CREDITS.md`.
+- Objetos de cenário em `assets/objects/`: trilhos, lanterna, baú, água, carrinho
+  de mina, estalagmite, cristais e cogumelos derivados da amostra **Gridwright
+  Isometric Dungeon & Caves - Free Sample v1.0** (“Art by Gridwright”). Uso em
+  projetos pessoais/comerciais, modificação e inclusão no jogo permitidos;
+  proibido revender/redistribuir o pacote (ou versões modificadas) como assets.
+  O pacote bruto não é distribuído: apenas os 22 arquivos derivados usados pelo
+  jogo ficam em `assets/objects/`. Licença completa e créditos em
+  `assets/objects/CREDITS.md`.
+- Sprites do herói e do esqueleto, tiles e efeitos restantes são originais e
+  desenhados por código em `tools/art/`.
 - Python 3 + Pillow apenas para regerar arte; Node.js apenas para testes.
 
 Consulte `AGENTS.md` para arquitetura, convenções e regras de evolução.

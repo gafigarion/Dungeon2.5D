@@ -32,6 +32,12 @@ export const TILE_LABELS = Object.freeze({
   pillar: 'Pilar',
   pillar_broken: 'Pilar quebrado',
   table: 'Mesa',
+  minecart_gold: 'Carrinho de mina',
+  chest_wood: 'Baú de madeira',
+  stalagmite_large: 'Estalagmite',
+  crystals_violet: 'Cristais violetas',
+  glowing_mushrooms: 'Cogumelos brilhantes',
+  cave_water: 'Água da caverna',
   exit: 'Selo da saída',
   floor: 'Piso livre',
 });

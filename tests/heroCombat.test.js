@@ -198,3 +198,35 @@ test('cancelar e alvos inválidos/mortos encerram a ordem sem eventos', () => {
   assert.equal(controller.update(0.1).length, 0, 'sem getTarget não quebra');
   assert.equal(controller.update(-1, { getTarget: () => null }).length, 0);
 });
+
+test('rota de aproximação desvia de células ocupadas por outros inimigos', () => {
+  const map = openGrid(7, 3);
+  const movement = new HeroMovement({ x: 0, y: 1, tileDuration: 0.1 });
+  const occupied = { x: 1, y: 1 };
+  const controller = new HeroCombatController({
+    map,
+    movement,
+    config: FAST_CONFIG,
+    isCellOccupied: (x, y) => x === occupied.x && y === occupied.y,
+  });
+  const target = { cell: { x: 3, y: 1 }, alive: true };
+  controller.requestAttack('alvo');
+
+  const events = [];
+  const visited = [];
+  for (let i = 0; i < 300; i += 1) {
+    events.push(...controller.update(0.02, { getTarget: () => target }));
+    movement.update(0.02);
+    visited.push({ x: movement.cell.x, y: movement.cell.y });
+    if (events.some((event) => event.type === HERO_COMBAT_EVENTS.ATTACK)) break;
+  }
+
+  assert.equal(events.some((event) => event.type === HERO_COMBAT_EVENTS.ATTACK), true);
+  assert.equal(events.some((event) => event.type === HERO_COMBAT_EVENTS.UNREACHABLE), false);
+  assert.equal(
+    visited.some((cell) => cell.x === occupied.x && cell.y === occupied.y),
+    false,
+    'o herói nunca planeja entrar na célula ocupada',
+  );
+  assert.equal(manhattanDistance(movement.cell, target.cell), 1);
+});

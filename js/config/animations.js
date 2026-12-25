@@ -3,19 +3,21 @@
  *
  * Spritesheets de personagens: 4 linhas (SE, SW, NE, NW) x N colunas de
  * quadros. O índice global do quadro é: linha * totalDeColunas + coluna.
+ * Cada tipo de inimigo declara em `ENEMY_TYPES` seus quadros por estado; as
+ * chaves seguem `<tipo>_<estado>_<direção>` e as texturas `<tipo>_<estado>`.
  */
 
 import { DIRECTION_ORDER, rowForDirection } from '../systems/directions.js';
 import { MOVEMENT_CONFIG } from './movementConfig.js';
-import { ENEMY_TYPES } from './enemyConfig.js';
+import { ENEMY_ANIMATION_STATES, ENEMY_TYPES } from './enemyConfig.js';
 
 export const HERO_IDLE_FRAME_COUNT = 4;
 export const HERO_WALK_FRAME_COUNT = 6;
 export const HERO_ATTACK_FRAME_COUNT = 4;
-export const SKELETON_IDLE_FRAME_COUNT = 4;
-export const SKELETON_WALK_FRAME_COUNT = 6;
-export const SKELETON_ATTACK_FRAME_COUNT = 4;
-export const SKELETON_DEATH_FRAME_COUNT = 4;
+export const SKELETON_IDLE_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.idle;
+export const SKELETON_WALK_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.walk;
+export const SKELETON_ATTACK_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.attack;
+export const SKELETON_DEATH_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.death;
 
 /** Quadros por segundo do ataque do herói (4 quadros ≈ 0,33 s). */
 export const HERO_ATTACK_FRAME_RATE = 12;
@@ -25,9 +27,35 @@ export function heroAnimationKey(state, direction) {
   return `hero_${state}_${direction}`;
 }
 
-/** Chave da animação do esqueleto ('idle' | 'walk' | 'attack' | 'death') e direção. */
+/**
+ * Chave da textura de um estado de inimigo (ex.: `goblin_scout_idle`).
+ * @param {string} typeId Identificador do tipo em `ENEMY_TYPES`.
+ * @param {string} state Estado da animação.
+ * @returns {string}
+ */
+export function enemyTextureKey(typeId, state) {
+  return `${typeId}_${state}`;
+}
+
+/**
+ * Chave da animação de um inimigo para tipo, estado e direção.
+ * @param {string} typeId Identificador do tipo em `ENEMY_TYPES`.
+ * @param {string} state Estado ('idle' | 'walk' | 'attack' | 'death').
+ * @param {string} direction Direção isométrica.
+ * @returns {string}
+ */
+export function enemyAnimationKey(typeId, state, direction) {
+  return `${typeId}_${state}_${direction}`;
+}
+
+/**
+ * Chave da animação do esqueleto (atalho compatível para `enemyAnimationKey`).
+ * @param {string} state Estado ('idle' | 'walk' | 'attack' | 'death').
+ * @param {string} direction Direção isométrica.
+ * @returns {string}
+ */
 export function skeletonAnimationKey(state, direction) {
-  return `skeleton_${state}_${direction}`;
+  return enemyAnimationKey('skeleton', state, direction);
 }
 
 /**
@@ -38,7 +66,6 @@ export function skeletonAnimationKey(state, direction) {
  */
 export function buildAnimationDefinitions() {
   const definitions = [];
-  const skeletonConfig = ENEMY_TYPES.skeleton;
 
   for (const direction of DIRECTION_ORDER) {
     const row = rowForDirection(direction);
@@ -73,23 +100,20 @@ export function buildAnimationDefinitions() {
       repeat: 0,
     });
 
-    // --- Esqueleto ---------------------------------------------------------
-    const skeletonStates = [
-      ['idle', SKELETON_IDLE_FRAME_COUNT, skeletonConfig.animations.idleFrameRate, -1],
-      ['walk', SKELETON_WALK_FRAME_COUNT, skeletonConfig.animations.walkFrameRate, -1],
-      ['attack', SKELETON_ATTACK_FRAME_COUNT, skeletonConfig.animations.attackFrameRate, 0],
-      ['death', SKELETON_DEATH_FRAME_COUNT, skeletonConfig.animations.deathFrameRate, 0],
-    ];
-    for (const [state, frameCount, frameRate, repeat] of skeletonStates) {
-      const start = row * frameCount;
-      definitions.push({
-        key: skeletonAnimationKey(state, direction),
-        texture: `skeleton_${state}`,
-        start,
-        end: start + frameCount - 1,
-        frameRate,
-        repeat,
-      });
+    // --- Inimigos (todos os tipos de ENEMY_TYPES) ---------------------------
+    for (const enemyConfig of Object.values(ENEMY_TYPES)) {
+      for (const state of ENEMY_ANIMATION_STATES) {
+        const frameCount = enemyConfig.frames[state];
+        const start = row * frameCount;
+        definitions.push({
+          key: enemyAnimationKey(enemyConfig.id, state, direction),
+          texture: enemyTextureKey(enemyConfig.id, state),
+          start,
+          end: start + frameCount - 1,
+          frameRate: enemyConfig.animations[`${state}FrameRate`],
+          repeat: state === 'idle' || state === 'walk' ? -1 : 0,
+        });
+      }
     }
   }
 
@@ -99,6 +123,24 @@ export function buildAnimationDefinitions() {
     start: 0,
     end: 3,
     frameRate: 9,
+    repeat: -1,
+  });
+
+  // Objetos animados derivados do pacote Gridwright (4 quadros a ~8 fps).
+  definitions.push({
+    key: 'prop_cavewater_flow',
+    texture: 'prop_cavewater',
+    start: 0,
+    end: 3,
+    frameRate: 8,
+    repeat: -1,
+  });
+  definitions.push({
+    key: 'prop_lantern_burn',
+    texture: 'prop_lantern',
+    start: 0,
+    end: 3,
+    frameRate: 8,
     repeat: -1,
   });
 

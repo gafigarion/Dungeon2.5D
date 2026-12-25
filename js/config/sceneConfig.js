@@ -3,7 +3,7 @@
  * Mantidas separadas dos dados do mapa para facilitar ajustes de arte.
  */
 
-import { HALF_TILE_HEIGHT, HALF_TILE_WIDTH } from './gridConfig.js';
+import { HALF_TILE_HEIGHT, HALF_TILE_WIDTH } from "./gridConfig.js";
 
 export const TORCH_LAYOUT = Object.freeze({
   /** Deslocamento horizontal do ponto da face da parede (face esquerda/direita). */
@@ -55,8 +55,56 @@ export const PROP_SHADOWS = Object.freeze({
   barrel: Object.freeze({ offsetY: 3, width: 30, height: 12, alpha: 0.36 }),
   crate: Object.freeze({ offsetY: 3, width: 40, height: 15, alpha: 0.34 }),
   pillar: Object.freeze({ offsetY: 3, width: 38, height: 15, alpha: 0.36 }),
-  pillar_broken: Object.freeze({ offsetY: 3, width: 36, height: 14, alpha: 0.32 }),
-  table: Object.freeze({ offsetY: 42, offsetX: 16, width: 112, height: 34, alpha: 0.3 }),
+  pillar_broken: Object.freeze({
+    offsetY: 3,
+    width: 36,
+    height: 14,
+    alpha: 0.32,
+  }),
+  table: Object.freeze({
+    offsetY: 42,
+    offsetX: 16,
+    width: 112,
+    height: 34,
+    alpha: 0.3,
+  }),
+  minecart_gold: Object.freeze({
+    offsetY: 2,
+    width: 42,
+    height: 15,
+    alpha: 0.34,
+  }),
+  chest_wood: Object.freeze({ offsetY: 2, width: 36, height: 13, alpha: 0.34 }),
+  stalagmite_large: Object.freeze({
+    offsetY: 2,
+    width: 34,
+    height: 13,
+    alpha: 0.36,
+  }),
+  crystals_violet: Object.freeze({
+    offsetY: 2,
+    width: 42,
+    height: 15,
+    alpha: 0.34,
+  }),
+  glowing_mushrooms: Object.freeze({
+    offsetY: 1,
+    width: 26,
+    height: 10,
+    alpha: 0.3,
+  }),
+});
+
+/**
+ * Lanterna de parede do pacote Gridwright (64x128, âncora 2x [32, 96]).
+ * O deslocamento vertical positivo assenta a lanterna na face da parede do
+ * projeto, que é mais alta que a parede de referência do pacote.
+ */
+export const LANTERN_LAYOUT = Object.freeze({
+  originX: 0.5,
+  originY: 96 / 128,
+  offsetY: 12,
+  animation: "prop_lantern_burn",
 });
 
 export const HERO_SHADOW = Object.freeze({
@@ -115,11 +163,11 @@ export const AMBIENCE_CONFIG = Object.freeze({
  */
 export const HERO_FIELD_OF_VIEW = Object.freeze({
   /** Raio totalmente claro ao redor do herói, em células. */
-  innerRadiusCells: 3.5,
+  innerRadiusCells: 2.5,
   /** Raio intermediário da penumbra, em células. */
-  midRadiusCells: 5.5,
+  midRadiusCells: 4.0,
   /** Raio em que a escuridão atinge a opacidade máxima, em células. */
-  outerRadiusCells: 8.5,
+  outerRadiusCells: 6.0,
   /** Opacidade da penumbra no raio intermediário (0..1). */
   midOpacity: 0.46,
   /** Opacidade máxima nas bordas (0..1). */

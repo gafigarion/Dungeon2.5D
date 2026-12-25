@@ -4,11 +4,26 @@
  */
 
 import { HERO_FRAME_HEIGHT, HERO_FRAME_WIDTH } from './gridConfig.js';
-import { ENEMY_TYPES } from './enemyConfig.js';
+import { ENEMY_ANIMATION_STATES, ENEMY_TYPES } from './enemyConfig.js';
+import { enemyTextureKey } from './animations.js';
 
 const image = (key, url) => Object.freeze({ key, type: 'image', url });
 const sheet = (key, url, frameWidth, frameHeight) =>
   Object.freeze({ key, type: 'spritesheet', url, frameWidth, frameHeight });
+
+/** Sheets de todos os tipos de inimigo: `<tipo>_<estado>.png`. */
+const enemySheets = Object.values(ENEMY_TYPES).flatMap((definition) =>
+  ENEMY_ANIMATION_STATES.map((state) => {
+    const key = enemyTextureKey(definition.id, state);
+    return sheet(key, `assets/characters/${key}.png`, definition.frameWidth, definition.frameHeight);
+  }),
+);
+
+/** Trilhos 01..15 da amostra Gridwright (peças 64x64 ou 64x32). */
+const railImages = Array.from({ length: 15 }, (_, index) => {
+  const number = String(index + 1).padStart(2, '0');
+  return image(`prop_rail_${number}`, `assets/objects/rail_${number}.png`);
+});
 
 export const ASSET_MANIFEST = Object.freeze([
   // Fundo
@@ -43,6 +58,16 @@ export const ASSET_MANIFEST = Object.freeze([
   image('prop_table', 'assets/objects/table.png'),
   image('torch_sconce', 'assets/objects/torch_sconce.png'),
 
+  // Objetos da amostra Gridwright (trilhos, natureza, mina, baú, água e lanterna)
+  ...railImages,
+  image('prop_minecart_gold', 'assets/objects/minecart_gold.png'),
+  image('prop_chest_wood', 'assets/objects/chest_wood.png'),
+  image('prop_stalagmite_large', 'assets/objects/stalagmite_large.png'),
+  image('prop_crystals_violet', 'assets/objects/crystals_violet.png'),
+  image('prop_mushrooms_glowing', 'assets/objects/mushrooms_glowing.png'),
+  sheet('prop_cavewater', 'assets/objects/cavewater.png', 64, 64),
+  sheet('prop_lantern', 'assets/objects/lantern.png', 64, 128),
+
   // Efeitos e marcadores
   image('fx_tile_cursor', 'assets/fx/tile_cursor.png'),
   image('fx_target_marker', 'assets/fx/target_marker.png'),
@@ -61,9 +86,6 @@ export const ASSET_MANIFEST = Object.freeze([
   sheet('hero_walk', 'assets/characters/hero_walk.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
   sheet('hero_attack', 'assets/characters/hero_attack.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
 
-  // Esqueleto (4 direções x estados)
-  sheet('skeleton_idle', 'assets/characters/skeleton_idle.png', ENEMY_TYPES.skeleton.frameWidth, ENEMY_TYPES.skeleton.frameHeight),
-  sheet('skeleton_walk', 'assets/characters/skeleton_walk.png', ENEMY_TYPES.skeleton.frameWidth, ENEMY_TYPES.skeleton.frameHeight),
-  sheet('skeleton_attack', 'assets/characters/skeleton_attack.png', ENEMY_TYPES.skeleton.frameWidth, ENEMY_TYPES.skeleton.frameHeight),
-  sheet('skeleton_death', 'assets/characters/skeleton_death.png', ENEMY_TYPES.skeleton.frameWidth, ENEMY_TYPES.skeleton.frameHeight),
+  // Inimigos (4 direções x estados, por tipo)
+  ...enemySheets,
 ]);

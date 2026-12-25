@@ -41,6 +41,8 @@ export const DEPTH_LAYERS = Object.freeze({
   BACKGROUND: -2000,
   FLOOR: -1000,
   DECAL: -900,
+  /** Trilhos e outros desenhos planos sobre o piso (acima dos decalques). */
+  FLOOR_OVERLAY: -880,
   CURSOR: 0.5,
   PATH_DOT: 1.4,
   TARGET_MARKER: 1.8,
@@ -48,6 +50,7 @@ export const DEPTH_LAYERS = Object.freeze({
   TORCH_GLOW: 3.2,
   TORCH_SCONCE: 3.4,
   TORCH_FLAME: 3.5,
+  LANTERN: 3.45,
   PORTAL_GLOW: 3.6,
   PROP: 4,
   /** Inimigos ficam logo atrás do herói na mesma célula lógica. */

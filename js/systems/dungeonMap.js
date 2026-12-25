@@ -8,7 +8,7 @@ import {
   MAP_LEGEND,
   WALL_VARIANT_COUNT,
 } from '../config/mapConfig.js';
-import { PROP_TYPES } from '../config/props.js';
+import { PROP_TYPES, RAIL_JOIN_BITS } from '../config/props.js';
 import { ENEMY_TYPES } from '../config/enemyConfig.js';
 import { DIRECTION_DELTAS } from './directions.js';
 
@@ -60,13 +60,17 @@ export class DungeonMap {
     this.tiles = [];
     this._grid = [];
     this.objects = [];
+    this.rails = [];
     this.torches = [];
+    this.lanterns = [];
     this.enemies = [];
     this.exit = null;
 
     this._parseTiles(data.layout);
+    this._resolveRails(data.rails ?? []);
     this._placeObjects(data.objects ?? []);
     this._resolveTorches(data.torches ?? []);
+    this._resolveLanterns(data.lanterns ?? []);
     this._resolveHeroStart(data.heroStart);
     this._resolveEnemies(data.enemies ?? []);
     this._freeze();
@@ -178,26 +182,105 @@ export class DungeonMap {
   }
 
   /**
+   * Valida os trilhos (puramente visuais) e calcula as conexões NE/SE/SW/NW
+   * de cada peça a partir dos vizinhos presentes em `rails`.
+   * @param {Array<{x: number, y: number}>} rails
+   * @private
+   */
+  _resolveRails(rails) {
+    if (!Array.isArray(rails)) {
+      throw new Error('DungeonMap: "rails" deve ser uma lista.');
+    }
+    const used = new Set();
+    const cells = [];
+    for (const rail of rails) {
+      if (!rail || !Number.isInteger(rail.x) || !Number.isInteger(rail.y)) {
+        throw new Error('DungeonMap: trilho com coordenadas inválidas.');
+      }
+      const key = cellKey(rail.x, rail.y);
+      if (used.has(key)) {
+        throw new Error(`DungeonMap: trilhos sobrepostos em (${rail.x}, ${rail.y}).`);
+      }
+      const tile = this.getTile(rail.x, rail.y);
+      if (!tile) {
+        throw new Error(`DungeonMap: trilho em (${rail.x}, ${rail.y}) sai do mapa.`);
+      }
+      if (tile.type !== 'floor') {
+        throw new Error(`DungeonMap: trilho em (${rail.x}, ${rail.y}) precisa ficar sobre piso.`);
+      }
+      if (tile.isExit) {
+        throw new Error(`DungeonMap: trilho não pode cobrir o selo de saída em (${rail.x}, ${rail.y}).`);
+      }
+      used.add(key);
+      cells.push({ x: rail.x, y: rail.y });
+    }
+
+    this.rails = cells.map(({ x, y }) => {
+      let joins = 0;
+      for (const [direction, delta] of Object.entries(DIRECTION_DELTAS)) {
+        if (used.has(cellKey(x + delta.x, y + delta.y))) {
+          joins |= RAIL_JOIN_BITS[direction];
+        }
+      }
+      if (joins === 0) {
+        throw new Error(`DungeonMap: trilho em (${x}, ${y}) precisa conectar a pelo menos um vizinho.`);
+      }
+      return Object.freeze({ x, y, joins });
+    });
+  }
+
+  /**
    * Valida as tochas e descobre em qual face da parede cada uma aparece.
    * @param {Array<{x: number, y: number, side?: string}>} torches
    * @private
    */
   _resolveTorches(torches) {
-    if (!Array.isArray(torches)) {
-      throw new Error('DungeonMap: "torches" deve ser uma lista.');
+    this.torches = this._resolveWallAttachments(torches, {
+      field: 'torches',
+      label: 'tocha',
+    });
+  }
+
+  /**
+   * Valida as lanternas de parede (mesma regra de face visível das tochas).
+   * @param {Array<{x: number, y: number, side?: string}>} lanterns
+   * @private
+   */
+  _resolveLanterns(lanterns) {
+    this.lanterns = this._resolveWallAttachments(lanterns, {
+      field: 'lanterns',
+      label: 'lanterna',
+    });
+  }
+
+  /**
+   * Resolve itens presos a paredes (tochas/lanternas): valida parede simples,
+   * face com piso visível e duplicidade, escolhendo o lado automaticamente.
+   * @param {Array<{x: number, y: number, side?: string}>} items
+   * @param {{field: string, label: string}} options
+   * @returns {Array<{x: number, y: number, side: 'left' | 'right'}>}
+   * @private
+   */
+  _resolveWallAttachments(items, { field, label }) {
+    if (!Array.isArray(items)) {
+      throw new Error(`DungeonMap: "${field}" deve ser uma lista.`);
     }
     const used = new Set();
-    for (const torch of torches) {
-      const tile = this.getTile(torch.x, torch.y);
-      if (!tile || tile.type !== 'wall') {
-        throw new Error(`DungeonMap: tocha em (${torch.x}, ${torch.y}) precisa estar sobre uma parede.`);
+    const resolved = [];
+    for (const item of items) {
+      if (!item || !Number.isInteger(item.x) || !Number.isInteger(item.y)) {
+        throw new Error(`DungeonMap: ${label} com coordenadas inválidas.`);
       }
-      const floorBelow = this.getTile(torch.x, torch.y + 1)?.type === 'floor';
-      const floorRight = this.getTile(torch.x + 1, torch.y)?.type === 'floor';
+      const tile = this.getTile(item.x, item.y);
+      if (!tile || tile.type !== 'wall') {
+        throw new Error(`DungeonMap: ${label} em (${item.x}, ${item.y}) precisa estar sobre uma parede.`);
+      }
+      const floorBelow = this.getTile(item.x, item.y + 1)?.type === 'floor';
+      const floorRight = this.getTile(item.x + 1, item.y)?.type === 'floor';
 
-      let side = torch.side ?? null;
+      let side = item.side ?? null;
       if (side && side !== 'left' && side !== 'right') {
-        throw new Error(`DungeonMap: lado de tocha inválido "${side}" em (${torch.x}, ${torch.y}).`);
+        throw new Error(`DungeonMap: lado de ${label} inválido "${side}" em (${item.x}, ${item.y}).`);
       }
       if (!side) {
         if (floorBelow) side = 'left';
@@ -205,15 +288,16 @@ export class DungeonMap {
       }
       const sideIsVisible = side === 'left' ? floorBelow : side === 'right' ? floorRight : false;
       if (!sideIsVisible) {
-        throw new Error(`DungeonMap: tocha em (${torch.x}, ${torch.y}) não tem piso visível na face escolhida.`);
+        throw new Error(`DungeonMap: ${label} em (${item.x}, ${item.y}) não tem piso visível na face escolhida.`);
       }
-      const key = `${torch.x},${torch.y},${side}`;
+      const key = `${item.x},${item.y},${side}`;
       if (used.has(key)) {
-        throw new Error(`DungeonMap: tocha duplicada em (${torch.x}, ${torch.y}).`);
+        throw new Error(`DungeonMap: ${label} duplicada em (${item.x}, ${item.y}).`);
       }
       used.add(key);
-      this.torches.push(Object.freeze({ x: torch.x, y: torch.y, side }));
+      resolved.push(Object.freeze({ x: item.x, y: item.y, side }));
     }
+    return resolved;
   }
 
   /**
@@ -308,7 +392,9 @@ export class DungeonMap {
     Object.freeze(this._grid);
     Object.freeze(this.tiles);
     Object.freeze(this.objects);
+    Object.freeze(this.rails);
     Object.freeze(this.torches);
+    Object.freeze(this.lanterns);
     Object.freeze(this.enemies);
   }
 

@@ -43,9 +43,54 @@ test('todos os pisos livres são alcançáveis a partir do herói', () => {
   const reachable = countReachable(map, map.heroStart);
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y));
   assert.equal(reachable.size, walkable.length, 'nenhum piso livre deve ficar isolado');
-  assert.equal(reachable.size, 134);
-  assert.equal(map.objects.length, 17);
+  assert.equal(reachable.size, 193);
+  assert.equal(map.objects.length, 24);
+  assert.equal(map.rails.length, 8);
   assert.equal(map.torches.length, 18);
+  assert.equal(map.lanterns.length, 4);
+});
+
+test('objetos, trilhos e lanternas do pacote Gridwright no mapa', () => {
+  const map = new DungeonMap(DUNGEON_ONE);
+
+  for (const [x, y, type] of [
+    [10, 9, 'minecart_gold'],
+    [2, 6, 'chest_wood'],
+    [19, 12, 'stalagmite_large'],
+    [5, 14, 'glowing_mushrooms'],
+    [3, 13, 'cave_water'],
+    [4, 13, 'cave_water'],
+    [5, 13, 'crystals_violet'],
+  ]) {
+    assert.equal(map.isWalkable(x, y), false, `(${x}, ${y}) deve ficar bloqueado`);
+    assert.equal(map.getTile(x, y).blockedBy, type, `tipo em (${x}, ${y})`);
+  }
+
+  // Trilhos não bloqueiam movimento nem alteram o bloqueio das células.
+  const railByCell = new Map(map.rails.map((rail) => [`${rail.x},${rail.y}`, rail.joins]));
+  assert.equal(railByCell.size, 8);
+  assert.equal(railByCell.get('8,9'), 2);
+  assert.equal(railByCell.get('9,9'), 10);
+  assert.equal(railByCell.get('10,9'), 10);
+  assert.equal(railByCell.get('12,9'), 11);
+  assert.equal(railByCell.get('13,9'), 8);
+  assert.equal(railByCell.get('12,8'), 5);
+  assert.equal(railByCell.get('12,7'), 4);
+  assert.equal(map.getTile(8, 9).blockedBy, null);
+  assert.equal(map.isWalkable(8, 9), true);
+  // O carrinho em (10, 9) bloqueia a célula, mas o trilho continua no lugar.
+  assert.equal(map.getTile(10, 9).blockedBy, 'minecart_gold');
+  assert.equal(map.isWalkable(10, 9), false);
+
+  assert.deepEqual(
+    map.lanterns.map((lantern) => ({ x: lantern.x, y: lantern.y, side: lantern.side })),
+    [
+      { x: 2, y: 12, side: 'left' },
+      { x: 7, y: 11, side: 'right' },
+      { x: 19, y: 3, side: 'left' },
+      { x: 17, y: 11, side: 'left' },
+    ],
+  );
 });
 
 test('pontos-chave do mapa: início, corredores, portal, grade e saída', () => {
@@ -97,6 +142,20 @@ test('todas as tochas estão em paredes simples e apontam para um piso visível'
   }
 });
 
+test('todas as lanternas do pacote ficam em paredes simples com piso visível', () => {
+  const map = new DungeonMap(DUNGEON_ONE);
+  assert.equal(map.lanterns.length, 4);
+  for (const lantern of map.lanterns) {
+    const tile = map.getTile(lantern.x, lantern.y);
+    assert.equal(tile.type, 'wall');
+    assert.equal(tile.wallFeature, null, 'lanterna não deve ficar sobre portal ou grade');
+    const neighbor = lantern.side === 'left'
+      ? map.getTile(lantern.x, lantern.y + 1)
+      : map.getTile(lantern.x + 1, lantern.y);
+    assert.ok(neighbor && neighbor.type === 'floor', `face de lanterna (${lantern.x}, ${lantern.y}, ${lantern.side})`);
+  }
+});
+
 test('existe rota A* do início até o selo de saída', () => {
   const map = new DungeonMap(DUNGEON_ONE);
   const path = findPath(map, map.heroStart, map.exit);
@@ -119,27 +178,63 @@ test('rótulos de interface cobrem os tipos usados no mapa', () => {
   }
 });
 
-test('inimigos da Cripta: esqueleto na Cripta com patrulha alcançável', () => {
+test('inimigos da Cripta: seis tipos em pisos livres com patrulhas alcançáveis', () => {
   const map = new DungeonMap(DUNGEON_ONE);
-  assert.equal(map.enemies.length, 1);
-  const [enemy] = map.enemies;
-  assert.equal(enemy.id, 'skeleton-0');
-  assert.equal(enemy.type, 'skeleton');
-  assert.equal(enemy.x, 20);
-  assert.equal(enemy.y, 14);
-  assert.equal(enemy.facing, 'nw');
-  assert.equal(map.isWalkable(enemy.x, enemy.y), true);
-  assert.notDeepEqual({ x: enemy.x, y: enemy.y }, map.heroStart);
-  assert.equal(enemy.patrol.length >= 2, true);
+  assert.equal(map.enemies.length, 6);
 
-  for (const point of enemy.patrol) {
-    assert.equal(map.isWalkable(point.x, point.y), true, `waypoint (${point.x}, ${point.y})`);
-    const path = findPath(map, { x: enemy.x, y: enemy.y }, point);
-    assert.ok(path, `rota até o waypoint (${point.x}, ${point.y})`);
-  }
+  const byType = new Map(map.enemies.map((enemy) => [enemy.type, enemy]));
+  assert.deepEqual(
+    [...byType.keys()],
+    [
+      'skeleton',
+      'goblin_scout',
+      'corrupted_forest_wolf',
+      'wandering_zombie',
+      'skeleton_guard',
+      'stonehide_ogre',
+    ],
+  );
+
+  const [skeleton] = map.enemies;
+  assert.equal(skeleton.id, 'skeleton-0');
+  assert.equal(skeleton.type, 'skeleton');
+  assert.equal(skeleton.x, 20);
+  assert.equal(skeleton.y, 14);
+  assert.equal(skeleton.facing, 'nw');
+  assert.equal(skeleton.definition.stats.maxHp, 60);
+
+  const expectedStats = {
+    skeleton: { maxHp: 60, atk: 10, def: 3, eva: 5 },
+    goblin_scout: { maxHp: 35, atk: 8, def: 2, eva: 15 },
+    corrupted_forest_wolf: { maxHp: 50, atk: 12, def: 2, eva: 20 },
+    wandering_zombie: { maxHp: 80, atk: 11, def: 4, eva: 0 },
+    skeleton_guard: { maxHp: 75, atk: 12, def: 5, eva: 5 },
+    stonehide_ogre: { maxHp: 110, atk: 15, def: 6, eva: 0 },
+  };
+
+  const starts = new Set();
+  map.enemies.forEach((enemy, index) => {
+    assert.equal(enemy.id, `${enemy.type}-${index}`);
+    assert.deepEqual(enemy.definition.stats, expectedStats[enemy.type]);
+    assert.equal(map.isWalkable(enemy.x, enemy.y), true, `início de ${enemy.id}`);
+    assert.notDeepEqual({ x: enemy.x, y: enemy.y }, map.heroStart);
+    const startKey = `${enemy.x},${enemy.y}`;
+    assert.equal(starts.has(startKey), false, `inimigos sobrepostos em ${startKey}`);
+    starts.add(startKey);
+    assert.equal(enemy.patrol.length >= 2, true, `patrulha de ${enemy.id}`);
+
+    for (const point of enemy.patrol) {
+      assert.equal(map.isWalkable(point.x, point.y), true, `waypoint (${point.x}, ${point.y})`);
+      const path = findPath(map, { x: enemy.x, y: enemy.y }, point);
+      assert.ok(path, `rota até o waypoint (${point.x}, ${point.y})`);
+    }
+  });
 
   // A célula inicial do esqueleto continua sendo piso livre no mapa estático;
   // o bloqueio dinâmico fica a cargo do navegador/IA.
   assert.equal(map.isWalkable(20, 14), true);
-  assert.equal(map.enemies[0].definition.stats.maxHp, 60);
+  assert.equal(byType.get('goblin_scout').x, 9);
+  assert.equal(byType.get('goblin_scout').y, 2);
+  assert.equal(byType.get('stonehide_ogre').x, 20);
+  assert.equal(byType.get('stonehide_ogre').y, 4);
 });
