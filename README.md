@@ -26,6 +26,19 @@ pacote Village Tavern** (PtDesigns, CC0 1.0): a mesa e o barril existentes foram
 substituídos pela mesa de carvalho e pelo barril de armazenamento, e o mapa
 ganhou um banco de madeira na entrada e um suporte de barris na Câmara do Portal.
 
+O HUD também traz um **indicador de turno em forma de ampulheta**: ele mostra se
+é a vez do herói ou o turno dos inimigos e permite **esperar um turno** — o
+herói fica parado e cada inimigo vivo recebe no máximo um passo de IA/movimento,
+sem ataques. Clicar na ampulheta durante um passo ou o turno dos inimigos agenda
+a espera para o próximo turno do herói. O avanço do herói é interpolado de
+forma contínua também durante o turno dos inimigos: a animação de caminhada não
+é interrompida por `idle`, a conclusão lógica de cada célula é adiada até o fim
+do turno inimigo e o tempo excedente do quadro já inicia visualmente o próximo
+passo, mantendo exatamente um turno inimigo por célula concluída. O herói usa
+spritesheets de cavaleiro fornecidas pelo usuário (repouso, caminhada, ataque,
+ajoelhar/erguer e morte por queda invertida), normalizadas por
+`tools/import_hero.py`.
+
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados.
 
@@ -55,13 +68,17 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **157 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
+São **181 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
 seis inimigos e suas patrulhas, trilhos e lanternas), A* (inclusive
-`findPathToAdjacent`), movimento,
+`findPathToAdjacent`), movimento (incluindo avanço visual sem conclusão,
+conclusão adiada e preservação do tempo excedente),
 navegador (células ocupadas por inimigos), reserva de células da rota do herói
-nos turnos, modelo de cena/clique (prioridade do
+nos turnos, decisões de espera (ampulheta) e descarte de passo não iniciado,
+fluxo de fases com `dt` fixo (`tests/turnFlow.test.js`),
+modelo de cena/clique (prioridade do
 inimigo), animações, catálogo de inimigos (`ENEMY_TYPES`), câmera, campo de
-visão visual, HUD, catálogo de itens (60 itens, armas, bônus e ícones em
+visão visual, HUD (incluindo o estado do botão-ampulheta), catálogo de itens
+(60 itens, armas, bônus e ícones em
 `assets/items/`), inventário/equipamentos (configuração dos espaços, estado
 imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
 inicial), atributos, combate, visão, IA dos inimigos, turnos, controlador de
@@ -78,10 +95,20 @@ python tools/build_assets.py
 ```
 
 Requer Python 3 e Pillow. O gerador produz a pixel art original em `assets/`
-(hero, esqueleto, tiles, caixote, pilares, tocha e efeitos — 40 arquivos) e não
-sobrescreve os derivados dos pacotes externos. As spritesheets dos cinco novos
-inimigos são geradas à parte por `tools/import_enemies.py` a partir dos pacotes
-gratuitos de monstros de *elie automata* (ver **Tecnologias e licenças**).
+(esqueleto, tiles, caixote, pilares, tocha, efeitos e fundo — 37 arquivos) e não
+sobrescreve os derivados dos pacotes externos. As spritesheets do herói
+(`hero_idle`, `hero_walk`, `hero_attack`, `hero_kneel` e `hero_death`) são
+normalizadas à parte por `tools/import_hero.py` a partir das folhas do cavaleiro
+fornecidas pelo usuário (`hero_death` é derivada invertendo `hero_kneel`):
+
+```bash
+python tools/import_hero.py \
+  --source "CAMINHO/PASTA_COM_AS_FOLHAS"
+```
+
+As spritesheets dos cinco novos inimigos são geradas à parte por
+`tools/import_enemies.py` a partir dos pacotes gratuitos de monstros de *elie
+automata* (ver **Tecnologias e licenças**).
 
 ```bash
 python tools/import_enemies.py \
@@ -114,6 +141,7 @@ python tools/import_tavern.py \
 | Ordenar ataque a um inimigo | Clique esquerdo no inimigo (aproxima e tenta **um** ataque) |
 | Cancelar ordem de ataque / rota | Botão direito, `Esc` ou botão **Cancelar ordem** |
 | Cancelar apenas a ordem de ataque | Clique esquerdo em qualquer ponto do cenário |
+| Esperar um turno com o herói parado | Botão **Esperar** (ampulheta) no HUD |
 | Abrir/fechar inventário e equipamentos | Tecla `I` ou botão **Inventário** (fecha com `I`, `Esc`, **Fechar** ou clique fora) |
 | Equipar / guardar item | Clique esquerdo em um item da mochila (equipa no espaço compatível) ou em um espaço equipado (guarda na mochila) |
 | Reiniciar após ser derrotado | Tecla `R` ou botão **Tentar novamente** |
@@ -131,7 +159,16 @@ python tools/import_tavern.py \
   (respeitando a recarga de 0,6 s). Se o alvo morrer ou ficar inalcançável, a
   ordem é encerrada. Clicar em outro inimigo troca o alvo.
 - Com o herói derrotado, cliques e teclas de movimento/ataque ficam bloqueados;
-  apenas `R`/botão de reinício agem.
+  apenas `R`/botão de reinício agem (e o herói toca a animação de queda).
+- A **ampulheta** (`Esperar`) indica a fase do turno e permite passar a vez:
+  parado na fase do herói, gasta o turno na hora; durante um passo ou o turno
+  dos inimigos, agenda **uma** espera para o próximo turno do herói (o rótulo
+  muda para “agendada”; cliques repetidos só avisam). Na espera o herói
+  permanece parado e cada inimigo vivo dá no máximo um passo de IA/movimento,
+  **sem atacar**. Uma nova ordem de movimento/ataque, `Esc`/botão direito/botão
+  **Cancelar ordem**, abrir o inventário, a derrota ou o reinício cancelam a
+  espera agendada; com o inventário aberto ou após a derrota a ampulheta fica
+  desabilitada.
 - Com o inventário aberto o mundo fica pausado (passos, turnos e animações de
   movimento não avançam); ao fechar, a cena retoma de onde parou. A tela não
   abre após a derrota.
@@ -154,7 +191,7 @@ python tools/import_tavern.py \
   `pixelArt: true`, escala `RESIZE` e ESM via `importmap`.
 - **Carregamento** (`BootScene`): manifesto único de recursos, barra de
   progresso e mensagem de erro amigável, registro das animações.
-- **Dungeon isométrica** 25×19 células (tile 64×32) com 218 pisos, 257 paredes,
+- **Dungeon isométrica** 25×19 células (tile 64×32) com 295 pisos, 180 paredes,
   26 objetos de cenário (incluindo os 7 do Gridwright e os móveis do pacote
   Village Tavern), 18 tochas animadas com brilho, 4 lanternas, 8 trilhos, portal
   com brilho pulsante e decalques (musgo, poça, rachadura, entulho, ossos, selo
@@ -164,8 +201,11 @@ python tools/import_tavern.py \
 - **Colisão**: validação do mapa em tempo de carga (dimensões, símbolos,
   objetos sobre piso, sobreposição, saída única, tochas em paredes com face
   visível, início livre, inimigos sobre piso livre e patrulha válida).
-- **Herói**: spritesheets originais com 4 direções isométricas (SE, SW, NE, NW),
-  animações de parado, andando e ataque, sombra e sincronia com `HeroMovement`.
+- **Herói (cavaleiro)**: spritesheets fornecidas pelo usuário e normalizadas
+  por `tools/import_hero.py`, com 4 direções isométricas (SE, SW, NE, NW),
+  animações de parado, andando, ataque, ajoelhar/erguer (`kneel`) e morte
+  (`death`, resultado da inversão de `kneel`), sombra e sincronia com
+  `HeroMovement`.
 - **Movimento point-and-click com A*** (4 vizinhos ortogonais, sem diagonais),
   com fila de passos interpolada, troca de rota sem salto visual e cancelamento
   seguro (conclui o passo atual e para no centro da célula).
@@ -236,9 +276,90 @@ python tools/import_tavern.py \
   “Alerta”, “Perseguindo”, “Investigando”, “Retornando”, “Derrotado”), toast de
   combate e botão **Cancelar ordem**.
 - **Derrota mínima**: ao chegar a 0 PV o herói para no centro da célula, fica
-  translúcido, o estado do HUD vira “Derrotado”, o overlay de derrota aparece e
+  translúcido, toca a animação de queda (`hero_death`) e congela no último
+  quadro; o estado do HUD vira “Derrotado”, o overlay de derrota aparece e
   bloqueia novas ordens; `R` ou **Tentar novamente** reiniciam a cena (herói e
   todos os inimigos restaurados). Não há narrativa nem vitória nesta etapa.
+
+### Turnos, indicador de turno e espera (ampulheta)
+
+- **Fases** (`TURN_PHASES` em `js/systems/turns.js`): `hero` (o herói age) e
+  `enemies` (os inimigos executam suas ações). Cada passo concluído pelo herói
+  abre um turno de movimento (`runEnemyMoveTurn`): todo inimigo vivo recebe no
+  máximo uma ação de IA/movimento, **sem atacar**. Cada ataque do herói abre um
+  turno de retaliação (`runHeroAttackTurn`): o alvo sobrevivente tenta revidar
+  uma vez e os demais inimigos vivos dão um passo. O turno só retorna ao herói
+  quando nenhum inimigo está se movendo, respeitando a duração das animações de
+  ataque/retaliação.
+- **Espera** (`WAIT_DECISIONS`, `runWaitTurn`, `resolveWaitRequest` e
+  `shouldConsumeQueuedWait` em `turns.js`, tudo puro): `runWaitTurn` delega a
+  `runEnemyMoveTurn` sem células reservadas (a rota do herói já foi encerrada),
+  então a espera **não** faz inimigos atacarem e não incrementa
+  `completedSteps`. Parado na fase do herói, o botão consome a espera na hora
+  (`START`); durante um passo ou a fase `enemies`, agenda uma espera para o
+  próximo turno do herói (`QUEUE`, no máximo uma; repetir retorna
+  `ALREADY_QUEUED`). Com derrota ou inventário aberto o pedido é ignorado
+  (`IGNORE`). A espera agendada é consumida automaticamente quando a fase volta
+  a `hero` com o herói parado (`shouldConsumeQueuedWait`).
+- **Cena** (`DungeonScene`): `waitQueued`, `_onWait`, `_startWaitTurn` e
+  `_startWorldTurn({ wait: true })`. Consumir/agendar a espera cancela a ordem de
+  ataque e encerra a rota com `dropUnstarted: true` — um passo com
+  `progress === 0` é descartado sem sair do centro da célula (via
+  `HeroMovement.cancelPath({ dropUnstarted: true })` e `HeroNavigator.cancel`),
+  enquanto um passo já iniciado termina normalmente. Uma nova ordem válida de
+  movimento/ataque, `Esc`/botão direito/botão **Cancelar ordem**, abrir o
+  inventário, a derrota, o reinício e o `SHUTDOWN` limpam a espera; cliques em
+  alvo bloqueado a preservam. Com o inventário aberto o mundo continua pausado e
+  a espera agendada não é consumida.
+- **HUD** (`index.html`/`style.css`/`hud.js`): botão `data-action="wait"`
+  (rótulo **Esperar**, com SVG de ampulheta pixelada) e `#hud-wait-tag`;
+  `describeWaitButton` (puro) + `Hud.setTurnState` definem os estados
+  `hero`/`enemies`/`disabled`, o atributo `data-pending`, o rótulo curto (“1
+  turno”, “inimigos”, “agendada”, “—”) e o `title`/`aria-label`. O estado
+  desabilitado cobre inventário aberto e derrota; `data-pending` aparece quando
+  a espera está agendada. O feedback do clique sai pelo toast do HUD
+  (`setStatus`), e o snapshot de `_refreshHud` inclui fase, pendência e bloqueio.
+- Testes: `tests/turns.test.js` (turnos, espera, decisões e consumo),
+  `tests/movement.test.js`/`tests/navigator.test.js` (`dropUnstarted`) e
+  `tests/hud.test.js` (estado do botão e evento).
+
+### Interpolação e continuidade visual (Etapa 2)
+
+- **Modelo puro** (`HeroMovement` em `js/systems/movement.js`): `isStepPending`
+  indica que a interpolação chegou ao fim da célula (`progress === 1`) mas a
+  conclusão lógica ainda não foi liberada. `advanceVisual(deltaSeconds)`
+  interpola até o limite de 1 sem chamar `_completeStep`, sem incrementar
+  `completedSteps` e sem iniciar a fila, devolvendo o tempo excedente;
+  `completePendingStep()` conclui o passo pendente uma única vez (incrementa
+  `completedSteps` e inicia o próximo); `advanceStep(deltaSeconds)` é o atalho
+  de um quadro da fase do herói (no máximo uma conclusão, com
+  `{ completed, leftoverSeconds }`). `update(delta)` continua compatível.
+- **Cena** (`DungeonScene`): na fase `hero`, `_updateHeroPhase` usa
+  `advanceStep`, abre exatamente um `_startWorldTurn()` ao concluir e aplica o
+  excedente visualmente ao próximo passo já na fase `enemies`. Na fase
+  `enemies`, `_updateEnemyPhase` avança apenas a interpolação visual do herói
+  (`_advanceHeroVisual`, sem concluir), anima os inimigos e decrementa o hold;
+  quando nenhum inimigo se move e o hold termina, volta para `hero`, conclui o
+  passo pendente (`completePendingStep`) e reavalia o combate no limite
+  (`_evaluateHeroCombat(0)`): pode replanejar ou atacar (abrindo o turno de
+  retaliação) ou, se nada interveio, abrir o turno de movimento. O excedente do
+  quadro é aplicado visualmente ao próximo passo sem concluir outra célula —
+  não há quadro morto nem duas células por quadro, e a conclusão lógica nunca
+  acontece enquanto a fase é `enemies`.
+- **Herói** (`Hero`): a animação segue o movimento real (`movement.isMoving`),
+  mantendo `walk` contínuo entre passos e durante o avanço visual no turno dos
+  inimigos (sem `idle` forçado); ataque e morte continuam prioritários. A cena
+  é quem avança o modelo; `Hero.update` cuida dos timers e da sincronização
+  (`advanceMovement: true` preserva o atalho antigo). Derrota/`halt` interrompe
+  passo parcial ou pendente no centro da célula sem contá-lo como concluído.
+- **Regras preservadas**: um turno inimigo por célula concluída, nenhuma
+  conclusão durante `enemies`, troca de rota/cancelamento sem salto, espera
+  agendada consumida só na fase do herói com ele parado, inventário pausa o
+  mundo (inclusive o avanço visual) e derrota/reinício descartam o estado.
+- Testes: `tests/movement.test.js` (avanço visual, teto 1, conclusão única,
+  excedente, troca/cancelamento no avanço visual) e `tests/turnFlow.test.js`
+  (simulação pura com `dt` fixo: rota longa, turnos mais lentos/curtos, troca de
+  destino e cancelamento).
 
 ### Novos inimigos (pacotes de monstros)
 
@@ -305,7 +426,7 @@ clique, sombra e barra de vida.
   apenas visuais (sem loot ou interação); a água bloqueia o movimento.
 - **Estado do mapa**: os 7 props do Gridwright seguem bloqueando o movimento (o
   baú e o carrinho continuam apenas visuais). Com os móveis da taverna (abaixo),
-  o mapa tem 26 objetos no total (28 células bloqueadas) e 190 pisos livres,
+  o mapa tem 26 objetos no total (28 células bloqueadas) e 267 pisos livres,
   todos alcançáveis; as patrulhas dos seis inimigos continuam válidas e o selo
   de saída segue transitável. Sombras elípticas em `PROP_SHADOWS`; todas as
   peças usam a âncora 2x do pacote alinhada ao centro do losango.
@@ -337,7 +458,7 @@ clique, sombra e barra de vida.
     Câmara do Portal, com área de clique retangular.
   Ambos bloqueiam o movimento, exibem marcador de bloqueio e rótulo no HUD e têm
   sombra própria em `PROP_SHADOWS`.
-- **Estado do mapa**: 26 objetos no total (28 células bloqueadas) e 190 pisos
+- **Estado do mapa**: 26 objetos no total (28 células bloqueadas) e 267 pisos
   livres, todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
   inimigos continuam válidas e o selo de saída segue transitável.
 
@@ -398,13 +519,14 @@ clique, sombra e barra de vida.
   ainda não há loot/drops, uso de itens nem progressão; todas as armas não
   equipadas já vêm na mochila inicial para poderem ser testadas. Não há
   narrativa nem outras cenas além de `BootScene` e `DungeonScene`.
-- A arte de tiles, objetos, herói, esqueleto e efeitos é original e gerada por
-  código em `tools/art/`; os sprites dos cinco novos inimigos são derivados dos
-  pacotes de monstros de *elie automata*; os 60 ícones de itens vêm dos pacotes
-  *Idylwild's Armory* (50) e *Weapons* (10); os objetos decorativos adicionais
-  vêm da amostra *Gridwright Isometric Dungeon & Caves - Free Sample v1.0*; a
-  mesa, o banco, o suporte de barris e o barril vêm do pacote *Village Tavern*
-  (PtDesigns, CC0) — ver licenças abaixo.
+- A arte de tiles, objetos, esqueleto e efeitos é original e gerada por código
+  em `tools/art/`; as spritesheets do herói (cavaleiro) foram fornecidas pelo
+  usuário e normalizadas por `tools/import_hero.py`; os sprites dos cinco novos
+  inimigos são derivados dos pacotes de monstros de *elie automata*; os 60
+  ícones de itens vêm dos pacotes *Idylwild's Armory* (50) e *Weapons* (10); os
+  objetos decorativos adicionais vêm da amostra *Gridwright Isometric Dungeon &
+  Caves - Free Sample v1.0*; a mesa, o banco, o suporte de barris e o barril vêm
+  do pacote *Village Tavern* (PtDesigns, CC0) — ver licenças abaixo.
 - Para depuração, `?debug` na URL expõe `window.__GAME__`; sem o parâmetro não
   há variável global de jogo.
 
@@ -434,26 +556,27 @@ js/
     directions.js           SE/SW/NE/NW, deltas, opostos e rótulos
     dungeonMap.js           validação do mapa, colisão, objetos, trilhos, tochas/lanternas, inimigos
     pathfinder.js           A* em grade com heap binário e `findPathToAdjacent`
-    movement.js             fila de passos, interpolação, cancelamento e `halt`
+    movement.js             fila de passos, interpolação, avanço visual sem conclusão, conclusão adiada, cancelamento e `halt`
     navigator.js            orquestra clique → A* → movimento (células ocupadas)
     stats.js                atributos imutáveis, dano e bônus de itens
     combat.js               resolução de ataques (acerto, dano, derrota)
     vision.js               cone, alcance e linha de visão
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
     skeletonAI.js           máquina de estados pura dos inimigos (dirigida por configuração)
+    turns.js                fases do turno, turnos de movimento/retaliação/espera e decisões da ampulheta
     heroCombat.js           ordem de ataque/aproximação do herói
     inventory.js            modelo imutável, equipar/desequipar, bônus e starter
     sceneModel.js           listas de desenho (piso/decalque/trilho/parede/tocha/lanterna/prop), áreas de clique
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
     BootScene.js            carregamento e registro de animações
-    DungeonScene.js         cenário (trilhos/lanternas/props animados), IA, combate, entrada, loop, campo de visão e HUD
+    DungeonScene.js         cenário (trilhos/lanternas/props animados), IA, turnos e espera (ampulheta), interpolação contínua com conclusão adiada, combate, entrada, loop, campo de visão e HUD
   entities/
     Hero.js                 sprite, sombra, animações, ataque e derrota
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
-    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay
-tests/                      testes com node --test (157 testes)
+    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay e estado do botão-ampulheta
+tests/                      testes com node --test (181 testes)
 assets/
   tiles/                    pisos, decalques e paredes (PNG originais)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);
@@ -462,17 +585,19 @@ assets/
                             cogumelos e água (Gridwright) + CREDITS.md
   fx/                       tocha, chama, brilhos, marcadores, poeira, fundo,
                             faísca de impacto e barra de vida do inimigo
-  characters/               hero_* e skeleton_* originais; *_idle/walk/attack/death
-                            dos 5 novos inimigos (derivados) + CREDITS.md
+  characters/               hero_* (cavaleiro, fornecidas pelo usuário e normalizadas) e
+                            skeleton_* (originais); *_idle/walk/attack/death dos 5
+                            novos inimigos (derivados) + CREDITS.md
   items/                    60 ícones 32×32 de itens (armaduras e armas)
   fonts/                    PixelifySans.ttf + licença OFL
 vendor/phaser/              Phaser 4.3.0 (ESM) + licença
 tools/                      geradores Python/Pillow da arte
-  build_assets.py           executa os geradores originais (tiles, props, hero, skeleton, fx)
+  build_assets.py           executa os geradores originais (tiles, props, esqueleto, fx — 37 arquivos)
+  import_hero.py            normaliza as spritesheets do herói (cavaleiro) e deriva hero_death
   import_enemies.py         gera as 20 spritesheets derivadas dos pacotes de monstros
   import_gridwright.py      gera os 22 assets derivados da amostra Gridwright
   import_tavern.py          gera os 4 props derivados do pacote Village Tavern
-  art/                      módulos de desenho (tiles, props, hero, enemy, comum)
+  art/                      módulos de desenho (tiles, props, enemy, comum)
 ```
 
 ## Modelo do mapa e da cena
@@ -487,7 +612,7 @@ tools/                      geradores Python/Pillow da arte
   `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída.
 - Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
   da Grade e Cripta ligados por corredores; 26 objetos (28 células bloqueadas),
-  190 células livres, todas alcançáveis a partir do início `(4, 15)`. Os seis
+  267 células livres, todas alcançáveis a partir do início `(4, 15)`. Os seis
   inimigos ocupam seis delas ao iniciar — `(20, 14)`, `(9, 2)`, `(13, 7)`,
   `(6, 9)`, `(22, 16)` e `(20, 4)` — e cada patrulha passa apenas por células de
   piso livres. Os 8 trilhos são overlay de piso não bloqueante e as 4 lanternas
@@ -535,8 +660,9 @@ tools/                      geradores Python/Pillow da arte
   **CC0 1.0 Universal** (uso pessoal/comercial, modificação e redistribuição
   permitidos, sem atribuição obrigatória). O crédito é mantido em
   `assets/objects/CREDITS.md`; o pacote bruto não é distribuído.
-- Sprites do herói e do esqueleto, tiles e efeitos restantes são originais e
-  desenhados por código em `tools/art/`.
+- As spritesheets do herói (cavaleiro) foram fornecidas pelo usuário e
+  normalizadas por `tools/import_hero.py`; o esqueleto, tiles e efeitos restantes
+  são originais e desenhados por código em `tools/art/`.
 - Python 3 + Pillow apenas para regerar arte; Node.js apenas para testes.
 
 Consulte `AGENTS.md` para arquitetura, convenções e regras de evolução.

@@ -1,7 +1,9 @@
 # Créditos dos sprites de personagens e inimigos
 
-Os spritesheets `hero_*` e `skeleton_*` são originais, desenhados por código em
-`tools/art/`.
+Os spritesheets `hero_*` (cavaleiro) foram fornecidos pelo usuário e
+normalizados por `tools/import_hero.py` (que também deriva `hero_death` a partir
+de `hero_kneel`). Os spritesheets `skeleton_*` são originais, desenhados por
+código em `tools/art/`.
 
 Os spritesheets abaixo foram derivados pela metade (128×128) e recortados em
 quatro direções e quatro estados (`idle`, `walk`, `attack`, `death`) a partir

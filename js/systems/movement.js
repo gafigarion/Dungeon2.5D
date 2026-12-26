@@ -8,7 +8,13 @@
  * - permitir substituir a rota no meio do caminho sem "teleportar" o herói:
  *   o passo atual sempre termina e a nova rota passa a valer a partir da
  *   célula de destino desse passo;
- * - cancelar a rota: o passo atual termina e a fila é descartada.
+ * - cancelar a rota: o passo atual termina e a fila é descartada (ou, com
+ *   `dropUnstarted`, um passo ainda em progresso 0 é descartado sem sair do
+ *   centro da célula atual);
+ * - avançar apenas a interpolação visual (até o limite da célula, sem concluir
+ *   o passo) e concluir o passo pendente depois, preservando o tempo excedente
+ *   para o próximo passo. Isso permite continuidade visual durante o turno dos
+ *   inimigos sem antecipar a lógica nem os turnos.
  *
  * Não conhece Phaser, sprites, câmera nem mapa — apenas coordenadas e tempo.
  */
@@ -50,6 +56,18 @@ export class HeroMovement {
   /** @returns {boolean} true enquanto houver um passo em andamento. */
   get isMoving() {
     return this.from.x !== this.to.x || this.from.y !== this.to.y;
+  }
+
+  /**
+   * Um passo está pendente quando a interpolação chegou ao fim da célula
+   * (progresso 1) mas a conclusão lógica ainda não foi autorizada. Nesse
+   * estado `completedSteps` não foi incrementado e o próximo turno ainda não
+   * abriu; o herói aguarda o limite da célula até a cena liberar a conclusão.
+   *
+   * @returns {boolean}
+   */
+  get isStepPending() {
+    return this.isMoving && this.progress >= 1;
   }
 
   /**
@@ -128,11 +146,20 @@ export class HeroMovement {
    * Cancela a rota pendente. Se houver um passo em andamento, ele é concluído
    * para que o herói pare sempre no centro de uma célula.
    *
+   * Com `{ dropUnstarted: true }`, um passo que ainda está em progresso 0
+   * (iniciado automaticamente após concluir uma célula, mas sem deslocamento
+   * visual) também é descartado, deixando o herói parado na célula atual. É o
+   * usado pela espera de turno para não andar uma célula extra.
+   *
+   * @param {{dropUnstarted?: boolean}} [options]
    * @returns {boolean} true se havia algo para cancelar (passo em andamento ou fila).
    */
-  cancelPath() {
+  cancelPath({ dropUnstarted = false } = {}) {
     const hadRoute = this.isMoving || this.queue.length > 0;
     this.queue = [];
+    if (dropUnstarted && this.isMoving && this.progress === 0) {
+      this.to = { x: this.from.x, y: this.from.y };
+    }
     return hadRoute;
   }
 
@@ -172,6 +199,64 @@ export class HeroMovement {
         this._completeStep();
       }
     }
+  }
+
+  /**
+   * Avança apenas a interpolação visual, sem concluir passos. O progresso é
+   * limitado a 1 (fim da célula atual): ao chegar lá o passo fica pendente
+   * (`isStepPending`) até `completePendingStep()`. Nenhum `completedSteps` é
+   * incrementado e a fila não é iniciada.
+   *
+   * @param {number} deltaSeconds Tempo decorrido em segundos.
+   * @returns {number} Tempo excedente em segundos que não coube no passo atual
+   *   (0 enquanto o passo ainda não chegou ao fim; o próprio delta quando o
+   *   herói está parado ou o passo já está pendente).
+   */
+  advanceVisual(deltaSeconds) {
+    if (!Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return 0;
+    if (!this.isMoving) return deltaSeconds;
+    if (this.progress >= 1) return deltaSeconds;
+
+    const stepTimeLeft = (1 - this.progress) * this.tileDuration;
+    if (deltaSeconds < stepTimeLeft) {
+      this.progress += deltaSeconds / this.tileDuration;
+      return 0;
+    }
+    this.progress = 1;
+    // Protege contra resíduo negativo de ponto flutuante quando o delta
+    // coincide exatamente com o tempo restante do passo.
+    return Math.max(0, deltaSeconds - stepTimeLeft);
+  }
+
+  /**
+   * Conclui o passo pendente (progresso 1), incrementando `completedSteps` uma
+   * única vez e iniciando o próximo passo da fila, se houver. Não consome
+   * tempo nem interpola: serve à cena quando libera a conclusão lógica (ex.:
+   * ao terminar o turno dos inimigos).
+   *
+   * @returns {boolean} true se havia um passo pendente e ele foi concluído.
+   */
+  completePendingStep() {
+    if (!this.isStepPending) return false;
+    this._completeStep();
+    return true;
+  }
+
+  /**
+   * Avança um quadro no ritmo da fase do herói: interpola até o fim do passo
+   * atual e, se chegar lá, conclui-o — no máximo uma conclusão por chamada,
+   * garantindo que um quadro nunca abra mais de um turno. O tempo excedente é
+   * devolvido para ser aplicado visualmente ao próximo passo (já durante o
+   * turno dos inimigos) sem concluí-lo.
+   *
+   * @param {number} deltaSeconds Tempo decorrido em segundos.
+   * @returns {{completed: boolean, leftoverSeconds: number}}
+   */
+  advanceStep(deltaSeconds) {
+    if (!this.isMoving) return { completed: false, leftoverSeconds: 0 };
+    const leftoverSeconds = this.advanceVisual(deltaSeconds);
+    const completed = this.isStepPending ? this.completePendingStep() : false;
+    return { completed, leftoverSeconds };
   }
 
   /** Inicia o próximo passo da fila a partir da célula atual. @private */

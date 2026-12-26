@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  describeWaitButton,
   formatCell,
   formatDirection,
   formatItemBonuses,
@@ -37,4 +38,41 @@ test('formatItemBonuses e formatItemSummary exibem atributos em português', () 
   );
   assert.equal(formatItemSummary('Poção'), 'Poção');
   assert.equal(formatItemSummary(null), 'Item');
+});
+
+test('describeWaitButton cobre fase do herói, turno dos inimigos, espera agendada e bloqueios', () => {
+  assert.deepEqual(describeWaitButton(), {
+    state: 'hero',
+    pending: false,
+    tag: '1 turno',
+    title: 'Esperar um turno (inimigos se movem, sem ataques)',
+  });
+
+  assert.deepEqual(describeWaitButton({ phase: 'enemies' }), {
+    state: 'enemies',
+    pending: false,
+    tag: 'inimigos',
+    title: 'Turno dos inimigos — clique para agendar uma espera',
+  });
+
+  const pending = describeWaitButton({ phase: 'enemies', pending: true });
+  assert.equal(pending.state, 'enemies');
+  assert.equal(pending.pending, true);
+  assert.equal(pending.tag, 'agendada');
+  assert.match(pending.title, /Espera agendada/);
+
+  const pendingHero = describeWaitButton({ phase: 'hero', pending: true });
+  assert.equal(pendingHero.state, 'hero');
+  assert.equal(pendingHero.pending, true);
+  assert.equal(pendingHero.tag, 'agendada');
+
+  for (const state of [
+    describeWaitButton({ phase: 'hero', disabled: true, pending: true }),
+    describeWaitButton({ phase: 'enemies', disabled: true }),
+  ]) {
+    assert.equal(state.state, 'disabled');
+    assert.equal(state.pending, false);
+    assert.equal(state.tag, '—');
+    assert.match(state.title, /indisponível/);
+  }
 });

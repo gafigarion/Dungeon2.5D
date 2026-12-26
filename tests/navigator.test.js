@@ -133,6 +133,22 @@ test('cancelar a rota para no centro da próxima célula', () => {
   assert.equal(navigator.cancel(), false);
 });
 
+test('cancelar com dropUnstarted mantém o herói na célula atual', () => {
+  const { map, movement, navigator } = createNavigator();
+  const start = { x: map.heroStart.x, y: map.heroStart.y };
+  navigator.requestMoveTo({ x: 3, y: 6 });
+  assert.equal(movement.progress, 0);
+  assert.equal(movement.isMoving, true);
+
+  assert.equal(navigator.cancel({ dropUnstarted: true }), true);
+  assert.equal(movement.isMoving, false);
+  assert.deepEqual(movement.position, start);
+  assert.deepEqual(movement.cell, start);
+  assert.deepEqual(movement.remainingCells, []);
+  movement.update(1000);
+  assert.deepEqual(movement.position, start, 'não anda a célula extra');
+});
+
 test('isOccupied bloqueia a célula do inimigo e desvia a rota', () => {
   const map = {
     cols: 5,

@@ -4,8 +4,13 @@ import assert from 'node:assert/strict';
 import { SkeletonAI, AI_EVENTS, AI_STATES } from '../js/systems/skeletonAI.js';
 import {
   TURN_ACTIONS,
+  TURN_PHASES,
+  WAIT_DECISIONS,
+  resolveWaitRequest,
   runEnemyMoveTurn,
   runHeroAttackTurn,
+  runWaitTurn,
+  shouldConsumeQueuedWait,
 } from '../js/systems/turns.js';
 import { ENEMY_TYPES } from '../js/config/enemyConfig.js';
 import { manhattanDistance } from '../js/systems/pathfinder.js';
@@ -246,4 +251,94 @@ test('turno de ataque: alvo revida e demais respeitam as células reservadas', (
   assert.equal(targetResult.events[0].type, AI_EVENTS.ATTACK);
   assert.equal(otherResult.moved, false);
   assert.deepEqual(other.ai.cell, { x: 3, y: 0 });
+});
+
+test('turno de espera dá no máximo um passo por inimigo vivo, sem ataques', () => {
+  const map = openGrid(8, 3);
+  const chaser = createEnemy('perseguidor', map, { x: 2, y: 1 });
+  const patroller = createEnemy('patrulha', map, {
+    x: 6,
+    y: 1,
+    patrol: [{ x: 6, y: 2 }],
+  });
+  const dead = createEnemy('morto', map, { x: 7, y: 2, patrol: [{ x: 7, y: 1 }] });
+  dead.ai.kill();
+  const hero = { x: 4, y: 1, alive: true };
+
+  // Levado até a perseguição, colado no herói.
+  chaser.ai.takeTurn({ hero });
+  chaser.ai.takeTurn({ hero });
+  finishMovement(chaser);
+  assert.equal(chaser.ai.state, AI_STATES.CHASE);
+  assert.deepEqual(chaser.ai.cell, { x: 3, y: 1 });
+
+  const results = runWaitTurn({ enemies: [chaser, patroller, dead], hero });
+
+  assert.deepEqual(results.map((result) => result.enemyId), ['perseguidor', 'patrulha']);
+  for (const result of results) {
+    assert.equal(result.action, TURN_ACTIONS.MOVE);
+    assert.equal(result.events.length, 0, 'espera nunca gera ataque');
+    assert.equal(Object.isFrozen(result), true);
+  }
+
+  assert.equal(results[0].moved, false, 'adjacente ao herói, apenas encara sem atacar');
+  assert.deepEqual(chaser.ai.cell, { x: 3, y: 1 });
+  assert.equal(chaser.ai.movement.isMoving, false);
+  assert.equal(chaser.ai.movement.direction, 'se');
+
+  assert.equal(results[1].moved, true, 'demais inimigos dão um passo de patrulha');
+  assert.deepEqual(patroller.ai.cell, { x: 6, y: 2 });
+  assert.deepEqual(patroller.ai.movement.remainingCells, [{ x: 6, y: 2 }]);
+
+  assert.deepEqual(dead.ai.cell, { x: 7, y: 2 }, 'inimigo morto não age');
+});
+
+test('resolveWaitRequest decide entre consumir, agendar e ignorar a espera', () => {
+  assert.equal(resolveWaitRequest(), WAIT_DECISIONS.START);
+  assert.equal(
+    resolveWaitRequest({ phase: TURN_PHASES.HERO, moving: false }),
+    WAIT_DECISIONS.START,
+  );
+  assert.equal(
+    resolveWaitRequest({ phase: TURN_PHASES.HERO, moving: true }),
+    WAIT_DECISIONS.QUEUE,
+    'em passo no turno do herói fica agendada',
+  );
+  assert.equal(
+    resolveWaitRequest({ phase: TURN_PHASES.ENEMIES, moving: false }),
+    WAIT_DECISIONS.QUEUE,
+  );
+  assert.equal(
+    resolveWaitRequest({ phase: TURN_PHASES.ENEMIES, moving: true }),
+    WAIT_DECISIONS.QUEUE,
+  );
+  assert.equal(
+    resolveWaitRequest({ waitQueued: true }),
+    WAIT_DECISIONS.ALREADY_QUEUED,
+    'no máximo uma espera agendada',
+  );
+  assert.equal(
+    resolveWaitRequest({ waitQueued: true, phase: TURN_PHASES.ENEMIES, moving: true }),
+    WAIT_DECISIONS.ALREADY_QUEUED,
+  );
+  assert.equal(
+    resolveWaitRequest({ defeated: true, waitQueued: true }),
+    WAIT_DECISIONS.IGNORE,
+  );
+  assert.equal(
+    resolveWaitRequest({ inventoryOpen: true, moving: true }),
+    WAIT_DECISIONS.IGNORE,
+  );
+});
+
+test('shouldConsumeQueuedWait só consome na fase do herói, parado e sem bloqueios', () => {
+  assert.equal(shouldConsumeQueuedWait({ waitQueued: true }), true);
+  assert.equal(shouldConsumeQueuedWait({ waitQueued: false }), false);
+  assert.equal(shouldConsumeQueuedWait({ waitQueued: true, moving: true }), false);
+  assert.equal(
+    shouldConsumeQueuedWait({ waitQueued: true, phase: TURN_PHASES.ENEMIES }),
+    false,
+  );
+  assert.equal(shouldConsumeQueuedWait({ waitQueued: true, defeated: true }), false);
+  assert.equal(shouldConsumeQueuedWait({ waitQueued: true, inventoryOpen: true }), false);
 });

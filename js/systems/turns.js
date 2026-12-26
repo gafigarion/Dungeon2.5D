@@ -7,6 +7,8 @@
  * - Cada ataque do herói abre um turno de ataque: o alvo sobrevivente tenta
  *   retaliar (uma única tentativa corpo a corpo) e os demais inimigos vivos dão
  *   um passo de IA/movimento.
+ * - Esperar um turno também abre um turno de movimento, com o herói parado:
+ *   os inimigos recebem um passo de IA/movimento, sem ataques.
  *
  * As funções apenas decidem/iniciam os passos lógicos via `SkeletonAI`; a cena
  * anima os deslocamentos, resolve dano e controla quando o turno termina.
@@ -23,6 +25,18 @@ export const TURN_PHASES = Object.freeze({
 export const TURN_ACTIONS = Object.freeze({
   MOVE: 'move',
   RETALIATE: 'retaliate',
+});
+
+/** Decisões possíveis para um pedido de espera (botão-ampulheta). */
+export const WAIT_DECISIONS = Object.freeze({
+  /** Herói parado na fase do herói: consome a espera neste turno. */
+  START: 'start',
+  /** Um passo em andamento ou turno dos inimigos: agenda para o próximo turno. */
+  QUEUE: 'queue',
+  /** Já existe uma espera agendada (no máximo uma por vez). */
+  ALREADY_QUEUED: 'already-queued',
+  /** Pedido bloqueado (derrota ou inventário aberto). */
+  IGNORE: 'ignore',
 });
 
 const EMPTY_EVENTS = Object.freeze([]);
@@ -77,6 +91,82 @@ export function runEnemyMoveTurn({ enemies = [], hero = null, blockedCells = nul
     }));
   }
   return results;
+}
+
+/**
+ * Turno de espera: o herói permanece parado e cada inimigo vivo recebe no
+ * máximo uma ação de IA/movimento (mesma regra do turno aberto por um passo).
+ * Não há ataques — retaliação só ocorre em `runHeroAttackTurn` — nem células
+ * reservadas pelo herói, pois a rota dele já foi encerrada.
+ *
+ * @param {{
+ *   enemies?: Array<{id?: string, ai: import('./skeletonAI.js').SkeletonAI}>,
+ *   hero?: ({x: number, y: number, alive?: boolean} | null),
+ * }} [context]
+ * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
+ */
+export function runWaitTurn({ enemies = [], hero = null } = {}) {
+  return runEnemyMoveTurn({ enemies, hero });
+}
+
+/**
+ * Decide o que fazer com um pedido de espera do jogador.
+ *
+ * - `IGNORE`: herói derrotado ou inventário aberto.
+ * - `ALREADY_QUEUED`: já existe uma espera agendada (no máximo uma).
+ * - `QUEUE`: herói em passo (fase do herói) ou turno dos inimigos em
+ *   andamento — agenda para o próximo turno do herói.
+ * - `START`: herói parado na fase do herói — consome a espera agora.
+ *
+ * @param {{
+ *   defeated?: boolean,
+ *   inventoryOpen?: boolean,
+ *   phase?: string,
+ *   moving?: boolean,
+ *   waitQueued?: boolean,
+ * }} [state]
+ * @returns {string} Uma constante de `WAIT_DECISIONS`.
+ */
+export function resolveWaitRequest({
+  defeated = false,
+  inventoryOpen = false,
+  phase = TURN_PHASES.HERO,
+  moving = false,
+  waitQueued = false,
+} = {}) {
+  if (defeated || inventoryOpen) return WAIT_DECISIONS.IGNORE;
+  if (waitQueued) return WAIT_DECISIONS.ALREADY_QUEUED;
+  if (phase === TURN_PHASES.ENEMIES || moving) return WAIT_DECISIONS.QUEUE;
+  return WAIT_DECISIONS.START;
+}
+
+/**
+ * Uma espera agendada deve ser consumida agora? Só na fase do herói, com ele
+ * parado no centro de uma célula e sem derrota/inventário abertos.
+ *
+ * @param {{
+ *   phase?: string,
+ *   moving?: boolean,
+ *   waitQueued?: boolean,
+ *   defeated?: boolean,
+ *   inventoryOpen?: boolean,
+ * }} [state]
+ * @returns {boolean}
+ */
+export function shouldConsumeQueuedWait({
+  phase = TURN_PHASES.HERO,
+  moving = false,
+  waitQueued = false,
+  defeated = false,
+  inventoryOpen = false,
+} = {}) {
+  return Boolean(
+    waitQueued &&
+    !moving &&
+    !defeated &&
+    !inventoryOpen &&
+    phase === TURN_PHASES.HERO,
+  );
 }
 
 /**

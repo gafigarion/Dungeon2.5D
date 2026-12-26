@@ -105,6 +105,29 @@
             <span id="hud-zoom" class="hud-zoom" aria-label="Zoom atual">1.00×</span>
             <button type="button" class="hud-button hud-button--icon" data-action="zoom-in" title="Aproximar câmera (+)">+</button>
           </div>
+          <button
+            type="button"
+            class="hud-button hud-button--wide hud-wait"
+            data-action="wait"
+            data-state="hero"
+            data-pending="false"
+            title="Esperar um turno (inimigos se movem, sem ataques)"
+          >
+            <span class="hud-wait-main">
+              <svg class="hud-hourglass" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <g class="hud-hourglass-frame">
+                  <rect x="4" y="1" width="8" height="1" />
+                  <rect x="4" y="14" width="8" height="1" />
+                  <polygon class="hud-hourglass-glass" points="5,2 11,2 11,5 8,8 11,11 11,14 5,14 5,11 8,8 5,5" />
+                </g>
+                <polygon class="hud-hourglass-sand" points="6,3 10,3 10,4.6 8,6.8 6,4.6" />
+                <polygon class="hud-hourglass-sand" points="6,13 10,13 10,11.4 8,9.2 6,11.4" />
+                <rect class="hud-hourglass-stream" x="7" y="7" width="2" height="2" />
+              </svg>
+              Esperar
+            </span>
+            <span id="hud-wait-tag" class="hud-wait-tag">1 turno</span>
+          </button>
           <button type="button" class="hud-button hud-button--wide" data-action="center" title="Centralizar a câmera no herói (C)">
             Centralizar <kbd>C</kbd>
           </button>
@@ -125,8 +148,8 @@
         <div id="hud-toast" class="hud-toast" role="status" data-tone="info"></div>
         <div id="hud-floaters" class="hud-floaters" aria-hidden="true"></div>
 
-        <p class="hud-hint" title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · I: inventário · Roda ou +/−: zoom · C: centralizar">
-          Clique: mover ou atacar · Esc/direito: cancelar · I: inventário · Roda +/−: zoom · C: centralizar
+        <p class="hud-hint" title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · I: inventário · Ampulheta: esperar turno · Roda ou +/−: zoom · C: centralizar">
+          Clique: mover ou atacar · Esc/direito: cancelar · I: inventário · Ampulheta: esperar · Roda +/−: zoom · C: centralizar
         </p>
 
         <div

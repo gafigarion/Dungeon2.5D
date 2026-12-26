@@ -107,6 +107,41 @@ export function formatDirection(direction) {
   return DIRECTION_LABELS[direction] ?? '—';
 }
 
+/**
+ * Descreve o estado visual do botão-ampulheta (esperar um turno).
+ *
+ * @param {{
+ *   phase?: 'hero'|'enemies',
+ *   disabled?: boolean,
+ *   pending?: boolean,
+ * }} [state] `disabled` cobre inventário aberto e derrota; `pending` indica
+ *   espera já agendada para o próximo turno do herói.
+ * @returns {{state: 'hero'|'enemies'|'disabled', pending: boolean, tag: string, title: string}}
+ */
+export function describeWaitButton({
+  phase = 'hero',
+  disabled = false,
+  pending = false,
+} = {}) {
+  const locked = Boolean(disabled);
+  const enemies = phase === 'enemies';
+  const waiting = Boolean(pending) && !locked;
+  const visualState = locked ? 'disabled' : enemies ? 'enemies' : 'hero';
+  let tag = '1 turno';
+  let title = 'Esperar um turno (inimigos se movem, sem ataques)';
+  if (locked) {
+    tag = '—';
+    title = 'Esperar indisponível durante o inventário ou após a derrota';
+  } else if (waiting) {
+    tag = 'agendada';
+    title = 'Espera agendada para o próximo turno do herói';
+  } else if (enemies) {
+    tag = 'inimigos';
+    title = 'Turno dos inimigos — clique para agendar uma espera';
+  }
+  return { state: visualState, pending: waiting, tag, title };
+}
+
 export class Hud {
   /**
    * @param {Document} [doc] Documento usado (injetável para testes).
@@ -129,6 +164,8 @@ export class Hud {
       hoverCell: doc.getElementById('hud-hover-cell'),
       zoom: doc.getElementById('hud-zoom'),
       toast: doc.getElementById('hud-toast'),
+      waitButton: doc.querySelector('#hud [data-action="wait"]'),
+      waitTag: doc.getElementById('hud-wait-tag'),
       heroHpBar: doc.getElementById('hud-hero-hp-bar'),
       heroHpFill: doc.getElementById('hud-hero-hp-fill'),
       heroHpText: doc.getElementById('hud-hero-hp'),
@@ -215,6 +252,7 @@ export class Hud {
    *   onZoomIn?: Function,
    *   onZoomOut?: Function,
    *   onCancel?: Function,
+   *   onWait?: Function,
    *   onRestart?: Function,
    *   onInventory?: Function,
    *   onInventoryClose?: Function,
@@ -229,6 +267,7 @@ export class Hud {
       'zoom-in': handlers.onZoomIn,
       'zoom-out': handlers.onZoomOut,
       cancel: handlers.onCancel,
+      wait: handlers.onWait,
       restart: handlers.onRestart,
       inventory: handlers.onInventory,
       'inventory-close': handlers.onInventoryClose,
@@ -488,6 +527,29 @@ export class Hud {
    */
   setZoom(zoom) {
     if (this.el.zoom) this.el.zoom.textContent = `${zoom.toFixed(2)}×`;
+  }
+
+  /**
+   * Atualiza o botão-ampulheta (esperar um turno): ícone, estado acessível e
+   * rótulo curto conforme a fase do turno, a derrota e o inventário.
+   *
+   * @param {{phase?: 'hero'|'enemies', disabled?: boolean, pending?: boolean}} [state]
+   */
+  setTurnState(state = {}) {
+    const info = describeWaitButton(state);
+    const button = this.el.waitButton;
+    if (button) {
+      const locked = info.state === 'disabled';
+      button.dataset.state = info.state;
+      button.dataset.pending = info.pending ? 'true' : 'false';
+      button.disabled = locked;
+      button.setAttribute('aria-disabled', locked ? 'true' : 'false');
+      button.title = info.title;
+      button.setAttribute('aria-label', info.title);
+    }
+    if (this.el.waitTag) {
+      this.el.waitTag.textContent = info.tag;
+    }
   }
 
   /**

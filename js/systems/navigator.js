@@ -106,11 +106,14 @@ export class HeroNavigator {
 
   /**
    * Cancela a rota pendente; se o herói estiver em movimento, ele conclui o
-   * passo atual e para no centro da próxima célula.
+   * passo atual e para no centro da próxima célula. Com `{ dropUnstarted: true }`,
+   * um passo ainda em progresso 0 também é descartado (o herói permanece na
+   * célula atual, sem deslocamento).
    *
+   * @param {{dropUnstarted?: boolean}} [options]
    * @returns {boolean} true se havia rota ou passo em andamento.
    */
-  cancel() {
-    return this.movement.cancelPath();
+  cancel(options = {}) {
+    return this.movement.cancelPath(options);
   }
 }

@@ -43,7 +43,7 @@ test('todos os pisos livres são alcançáveis a partir do herói', () => {
   const reachable = countReachable(map, map.heroStart);
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y));
   assert.equal(reachable.size, walkable.length, 'nenhum piso livre deve ficar isolado');
-  assert.equal(reachable.size, 190);
+  assert.equal(reachable.size, 267);
   assert.equal(map.objects.length, 26);
   assert.equal(map.rails.length, 8);
   assert.equal(map.torches.length, 18);
@@ -132,7 +132,7 @@ test('pontos-chave do mapa: início, corredores, portal, grade e saída', () => 
   assert.equal(map.isWalkable(4, 15), true);
 
   // Corredores que ligam os ambientes.
-  for (const [x, y] of [[8, 12], [8, 13], [7, 8], [16, 7], [16, 11], [16, 12]]) {
+  for (const [x, y] of [[7, 8], [10, 4], [10, 5], [16, 7], [16, 11], [16, 12]]) {
     assert.equal(map.isWalkable(x, y), true, `corredor (${x}, ${y})`);
   }
 

@@ -381,6 +381,109 @@ body {
   border-radius: 2px;
 }
 
+.hud-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  transform: none;
+}
+
+.hud-button:disabled:hover {
+  border-color: rgba(232, 193, 112, 0.28);
+  background: linear-gradient(180deg, rgba(52, 50, 68, 0.95), rgba(28, 28, 42, 0.95));
+}
+
+.hud-wait-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-hourglass {
+  flex: none;
+  color: var(--ink);
+  overflow: visible;
+  transform-origin: center;
+}
+
+.hud-hourglass-frame rect {
+  fill: currentColor;
+}
+
+.hud-hourglass-glass {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.hud-hourglass-sand {
+  fill: var(--gold-strong);
+}
+
+.hud-hourglass-stream {
+  fill: var(--gold-strong);
+  opacity: 0;
+}
+
+.hud-wait-tag {
+  font-size: 11px;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.hud-wait[data-state='enemies'] {
+  border-color: rgba(232, 193, 112, 0.6);
+}
+
+.hud-wait[data-state='enemies'] .hud-hourglass {
+  color: var(--gold-strong);
+  animation: hud-hourglass-sway 1.4s ease-in-out infinite;
+}
+
+.hud-wait[data-state='enemies'] .hud-hourglass-stream {
+  opacity: 1;
+  animation: hud-hourglass-stream 0.8s steps(2, end) infinite;
+}
+
+.hud-wait[data-pending='true'] {
+  border-color: var(--gold);
+}
+
+.hud-wait[data-pending='true'] .hud-wait-tag {
+  color: var(--good);
+}
+
+@keyframes hud-hourglass-sway {
+  0%,
+  100% {
+    transform: rotate(-12deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes hud-hourglass-stream {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-wait[data-state='enemies'] .hud-hourglass,
+  .hud-wait[data-state='enemies'] .hud-hourglass-stream {
+    animation: none;
+  }
+
+  .hud-wait[data-state='enemies'] .hud-hourglass-stream {
+    opacity: 1;
+  }
+}
+
 .hud-panel--hover {
   left: 16px;
   bottom: 16px;

@@ -71,7 +71,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), incluindo o banco da taverna em `(2, 16)` e o suporte de barris em `(3, 8)`. |
 | `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; inclui mesa, banco, barril e suporte de barris da taverna), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
 | `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright e os props da taverna). |
-| `js/config/animations.js` | Chaves, quadros e FPS das animações do herói, de todos os inimigos e dos props animados (`prop_cavewater_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
+| `js/config/animations.js` | Chaves, quadros e FPS das animações do herói (`idle`, `walk`, `attack`, `kneel`, `death`), de todos os inimigos e dos props animados (`prop_cavewater_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA) e `COMBAT_CONFIG` (cooldowns, recálculo, tempos de feedback, tints). |
 | `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. |
@@ -83,22 +83,23 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/directions.js` | `DIRECTIONS` (se/sw/ne/nw), deltas, ordem das linhas, oposto, `directionFromDelta`/`directionBetween`, rótulos. |
 | `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), saída, início, inimigos (`enemies`), `isWalkable`, vizinhos. |
 | `js/systems/pathfinder.js` | A* ortogonal com heap binário e `findPathToAdjacent`; aceita qualquer objeto `{cols, rows, isWalkable}`. |
-| `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, cancelamento e `halt`. |
-| `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), chegada, sem rota; `MOVE_STATUS`. |
+| `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, `cancelPath({ dropUnstarted })` (descarta passo com `progress === 0`), `halt`, `isStepPending`, `advanceVisual` (avança só a interpolação, teto 1, sem concluir, devolve o excedente), `completePendingStep` (conclusão lógica adiada única) e `advanceStep` (um quadro da fase do herói, no máximo uma conclusão). `update` permanece compatível. |
+| `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), `cancel(options)` repassando `dropUnstarted`, chegada, sem rota; `MOVE_STATUS`. |
 | `js/systems/stats.js` | `createStats` imutável, `withStatBonuses` (bônus de itens preservando PV, clamp de EVA), `computeDamage`, `computeHitChance`, `applyDamage`, `isDefeated`, `hpFraction`. |
 | `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto, dano, PV antes/depois, derrota). |
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
 | `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
 | `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
+| `js/systems/turns.js` | `TURN_PHASES`, `TURN_ACTIONS`, `WAIT_DECISIONS`, `runEnemyMoveTurn`, `runWaitTurn`, `runHeroAttackTurn`, `resolveWaitRequest` e `shouldConsumeQueuedWait`: orquestração pura dos turnos e das decisões da ampulheta. |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
 | `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual (trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), marcadores, entrada, HUD (inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
-| `js/entities/Hero.js` | Sprite + sombra + animações; sincroniza `HeroMovement`; ataque, clarão de dano e derrota. |
+| `js/scenes/DungeonScene.js` | Montagem visual (trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), turnos e espera agendada (`waitQueued`/ampulheta), interpolação contínua do herói com avanço visual na fase `enemies`, conclusão adiada e preservação do excedente (`_updateHeroPhase`, `_updateEnemyPhase`, `_advanceHeroVisual`, `_evaluateHeroCombat`), marcadores, entrada, HUD (inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera agendada, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
+| `js/entities/Hero.js` | Sprite + sombra + animações; a cena avança o `HeroMovement` e o `Hero` sincroniza sprite/sombra e animação pelo movimento real (`movement.isMoving`, `walk` contínuo inclusive no avanço visual da fase `enemies`; ataque e morte prioritários); ataque, clarão de dano e derrota com animação de queda (`hero_death`). |
 | `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
-| `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
+| `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botão-ampulheta (`describeWaitButton`/`setTurnState`), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
 ## 4. Regras de jogo da Etapa 1 (não quebrar)
@@ -114,6 +115,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `MOVEMENT_CONFIG.stepDurationSeconds`. Trocar de rota no meio do passo mantém
   o passo atual e planeja a partir de `movement.cell`; cancelar conclui o passo
   atual e para no centro de uma célula. Nunca “teleportar” a posição lógica.
+  O avanço visual e a conclusão lógica do passo são separados (`isStepPending`,
+  `advanceVisual`, `completePendingStep`, `advanceStep`; ver seção 4.7).
 - A* usa Manhattan e ordem fixa de expansão das direções; é determinístico.
 - Colisão: parede, objeto (footprint), fora do mapa e célula ocupada por
   inimigo vivo. **O selo de saída é transitável nesta etapa** (não há regra de
@@ -206,7 +209,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   passa `movement.remainingCells`), evitando que inimigo e herói terminem o
   passo na mesma célula.
 - **Derrota/reinício**: herói com 0 PV para imediatamente (`movement.halt()`),
-  `hero.defeated = true`, HUD “Derrotado”, overlay de derrota visível e ordens
+  `hero.defeated = true`, toca a animação de queda `hero_death` (8 fps, congela
+  no último quadro), HUD “Derrotado”, overlay de derrota visível e ordens
   bloqueadas. `R` ou o botão `data-action="restart"` chamam `scene.restart()`
   somente quando `defeated`; o estado (`heroStats`, IA, todos os inimigos) é
   recriado do zero em `create()`. O inimigo derrotado chama `ai.kill()`, toca
@@ -272,8 +276,9 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `data-action="inventory"` alternam; fechar também por `Esc` (tem prioridade
   sobre cancelar ordem), botão `data-action="inventory-close"` ou clique no
   backdrop. Com o inventário aberto `DungeonScene.update` retorna cedo (mundo
-  pausado: passos, turnos e animações de movimento não avançam) e cliques,
-  roda, `C` e `+/-` são ignorados. A derrota fecha a tela e bloqueia nova
+  pausado: passos, turnos e animações de movimento não avançam), cliques,
+  roda, `C` e `+/-` são ignorados e a ampulheta fica desabilitada; abrir a tela
+  limpa uma espera agendada (seção 4.6). A derrota fecha a tela e bloqueia nova
   abertura; `SHUTDOWN` e reinício fecham a tela e restauram o inventário
   inicial.
 - **Escopo**: não há loot/drops, uso de itens, durabilidade nem efeitos além de
@@ -349,7 +354,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   célula) e os demais são imagens estáticas com sombra em `PROP_SHADOWS`. O baú
   e o carrinho são apenas visuais: **não** há loot, interação nem novas regras.
 - **Mapa atual**: com o mobiliário da taverna (seção 4.5), 26 objetos (28 células
-  bloqueadas) e 190 pisos livres, todos alcançáveis a partir de `(4, 15)`;
+  bloqueadas) e 267 pisos livres, todos alcançáveis a partir de `(4, 15)`;
   patrulhas dos 6 inimigos e saída continuam válidas (`tests/dungeonData.test.js`,
   `tests/dungeonMap.test.js`, `tests/props.test.js`).
 
@@ -380,13 +385,135 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   1×1, pick retangular, rótulo **Suporte de barris**), ao lado do barril em
   `(2, 8)`. Ambos bloqueiam movimento, entram em `pickables` e têm sombra em
   `PROP_SHADOWS`.
-- **Mapa atual**: 26 objetos (28 células bloqueadas) e 190 pisos livres, todos
+- **Mapa atual**: 26 objetos (28 células bloqueadas) e 267 pisos livres, todos
   alcançáveis a partir de `(4, 15)`; as patrulhas dos seis inimigos e o selo de
   saída continuam válidos. O banco não pode voltar para `(10, 7)`/`(11, 7)`
   (isolava o corredor superior) nem bloquear passagens estreitas.
 - `tests/props.test.js` valida dimensões dos PNGs, origens, footprint, rótulos e
   manifesto; `tests/dungeonData.test.js`, `tests/sceneModel.test.js` e
   `tests/animations.test.js` cobrem posicionamento, clique e chaves.
+
+## 4.6 Turnos, indicador de turno e espera (ampulheta — não quebrar)
+
+- **Modelo de turnos** (`js/systems/turns.js`, puro): fases `TURN_PHASES.HERO`
+  (`'hero'`) e `TURN_PHASES.ENEMIES` (`'enemies'`). Cada passo concluído pelo
+  herói abre um turno de movimento (`runEnemyMoveTurn`): cada inimigo vivo
+  recebe no máximo uma ação de IA/movimento, **sem atacar**, respeitando
+  `blockedCells` (próximos passos da rota do herói, vindos de
+  `movement.remainingCells`). Cada ataque do herói abre um turno de retaliação
+  (`runHeroAttackTurn`): o alvo sobrevivente tenta revidar uma única vez
+  (`retaliate`) e os demais inimigos vivos dão um passo. A cena só volta à fase
+  do herói quando nenhum inimigo está se movendo e o hold das animações de
+  ataque/retaliação (`_worldTurnHoldMs`) terminou — não encurtar essas
+  animações.
+- **Espera**: `runWaitTurn` delega a `runEnemyMoveTurn` **sem** `blockedCells`
+  (a rota do herói já foi encerrada), então a espera abre um turno de
+  movimento/IA sem nenhum ataque e não altera `completedSteps`. Decisões em
+  `WAIT_DECISIONS`: `START` (parado na fase do herói — consome a espera na
+  hora), `QUEUE` (herói em passo ou fase `enemies` — agenda para o próximo
+  turno do herói), `ALREADY_QUEUED` (já existe espera agendada; no máximo uma)
+  e `IGNORE` (derrota ou inventário aberto), resolvidas por
+  `resolveWaitRequest({ defeated, inventoryOpen, phase, moving, waitQueued })`.
+  `shouldConsumeQueuedWait({ phase, moving, waitQueued, defeated,
+  inventoryOpen })` só consome a espera na fase do herói, com o herói parado e
+  sem derrota/inventário aberto.
+- **Cena** (`DungeonScene`): `waitQueued` (resetado em `create`, derrota,
+  reinício e `SHUTDOWN`), `_onWait`, `_startWaitTurn` e
+  `_startWorldTurn({ attackTargetId, wait })`. Consumir/agendar a espera cancela
+  a ordem de ataque e chama `navigator.cancel({ dropUnstarted: true })`
+  (`HeroMovement.cancelPath({ dropUnstarted: true })`): um passo ainda com
+  `progress === 0` é descartado sem sair do centro da célula, mas um passo já
+  iniciado termina normalmente. `update` consome a espera agendada antes de
+  `_updateHeroPhase`. Uma nova ordem válida de movimento/ataque, `Esc`/botão
+  direito/botão **Cancelar ordem**, abrir o inventário, a derrota, o reinício e
+  o `SHUTDOWN` limpam `waitQueued`; cliques em alvo bloqueado/fora do mapa a
+  preservam. Com o inventário aberto o mundo fica pausado e `_onWait` retorna
+  `IGNORE`.
+- **UI**: botão `data-action="wait"` (rótulo **Esperar** com SVG de ampulheta
+  pixelada) em `.hud-panel--controls` e `#hud-wait-tag`; `describeWaitButton`
+  (puro) e `Hud.setTurnState({ phase, disabled, pending })` definem
+  `data-state` (`hero`/`enemies`/`disabled`), `data-pending`
+  (`true`/`false`), `disabled`/`aria-disabled`, `title`/`aria-label` e o rótulo
+  curto (“1 turno”, “inimigos”, “agendada”, “—”). O estado `disabled` cobre
+  inventário aberto e derrota; `pending` marca a espera agendada.
+  `Hud.bind` mapeia `onWait`; `_refreshHud` inclui fase, pendência e bloqueio
+  no snapshot e chama `setTurnState`; o feedback sai por `hud.setStatus`.
+  Animações CSS do botão respeitam `prefers-reduced-motion`.
+- **Testes**: `tests/turns.test.js` (turnos, espera, decisões e consumo),
+  `tests/movement.test.js`/`tests/navigator.test.js` (`dropUnstarted`) e
+  `tests/hud.test.js` (`describeWaitButton`, `setTurnState` e evento `wait`).
+- **Não fazer**: encurtar animações de ataque/retaliação, duplicar/perder
+  turnos, fazer inimigos atacarem durante a espera, adicionar tecla de atalho
+  nova para esperar ou permitir mais de uma espera agendada.
+
+## 4.7 Interpolação e continuidade visual (Etapa 2 Revengate — não quebrar)
+
+- **Modelo puro** (`HeroMovement` em `js/systems/movement.js`):
+  - `isStepPending` é `isMoving && progress >= 1`: a interpolação chegou ao fim
+    da célula, mas `completedSteps` ainda não foi incrementado e o próximo
+    passo/turno não abriu.
+  - `advanceVisual(deltaSeconds)` avança apenas a interpolação até o teto
+    `progress = 1`, sem chamar `_completeStep`, sem incrementar
+    `completedSteps`, sem iniciar a fila e sem alterar `direction`; devolve o
+    tempo excedente em segundos (0 se ainda não chegou ao fim; o próprio delta
+    se o herói está parado ou o passo já está pendente; 0 para deltas inválidos).
+  - `completePendingStep()` conclui o passo pendente uma única vez (incrementa
+    `completedSteps` e inicia o próximo da fila, se houver) e devolve boolean;
+    não consome tempo. Sem passo pendente, não faz nada.
+  - `advanceStep(deltaSeconds)` = avanço visual + conclusão se chegou ao fim,
+    no máximo **uma** conclusão por chamada; devolve
+    `{ completed, leftoverSeconds }`. `update`, `setPath`, `cancelPath` e
+    `halt` mantêm o comportamento anterior (inclusive `dropUnstarted`: um passo
+    pendente com `progress === 1` não é descartado).
+- **Cena** (`DungeonScene`):
+  - Fase `hero` (`_updateHeroPhase`): `advanceStep(dtSeconds)` no modelo;
+    `hero.update(deltaMs)` (timers/sync); se concluiu, chama exatamente um
+    `_startWorldTurn()` e aplica `leftoverSeconds` com `_advanceHeroVisual` ao
+    próximo passo (já na fase `enemies`, sem concluir); se não concluiu,
+    `_evaluateHeroCombat(dtSeconds)`.
+  - Fase `enemies` (`_updateEnemyPhase`): `heroCombat.tick(dtSeconds)`,
+    `_advanceHeroVisual(dtSeconds)` (guarda o excedente do quadro, nunca
+    conclui), `hero.update(deltaMs)`, `_advanceEnemyMovements(dtSeconds)` e
+    decremento de `_worldTurnHoldMs`. Só termina quando nenhum inimigo vivo está
+    se movendo e o hold chegou a zero; então `turnPhase = HERO`,
+    `movement.completePendingStep()` e, se concluiu, `_evaluateHeroCombat(0)`
+    (replaneja o combate no limite sem tick duplo; um ataque pode abrir o turno
+    de retaliação via `_handleHeroAttack`), senão `_startWorldTurn()` abre o
+    turno de movimento. Se a fase voltar a `enemies`, o excedente é aplicado
+    visualmente ao próximo passo e `hero.refresh()` sincroniza o sprite — sem
+    quadro morto.
+  - Consequências obrigatórias: **nenhuma** conclusão de passo/`completedSteps`
+    dentro da fase `enemies` (a transição de fase acontece antes de
+    `completePendingStep`); no máximo uma conclusão por quadro; exatamente um
+    turno inimigo por célula concluída (no limite, se o herói atacar assim que
+    o passo pendente conclui, o ataque abre o turno de retaliação no lugar do
+    turno de movimento, sem turno extra); o excedente além de `progress = 1` é
+    descartado; `_heroTurnCell()` usa `movement.position` arredondado.
+- **Herói** (`Hero`): `_sync` escolhe a animação por `movement.isMoving`
+  (`walk` enquanto houver passo, inclusive no avanço visual durante `enemies`;
+  `idle` só ao parar), sem `_advanceMovement` e sem forçar `idle` entre passos;
+  se a direção não mudar, o `walk` não reinicia. Ataque (`_attackTimer`) e
+  derrota (`defeated`) continuam prioritários (o ataque não é interrompido).
+  `Hero.update(deltaMs)` atualiza timers/sincroniza e, por padrão, **não**
+  avança o modelo (`advanceMovement: false`); a cena é a única dona do avanço
+  (`advanceMovement: true` mantém o atalho antigo para compatibilidade).
+  `markDefeated()`/`movement.halt()` interrompem passo parcial ou pendente no
+  centro da célula de destino, sem contar o passo e sem esperar turno.
+- **Interações preservadas**: espera agendada só é consumida na fase `hero`
+  com o herói parado (`shouldConsumeQueuedWait`; `_onWait` continua encerrando
+  a rota com `dropUnstarted` e limpando-a em ordem/cancelamento/derrota);
+  inventário aberto congela também o avanço visual e o progresso dos inimigos;
+  derrota/reinício e `SHUTDOWN` descartam o estado pendente.
+- **Testes**: `tests/movement.test.js` (avanço visual, teto 1, conclusão única,
+  excedente preservado, troca/cancelamento/halt durante avanço visual,
+  `update` compatível) e `tests/turnFlow.test.js` (simulação pura com `dt`
+  fixo: um turno inimigo por célula, nenhuma conclusão em `enemies`, rota longa
+  com turnos mais lentos/curtos, troca de destino e cancelamento).
+- **Não fazer**: concluir passo ou incrementar `completedSteps` na fase
+  `enemies`; concluir mais de uma célula por quadro; abrir turno duplicado ou
+  descartar célula; forçar `idle`/reiniciar `walk` no meio da rota; encurtar
+  animações de ataque/retaliação; fazer `advanceVisual` iniciar a fila ou
+  consumir mais de um passo.
 
 ## 5. Compatibilidade com Phaser 4.3.0
 
@@ -435,8 +562,15 @@ usar APIs novas. Regras específicas já validadas:
    zoom, recentralizar, redimensionamento, patrulha/visão/perseguição dos
    inimigos (incluindo os cinco novos tipos), clique no inimigo (aproximação +
    ataque único), cancelamento, dano/HP, morte do inimigo, derrota + reinício
-   (`R`/botão) e inventário (abrir/fechar por `I`/botão/`Esc`/backdrop, 10
-   slots + 20 espaços, pausa e retomada do mundo).
+   (`R`/botão), ampulheta (espera com o herói parado, durante um passo e na
+   fase dos inimigos; rótulo “agendada”; cancelamento por nova ordem/`Esc`;
+   inventário e derrota bloqueando; inimigos se movendo sem atacar) e
+   inventário (abrir/fechar por `I`/botão/`Esc`/backdrop, 10 slots + 20
+   espaços, pausa e retomada do mundo, limpeza da espera agendada) e
+   continuidade visual (rota longa em corredor vazio e com patrulhas sem
+   `idle`/quadro morto, um turno por célula, troca de destino e cancelamento no
+   meio do avanço visual, perseguição/ataque, inventário e derrota/reinício
+   durante passo parcial e pendente).
 6. Atualize `README.md`/`AGENTS.md` quando mudar comportamento, estrutura ou
    controles.
 
@@ -465,14 +599,20 @@ usar APIs novas. Regras específicas já validadas:
   (herói: `combatConfig.js`/`stats.js`/`combat.js`/`vision.js`/`skeletonAI.js`/
   `heroCombat.js`; entidade visual genérica em `js/entities/Enemy.js`; dados por
   tipo em `enemyConfig.js`, cobertos por `tests/enemyConfig.test.js`).
-- Spritesheets originais (`tools/art/`): herói `hero_idle` 4 quadros,
-  `hero_walk` 6, `hero_attack` 4; esqueleto `skeleton_idle` 4, `skeleton_walk`
-  6, `skeleton_attack` 4, `skeleton_death` 4. Todos com linhas `SE, SW, NE,
-  NW`, quadro 64×80, origem vertical `74/80`. `tools/art/hero.py`,
-  `tools/art/enemy.py`, `js/config/animations.js`, `assets.js` e
-  `tests/animations.test.js` precisam concordar (o teste valida a existência e
-  as dimensões dos arquivos). O gerador de arte também produz
+- **Herói** (`assets/characters/hero_*`): spritesheets do cavaleiro fornecidas
+  pelo usuário e normalizadas por `python tools/import_hero.py --source
+  <pasta>`: `hero_idle` 4 quadros, `hero_walk` 6, `hero_attack` 4,
+  `hero_kneel` 6 (ajoelhar/erguer) e `hero_death` 6 (derivada invertendo
+  `hero_kneel`); 4 linhas `SE, SW, NE, NW`, quadro 64×80, origem vertical
+  `74/80`. O script reescala os estados que vêm menores, alinha os pés em
+  `FOOT_BASELINE = 73` e limpa fragmentos soltos; não editar os PNGs à mão.
+- **Esqueleto** (`tools/art/enemy.py`): `skeleton_idle` 4 quadros,
+  `skeleton_walk` 6, `skeleton_attack` 4, `skeleton_death` 4; 4 linhas `SE, SW,
+  NE, NW`, quadro 64×80, origem vertical `74/80`. O gerador também produz
   `fx/hit_spark.png` e as barras `fx/enemy_bar_bg.png` / `fx/enemy_bar_fill.png`.
+  `tools/art/enemy.py`, `js/config/animations.js`, `assets.js` e
+  `tests/animations.test.js` precisam concordar (o teste valida existência,
+  dimensões, contagens de quadros e a inversão de `hero_kneel` em `hero_death`).
 - Spritesheets derivadas dos cinco novos inimigos (`assets/characters/<tipo>_{idle,
   walk,attack,death}.png`, 4 linhas × 4–8 colunas de 128×128): geradas por
   `python tools/import_enemies.py --crypt <pasta> --forest <pasta>` a partir
@@ -484,9 +624,10 @@ usar APIs novas. Regras específicas já validadas:
   `idle/walk/attack/death`; qualquer mudança nas contagens exige regerar os
   PNGs e atualizar `ENEMY_TYPES`/testes.
 - Depois de mudar arte `tools/art/`, rode `python tools/build_assets.py` e
-  confira o número de PNGs gerados (40 arquivos); ele não sobrescreve os
-  arquivos derivados dos pacotes de monstros, nem os do Gridwright, nem os da
-  taverna.
+  confira o número de PNGs gerados (37 arquivos: tiles, props originais,
+  esqueleto e fx); ele não sobrescreve as spritesheets do herói (de
+  `import_hero.py`), nem os derivados dos pacotes de monstros, do Gridwright
+  ou da taverna.
 - **Objetos Gridwright**: os 22 arquivos de `assets/objects/` derivados da
   amostra Gridwright (trilhos, lanterna, água, baú, carrinho, estalagmite,
   cristais e cogumelos) são gerados por `python tools/import_gridwright.py --pack
@@ -533,6 +674,9 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 - **Cenas extras**: `BootScene` e `DungeonScene` são registradas em
   `js/main.js`; novas cenas devem seguir o mesmo padrão de limpeza no
   `SHUTDOWN` e carregar dados de `js/config/`.
+- **Etapas seguintes da análise Revengate** (transições/ritmo/buffer de
+  comandos) não foram implementadas e exigem autorização explícita; não
+  adicionar atalhos, transições de cena ou fila de comandos sem esse pedido.
 
 ## 8. Definição de pronto (checklist)
 
@@ -542,10 +686,22 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 - [ ] Nenhum erro/aviso no console do navegador; carregamento e resize OK.
 - [ ] Colisão, A*, troca/cancelamento de rota e HUD continuam funcionando.
 - [ ] Patrulha/visão/IA dos inimigos, ataque único por clique, dano/HP, morte
-      do inimigo e derrota/reinício (`R`/botão) validados no navegador.
+      do inimigo e derrota/reinício (`R`/botão, com animação de queda do herói)
+      validados no navegador.
+- [ ] Ampulheta validada no navegador: consome a espera com o herói parado,
+      agenda (no máximo uma) durante passo/fase dos inimigos, mantém o herói
+      parado, move os inimigos sem ataques, limpa ao ordenar/cancelar/abrir
+      inventário e fica desabilitada com inventário aberto ou derrota.
 - [ ] Inventário abre/fecha (`I`/botão/`Esc`/backdrop), exibe 10 slots de
-      equipamento + 20 espaços de mochila, pausa/retoma o mundo, equipa/troca/
-      desequipa por clique e atualiza ATK/DEF/EVA no HUD sem erros.
+      equipamento + 20 espaços de mochila, pausa/retoma o mundo, limpa espera
+      agendada, equipa/troca/desequipa por clique e atualiza ATK/DEF/EVA no HUD
+      sem erros.
+- [ ] Interpolação contínua validada no navegador: rota longa em corredor
+      vazio e com patrulhas sem `idle` forçado nem quadro morto, `walk`
+      contínuo na fase dos inimigos, exatamente um turno inimigo por célula,
+      nenhuma conclusão durante `enemies`, troca de destino e cancelamento no
+      meio do avanço visual, clique bloqueado preservando a rota, perseguição/
+      ataque, inventário e derrota/reinício durante passo parcial e pendente.
 - [ ] Campo de visão acompanha o herói e o zoom, deixa o HUD/cliques
       funcionando acima/através da vinheta e não gera erros no redimensionamento.
 - [ ] Cenário Gridwright validado no navegador: trilhos visíveis sem bloquear
