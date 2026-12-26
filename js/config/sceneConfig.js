@@ -52,7 +52,7 @@ export const WALL_PICK_BOX = Object.freeze({
 export const FLOOR_CLICK_CENTER_RADIUS = 0.36;
 
 export const PROP_SHADOWS = Object.freeze({
-  barrel: Object.freeze({ offsetY: 3, width: 30, height: 12, alpha: 0.36 }),
+  barrel: Object.freeze({ offsetY: 4, width: 34, height: 13, alpha: 0.36 }),
   crate: Object.freeze({ offsetY: 3, width: 40, height: 15, alpha: 0.34 }),
   pillar: Object.freeze({ offsetY: 3, width: 38, height: 15, alpha: 0.36 }),
   pillar_broken: Object.freeze({
@@ -62,11 +62,24 @@ export const PROP_SHADOWS = Object.freeze({
     alpha: 0.32,
   }),
   table: Object.freeze({
-    offsetY: 42,
     offsetX: 16,
-    width: 112,
-    height: 34,
-    alpha: 0.3,
+    offsetY: 18,
+    width: 96,
+    height: 28,
+    alpha: 0.28,
+  }),
+  bench: Object.freeze({
+    offsetX: 16,
+    offsetY: 16,
+    width: 82,
+    height: 24,
+    alpha: 0.28,
+  }),
+  keg_rack: Object.freeze({
+    offsetY: 4,
+    width: 46,
+    height: 16,
+    alpha: 0.34,
   }),
   minecart_gold: Object.freeze({
     offsetY: 2,

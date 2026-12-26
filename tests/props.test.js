@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { ASSET_MANIFEST } from '../js/config/assets.js';
 import { TILE_LABELS } from '../js/config/mapConfig.js';
@@ -9,6 +12,13 @@ import {
   railOriginY,
   railTextureKey,
 } from '../js/config/props.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function pngSize(relativePath) {
+  const buffer = readFileSync(resolve(ROOT, relativePath));
+  return [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+}
 
 test('catálogo de props do Gridwright está congelado e usa texturas do manifesto', () => {
   const manifestKeys = new Set(ASSET_MANIFEST.map((asset) => asset.key));
@@ -40,6 +50,74 @@ test('catálogo de props do Gridwright está congelado e usa texturas do manifes
   assert.equal(PROP_TYPES.glowing_mushrooms.originY, 0.5);
   assert.equal(PROP_TYPES.cave_water.originY, 0.5);
   assert.equal(PROP_TYPES.stalagmite_large.originY, 64 / 96);
+});
+
+test('props do pacote Village Tavern: mesa, banco, suporte e barril', () => {
+  const manifestKeys = new Set(ASSET_MANIFEST.map((asset) => asset.key));
+
+  const expected = {
+    table: {
+      texture: 'prop_table',
+      url: 'assets/objects/table.png',
+      size: [112, 95],
+      originX: 40 / 112,
+      originY: 59 / 95,
+      cells: 2,
+      label: 'Mesa',
+    },
+    bench: {
+      texture: 'prop_bench',
+      url: 'assets/objects/bench.png',
+      size: [96, 78],
+      originX: 32 / 96,
+      originY: 48 / 78,
+      cells: 2,
+      label: 'Banco',
+    },
+    keg_rack: {
+      texture: 'prop_keg_rack',
+      url: 'assets/objects/keg_rack.png',
+      size: [52, 59],
+      originX: 0.5,
+      originY: 54 / 59,
+      cells: 1,
+      label: 'Suporte de barris',
+    },
+    barrel: {
+      texture: 'prop_barrel',
+      url: 'assets/objects/barrel.png',
+      size: [42, 56],
+      originX: 0.5,
+      originY: 50 / 56,
+      cells: 1,
+      label: 'Barril',
+    },
+  };
+
+  for (const [type, config] of Object.entries(expected)) {
+    const definition = PROP_TYPES[type];
+    assert.ok(definition, `tipo ausente: ${type}`);
+    assert.equal(Object.isFrozen(definition), true);
+    assert.equal(definition.texture, config.texture);
+    assert.ok(manifestKeys.has(definition.texture), `textura fora do manifesto: ${config.texture}`);
+    assert.equal(definition.originX, config.originX);
+    assert.equal(definition.originY, config.originY);
+    assert.equal(definition.footprint.length, config.cells);
+    assert.deepEqual(definition.footprint[0], { dx: 0, dy: 0 });
+    assert.equal(definition.label, config.label);
+    assert.equal(TILE_LABELS[type], config.label);
+    const asset = ASSET_MANIFEST.find((item) => item.key === config.texture);
+    assert.equal(asset.url, config.url);
+    assert.deepEqual(pngSize(asset.url), config.size, `${type}: dimensões do PNG`);
+  }
+
+  // Mesa e banco ocupam duas células e guardam o item atrás; barril e suporte, uma.
+  assert.deepEqual(PROP_TYPES.table.footprint[1], { dx: 1, dy: 0 });
+  assert.deepEqual(PROP_TYPES.bench.footprint[1], { dx: 1, dy: 0 });
+  assert.equal(PROP_TYPES.table.depthOffset, 1);
+  assert.equal(PROP_TYPES.bench.depthOffset, 1);
+  assert.equal(PROP_TYPES.barrel.depthOffset, 0);
+  assert.equal(PROP_TYPES.keg_rack.depthOffset, 0);
 });
 
 test('trilhos: bits NE/SE/SW/NW, textura e origem por peça', () => {

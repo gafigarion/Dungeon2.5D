@@ -43,11 +43,43 @@ test('todos os pisos livres são alcançáveis a partir do herói', () => {
   const reachable = countReachable(map, map.heroStart);
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y));
   assert.equal(reachable.size, walkable.length, 'nenhum piso livre deve ficar isolado');
-  assert.equal(reachable.size, 193);
-  assert.equal(map.objects.length, 24);
+  assert.equal(reachable.size, 190);
+  assert.equal(map.objects.length, 26);
   assert.equal(map.rails.length, 8);
   assert.equal(map.torches.length, 18);
   assert.equal(map.lanterns.length, 4);
+});
+
+test('objetos do pacote Village Tavern no mapa (barril, mesa, banco e suporte)', () => {
+  const map = new DungeonMap(DUNGEON_ONE);
+
+  // Banco de madeira ocupa (2,16) e (3,16) no Salão de Entrada.
+  for (const [x, y] of [
+    [2, 16],
+    [3, 16],
+  ]) {
+    assert.equal(map.isWalkable(x, y), false, `(${x}, ${y}) deve ficar bloqueado pelo banco`);
+    assert.equal(map.getTile(x, y).blockedBy, 'bench');
+  }
+
+  // Suporte de barris em (3,8) fica ao lado do barril em (2,8).
+  assert.equal(map.isWalkable(3, 8), false);
+  assert.equal(map.getTile(3, 8).blockedBy, 'keg_rack');
+
+  assert.ok(map.objects.some((object) => object.type === 'barrel'));
+  assert.ok(map.objects.some((object) => object.type === 'table'));
+
+  // O objeto se estende pelas duas células da mesa e do banco.
+  const table = map.objects.find((object) => object.type === 'table');
+  assert.deepEqual(table.cells, [
+    { x: 10, y: 8 },
+    { x: 11, y: 8 },
+  ]);
+  const bench = map.objects.find((object) => object.type === 'bench');
+  assert.deepEqual(bench.cells, [
+    { x: 2, y: 16 },
+    { x: 3, y: 16 },
+  ]);
 });
 
 test('objetos, trilhos e lanternas do pacote Gridwright no mapa', () => {

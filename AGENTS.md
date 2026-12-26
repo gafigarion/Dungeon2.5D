@@ -67,10 +67,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | Caminho | Responsabilidade |
 | --- | --- |
 | `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade (inclui `FLOOR_OVERLAY = -880` e `LANTERN = 3.45`). |
-| `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição), `TILE_LABELS` (inclui os props Gridwright), contagem de variações. |
-| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`). |
-| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
-| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright). |
+| `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição), `TILE_LABELS` (inclui os props Gridwright e os móveis da taverna), contagem de variações. |
+| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), incluindo o banco da taverna em `(2, 16)` e o suporte de barris em `(3, 8)`. |
+| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; inclui mesa, banco, barril e suporte de barris da taverna), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
+| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright e os props da taverna). |
 | `js/config/animations.js` | Chaves, quadros e FPS das animações do herói, de todos os inimigos e dos props animados (`prop_cavewater_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA) e `COMBAT_CONFIG` (cooldowns, recálculo, tempos de feedback, tints). |
@@ -104,7 +104,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 ## 4. Regras de jogo da Etapa 1 (não quebrar)
 
 - Mapa 25×19, base 0. `heroStart` em `(4, 15)` com `facing: 'se'`; saída em
-  `(3, 6)`; portal em `(3, 5)`; grade em `(16, 5)`; mesa cobre `(10, 8)` e `(11, 8)`.
+  `(3, 6)`; portal em `(3, 5)`; grade em `(16, 5)`; mesa cobre `(10, 8)` e `(11, 8)`;
+  banco cobre `(2, 16)` e `(3, 16)`.
 - Projeção: `worldX = (x - y) * 32`, `worldY = (x + y) * 16`. Inversa em
   `worldToFractionalGrid`; célula por arredondamento `floor(v + 0.5)`.
 - Direções: `SE=(+1,0)`, `SW=(0,+1)`, `NE=(0,-1)`, `NW=(-1,0)`. A ordem das
@@ -342,16 +343,50 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `_registerWallItem` com `lantern.x/lantern.y` para participar da oclusão.
 - **Props novos**: `minecart_gold` em `(10, 9)`, `chest_wood` em `(2, 6)`,
   `stalagmite_large` em `(19, 12)`, `crystals_violet` em `(5, 13)`,
-  `glowing_mushrooms` em `(5, 14)`, `cave_water` em `(3, 13)` e `(4, 13)` (mais o
-  barril do Salão de Entrada em `(2, 13)`). Todos têm footprint 1×1, bloqueiam
+  `glowing_mushrooms` em `(5, 14)`, `cave_water` em `(3, 13)` e `(4, 13)`. Todos têm footprint 1×1, bloqueiam
   movimento e exibem rótulo/hover; a água é `Sprite` animado
   (`prop_cavewater_flow`, 4 quadros, 8 fps, progresso dessincronizado por
   célula) e os demais são imagens estáticas com sombra em `PROP_SHADOWS`. O baú
   e o carrinho são apenas visuais: **não** há loot, interação nem novas regras.
-- **Mapa atual**: 24 objetos (17 originais + 7 novos), 193 pisos livres e todos
-  alcançáveis a partir de `(4, 15)`; patrulhas dos 6 inimigos e saída continuam
-  válidas (`tests/dungeonData.test.js`, `tests/dungeonMap.test.js`,
-  `tests/props.test.js`).
+- **Mapa atual**: com o mobiliário da taverna (seção 4.5), 26 objetos (28 células
+  bloqueadas) e 190 pisos livres, todos alcançáveis a partir de `(4, 15)`;
+  patrulhas dos 6 inimigos e saída continuam válidas (`tests/dungeonData.test.js`,
+  `tests/dungeonMap.test.js`, `tests/props.test.js`).
+
+## 4.5 Mobiliário da taverna (pacote Village Tavern — não quebrar)
+
+- **Licença**: pacote *Village Tavern*
+  (`medieval_village_village_tavern_sprites_v1.0`), de **PtDesigns**, liberado em
+  **CC0 1.0 Universal** (uso pessoal/comercial, modificação e redistribuição
+  permitidos, sem atribuição obrigatória). Créditos e texto da licença em
+  `assets/objects/CREDITS.md` e no `README.md`; o pacote bruto **não** entra no
+  repositório.
+- **Assets**: 4 arquivos derivados em `assets/objects/` gerados por
+  `python tools/import_tavern.py --pack <pasta do pacote>` a partir de `sprites/`
+  (recorte da área opaca, redução Lanczos e limpeza do alfa das bordas):
+  - `01_oak_tavern_table.png` → `table.png` (112×95);
+  - `02_wooden_bench.png` → `bench.png` (96×78);
+  - `04_keg_rack.png` → `keg_rack.png` (52×59);
+  - `21_storage_barrel.png` → `barrel.png` (42×56).
+  Não editar esses PNGs à mão.
+- **Substituições de arte**: `prop_barrel` usa `barrel.png` (origem
+  `(0.5, 50/56)`, pick retangular, rótulo **Barril**) e `prop_table` usa
+  `table.png` (origem `(40/112, 59/95)`, footprint 2×1 em `(10, 8)`/`(11, 8)`,
+  `depthOffset = 1`, pick poligonal, rótulo **Mesa**). Colisão, profundidade e
+  áreas de clique continuam compatíveis com o restante do mapa.
+- **Novos props**: `bench` em `(2, 16)` e `(3, 16)` (96×78, origem
+  `(32/96, 48/78)`, footprint 2×1, `depthOffset = 1`, pick poligonal, rótulo
+  **Banco**) e `keg_rack` em `(3, 8)` (52×59, origem `(0.5, 54/59)`, footprint
+  1×1, pick retangular, rótulo **Suporte de barris**), ao lado do barril em
+  `(2, 8)`. Ambos bloqueiam movimento, entram em `pickables` e têm sombra em
+  `PROP_SHADOWS`.
+- **Mapa atual**: 26 objetos (28 células bloqueadas) e 190 pisos livres, todos
+  alcançáveis a partir de `(4, 15)`; as patrulhas dos seis inimigos e o selo de
+  saída continuam válidos. O banco não pode voltar para `(10, 7)`/`(11, 7)`
+  (isolava o corredor superior) nem bloquear passagens estreitas.
+- `tests/props.test.js` valida dimensões dos PNGs, origens, footprint, rótulos e
+  manifesto; `tests/dungeonData.test.js`, `tests/sceneModel.test.js` e
+  `tests/animations.test.js` cobrem posicionamento, clique e chaves.
 
 ## 5. Compatibilidade com Phaser 4.3.0
 
@@ -449,14 +484,21 @@ usar APIs novas. Regras específicas já validadas:
   `idle/walk/attack/death`; qualquer mudança nas contagens exige regerar os
   PNGs e atualizar `ENEMY_TYPES`/testes.
 - Depois de mudar arte `tools/art/`, rode `python tools/build_assets.py` e
-  confira o número de PNGs gerados (42 arquivos); ele não sobrescreve os
-  arquivos derivados dos pacotes de monstros nem os do Gridwright.
+  confira o número de PNGs gerados (40 arquivos); ele não sobrescreve os
+  arquivos derivados dos pacotes de monstros, nem os do Gridwright, nem os da
+  taverna.
 - **Objetos Gridwright**: os 22 arquivos de `assets/objects/` derivados da
   amostra Gridwright (trilhos, lanterna, água, baú, carrinho, estalagmite,
   cristais e cogumelos) são gerados por `python tools/import_gridwright.py --pack
   <pasta>` e entram em `js/config/assets.js`/`animations.js`; créditos e licença
   em `assets/objects/CREDITS.md`. Não versionar o pacote bruto e não alterar as
   âncoras sem conferir o `isometric.json` 2x do pacote e `tests/props.test.js`.
+- **Móveis da taverna**: os 4 arquivos `table.png`, `bench.png`, `keg_rack.png`
+  e `barrel.png` em `assets/objects/` são derivados do pacote Village Tavern
+  (PtDesigns, CC0) por `python tools/import_tavern.py --pack <pasta>`; entram em
+  `js/config/assets.js` e `js/config/props.js`. Não versionar o pacote bruto;
+  créditos em `assets/objects/CREDITS.md`. Mudas de tamanho/origem exigem
+  atualizar `props.js`, `sceneConfig.js` (`PROP_SHADOWS`) e `tests/props.test.js`.
 - **Assets de itens**: os 60 ícones de 32×32 (50 armaduras + 10 armas) ficam em
   `assets/items/` e são carregados pelo `<img>` da UI (DOM), não pelo manifesto
   Phaser; o teste `tests/items.test.js` valida que cada `ITEMS[].icon` existe e
@@ -509,6 +551,9 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 - [ ] Cenário Gridwright validado no navegador: trilhos visíveis sem bloquear
       cliques/movimento, lanternas animadas em paredes e participando da
       oclusão, água animada, props com rótulo/hover e bloqueio de rota corretos.
+- [ ] Mobiliário da taverna validado no navegador: mesa e barril substituídos
+      sem desalinhamento, banco e suporte de barris com rótulo/hover e bloqueio
+      de rota corretos.
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

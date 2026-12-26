@@ -14,6 +14,8 @@ import { ENEMY_ANIMATION_STATES, ENEMY_TYPES } from './enemyConfig.js';
 export const HERO_IDLE_FRAME_COUNT = 4;
 export const HERO_WALK_FRAME_COUNT = 6;
 export const HERO_ATTACK_FRAME_COUNT = 4;
+export const HERO_KNEEL_FRAME_COUNT = 6;
+export const HERO_DEATH_FRAME_COUNT = 6;
 export const SKELETON_IDLE_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.idle;
 export const SKELETON_WALK_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.walk;
 export const SKELETON_ATTACK_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.attack;
@@ -22,7 +24,13 @@ export const SKELETON_DEATH_FRAME_COUNT = ENEMY_TYPES.skeleton.frames.death;
 /** Quadros por segundo do ataque do herói (4 quadros ≈ 0,33 s). */
 export const HERO_ATTACK_FRAME_RATE = 12;
 
-/** Chave da animação do herói para um estado ('idle' | 'walk' | 'attack') e direção. */
+/** Quadros por segundo do herói erguendo-se (ajoelhado → em pé). */
+export const HERO_KNEEL_FRAME_RATE = 8;
+
+/** Quadros por segundo da queda do herói (em pé → caído). */
+export const HERO_DEATH_FRAME_RATE = 8;
+
+/** Chave da animação do herói para um estado ('idle' | 'walk' | 'attack' | 'kneel' | 'death') e direção. */
 export function heroAnimationKey(state, direction) {
   return `hero_${state}_${direction}`;
 }
@@ -97,6 +105,26 @@ export function buildAnimationDefinitions() {
       start: heroAttackStart,
       end: heroAttackStart + HERO_ATTACK_FRAME_COUNT - 1,
       frameRate: HERO_ATTACK_FRAME_RATE,
+      repeat: 0,
+    });
+
+    const heroKneelStart = row * HERO_KNEEL_FRAME_COUNT;
+    definitions.push({
+      key: heroAnimationKey('kneel', direction),
+      texture: 'hero_kneel',
+      start: heroKneelStart,
+      end: heroKneelStart + HERO_KNEEL_FRAME_COUNT - 1,
+      frameRate: HERO_KNEEL_FRAME_RATE,
+      repeat: 0,
+    });
+
+    const heroDeathStart = row * HERO_DEATH_FRAME_COUNT;
+    definitions.push({
+      key: heroAnimationKey('death', direction),
+      texture: 'hero_death',
+      start: heroDeathStart,
+      end: heroDeathStart + HERO_DEATH_FRAME_COUNT - 1,
+      frameRate: HERO_DEATH_FRAME_RATE,
       repeat: 0,
     });
 

@@ -20,9 +20,9 @@ export const DUNGEON_ONE = Object.freeze({
   heroStart: Object.freeze({ x: 4, y: 15, facing: "se" }),
   layout: Object.freeze([
     "#########################", // 0
-    "########################.", // 1
-    "########..##############.", // 2
-    "########....############.", // 3
+    "#........................", // 1
+    "#........................", // 2
+    "#,..........############.", // 3
     "##########..#####.%...##.", // 4
     "###P######..####G....~##.", // 5
     "##.S..,###..#####..b..##.", // 6
@@ -31,24 +31,26 @@ export const DUNGEON_ONE = Object.freeze({
     "##~..b.#,.......########.", // 9
     "########........########.", // 10
     "########.....%...#######.", // 11
-    "########.#######...b..r#.", // 12
-    "#,..,....########......#.", // 13
-    "#.......#########..%...#.", // 14
-    "#.....%.#########......#.", // 15
-    "#..~...b#########~,r..b#.", // 16
+    "################...b..r..", // 12
+    "#,..,...#.......#........", // 13
+    "#.......#.......#..%.....", // 14
+    "#.....%.#.......#........", // 15
+    "#..~...b####.####~,r..b..", // 16
     "#.......#................", // 17
-    "#.......#................", // 18
+    "#........................", // 18
   ]),
   objects: Object.freeze([
     // Salão de Entrada
     Object.freeze({ type: "barrel", x: 2, y: 13 }),
     Object.freeze({ type: "crate", x: 7, y: 15 }),
+    Object.freeze({ type: "bench", x: 2, y: 16 }),
     Object.freeze({ type: "cave_water", x: 3, y: 13 }),
     Object.freeze({ type: "cave_water", x: 4, y: 13 }),
     Object.freeze({ type: "crystals_violet", x: 5, y: 13 }),
     Object.freeze({ type: "glowing_mushrooms", x: 5, y: 14 }),
     // Câmara do Portal
     Object.freeze({ type: "barrel", x: 2, y: 8 }),
+    Object.freeze({ type: "keg_rack", x: 3, y: 8 }),
     Object.freeze({ type: "chest_wood", x: 2, y: 6 }),
     Object.freeze({ type: "crate", x: 5, y: 6 }),
     // Salão Principal

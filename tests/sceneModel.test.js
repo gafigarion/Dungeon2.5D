@@ -54,8 +54,19 @@ test('modelo de cena cobre todos os tiles do mapa com profundidades coerentes', 
   const table = model.props.find((prop) => prop.type === 'table');
   assert.equal(table.texture, 'prop_table');
   assert.equal(table.depth, cellDepth(11, 8, DEPTH_LAYERS.PROP) + 1);
-  assert.equal(table.originX, 64 / 160);
-  assert.equal(table.originY, 64 / 112);
+  assert.equal(table.originX, 40 / 112);
+  assert.equal(table.originY, 59 / 95);
+
+  const bench = model.props.find((prop) => prop.type === 'bench');
+  assert.equal(bench.texture, 'prop_bench');
+  assert.equal(bench.depth, cellDepth(3, 16, DEPTH_LAYERS.PROP) + 1);
+  assert.equal(bench.originX, 32 / 96);
+  assert.equal(bench.originY, 48 / 78);
+
+  const kegRack = model.props.find((prop) => prop.type === 'keg_rack');
+  assert.equal(kegRack.texture, 'prop_keg_rack');
+  assert.equal(kegRack.originX, 0.5);
+  assert.equal(kegRack.originY, 54 / 59);
 });
 
 test('trilhos, lanternas e props animados do pacote Gridwright', () => {

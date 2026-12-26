@@ -1,7 +1,7 @@
 /**
  * Entidade visual do herói: sprite com animação direcional, sombra e sincronia
  * com o modelo puro de movimento (HeroMovement). Também cuida do feedback
- * visual de combate (ataque, clarão ao sofrer dano e estado derrotado).
+ * visual de combate (ataque, clarão ao sofrer dano e queda ao ser derrotado).
  */
 
 import Phaser from 'phaser';
@@ -134,8 +134,9 @@ export class Hero {
   }
 
   /**
-   * Marca o herói como derrotado: interrompe o passo atual e congela a pose.
-   * A cena fica responsável por bloquear ordens e exibir o overlay de derrota.
+   * Marca o herói como derrotado: interrompe o passo atual, toca a queda na
+   * direção encarada e congela no último quadro (caído). A cena fica
+   * responsável por bloquear ordens e exibir o overlay de derrota.
    */
   markDefeated() {
     if (this.defeated) return;
@@ -144,8 +145,9 @@ export class Hero {
     this._flashToken += 1;
     this.movement.halt();
     this.sprite.clearTint();
-    this.sprite.anims.stop();
     this.sprite.setAlpha(0.72);
+    this._animationKey = heroAnimationKey('death', this.movement.direction);
+    this.sprite.play(this._animationKey, true);
     this._sync();
   }
 

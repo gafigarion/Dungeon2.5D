@@ -56,6 +56,8 @@ export const ASSET_MANIFEST = Object.freeze([
   image('prop_pillar', 'assets/objects/pillar.png'),
   image('prop_pillar_broken', 'assets/objects/pillar_broken.png'),
   image('prop_table', 'assets/objects/table.png'),
+  image('prop_bench', 'assets/objects/bench.png'),
+  image('prop_keg_rack', 'assets/objects/keg_rack.png'),
   image('torch_sconce', 'assets/objects/torch_sconce.png'),
 
   // Objetos da amostra Gridwright (trilhos, natureza, mina, baú, água e lanterna)
@@ -85,6 +87,8 @@ export const ASSET_MANIFEST = Object.freeze([
   sheet('hero_idle', 'assets/characters/hero_idle.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
   sheet('hero_walk', 'assets/characters/hero_walk.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
   sheet('hero_attack', 'assets/characters/hero_attack.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
+  sheet('hero_kneel', 'assets/characters/hero_kneel.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
+  sheet('hero_death', 'assets/characters/hero_death.png', HERO_FRAME_WIDTH, HERO_FRAME_HEIGHT),
 
   // Inimigos (4 direções x estados, por tipo)
   ...enemySheets,

@@ -54,11 +54,12 @@ export function railOriginY(joins) {
 export const PROP_TYPES = Object.freeze({
   barrel: Object.freeze({
     texture: 'prop_barrel',
+    // Barril de armazenamento do pacote Village Tavern (42x56); base 6 px abaixo da âncora.
     originX: 0.5,
-    originY: 86 / 96,
+    originY: 50 / 56,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 17, top: 44, bottom: 4 }),
+    pick: Object.freeze({ shape: 'rect', halfWidth: 18, top: 47, bottom: 6 }),
     label: 'Barril',
   }),
   crate: Object.freeze({
@@ -90,28 +91,63 @@ export const PROP_TYPES = Object.freeze({
   }),
   table: Object.freeze({
     texture: 'prop_table',
-    // A imagem 160x112 é ancorada de modo que o tampo fique sobre as duas células.
-    originX: 64 / 160,
-    originY: 64 / 112,
+    // Mesa de carvalho do pacote Village Tavern (112x95) centrada nas duas células.
+    originX: 40 / 112,
+    originY: 59 / 95,
     footprint: Object.freeze([
       Object.freeze({ dx: 0, dy: 0 }),
       Object.freeze({ dx: 1, dy: 0 }),
     ]),
     depthOffset: 1,
-    // Polígono do tampo + espessura frontal, em coordenadas do mundo relativas
-    // ao centro da célula-âncora (0,0).
+    // Polígono do tampo + pernas, em coordenadas do mundo relativas à âncora.
     pick: Object.freeze({
       shape: 'polygon',
       points: Object.freeze([
-        Object.freeze({ x: -6.4, y: -17.6 }),
-        Object.freeze({ x: 67.2, y: 19.2 }),
-        Object.freeze({ x: 67.2, y: 27.2 }),
-        Object.freeze({ x: 38.4, y: 41.6 }),
-        Object.freeze({ x: -35.2, y: 4.8 }),
-        Object.freeze({ x: -35.2, y: -3.2 }),
+        Object.freeze({ x: -40, y: -25 }),
+        Object.freeze({ x: 6, y: -59 }),
+        Object.freeze({ x: 72, y: -28 }),
+        Object.freeze({ x: 72, y: 4 }),
+        Object.freeze({ x: 40, y: 36 }),
+        Object.freeze({ x: 18, y: 36 }),
+        Object.freeze({ x: -40, y: -8 }),
       ]),
     }),
     label: 'Mesa',
+  }),
+  bench: Object.freeze({
+    texture: 'prop_bench',
+    // Banco de madeira do pacote Village Tavern (96x78) sobre duas células.
+    originX: 32 / 96,
+    originY: 48 / 78,
+    footprint: Object.freeze([
+      Object.freeze({ dx: 0, dy: 0 }),
+      Object.freeze({ dx: 1, dy: 0 }),
+    ]),
+    depthOffset: 1,
+    pick: Object.freeze({
+      shape: 'polygon',
+      points: Object.freeze([
+        Object.freeze({ x: -32, y: -8 }),
+        Object.freeze({ x: 10, y: -48 }),
+        Object.freeze({ x: 64, y: -26 }),
+        Object.freeze({ x: 64, y: -8 }),
+        Object.freeze({ x: 46, y: 8 }),
+        Object.freeze({ x: 42, y: 30 }),
+        Object.freeze({ x: 2, y: 30 }),
+        Object.freeze({ x: -32, y: 2 }),
+      ]),
+    }),
+    label: 'Banco',
+  }),
+  keg_rack: Object.freeze({
+    texture: 'prop_keg_rack',
+    // Suporte de três barris do pacote Village Tavern (52x59).
+    originX: 0.5,
+    originY: 54 / 59,
+    footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
+    depthOffset: 0,
+    pick: Object.freeze({ shape: 'rect', halfWidth: 22, top: 52, bottom: 6 }),
+    label: 'Suporte de barris',
   }),
   minecart_gold: Object.freeze({
     texture: 'prop_minecart_gold',

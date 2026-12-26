@@ -21,7 +21,10 @@ acompanhando câmera, zoom e movimento (sem alterar regras de jogo). Por fim, o
 cenário ganhou **elementos decorativos do pacote Gridwright**: trilhos
 transitáveis, lanterna de parede animada, água da caverna animada, baú, carrinho
 de mina com ouro, estalagmite, cristais violetas e cogumelos brilhantes (sem
-regras novas de loot ou interação).
+regras novas de loot ou interação). O mobiliário também usa **quatro props do
+pacote Village Tavern** (PtDesigns, CC0 1.0): a mesa e o barril existentes foram
+substituídos pela mesa de carvalho e pelo barril de armazenamento, e o mapa
+ganhou um banco de madeira na entrada e um suporte de barris na Câmara do Portal.
 
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados.
@@ -52,7 +55,7 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **155 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
+São **157 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
 seis inimigos e suas patrulhas, trilhos e lanternas), A* (inclusive
 `findPathToAdjacent`), movimento,
 navegador (células ocupadas por inimigos), reserva de células da rota do herói
@@ -62,8 +65,9 @@ visão visual, HUD, catálogo de itens (60 itens, armas, bônus e ícones em
 `assets/items/`), inventário/equipamentos (configuração dos espaços, estado
 imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
 inicial), atributos, combate, visão, IA dos inimigos, turnos, controlador de
-ataque do herói e catálogo/origens de props (`tests/props.test.js`). Toda a
-lógica testada roda sem Phaser e sem navegador.
+ataque do herói e catálogo/origens de props (`tests/props.test.js`, incluindo
+os quatro props do pacote Village Tavern e seus PNGs). Toda a lógica testada
+roda sem Phaser e sem navegador.
 
 ### Regerar os assets de arte (opcional)
 
@@ -73,8 +77,9 @@ Os PNGs já estão versionados em `assets/`. Para recriá-los:
 python tools/build_assets.py
 ```
 
-Requer Python 3 e Pillow. O gerador produz pixel art original em `assets/`
-(hero, esqueleto, tiles, objetos e efeitos). As spritesheets dos cinco novos
+Requer Python 3 e Pillow. O gerador produz a pixel art original em `assets/`
+(hero, esqueleto, tiles, caixote, pilares, tocha e efeitos — 40 arquivos) e não
+sobrescreve os derivados dos pacotes externos. As spritesheets dos cinco novos
 inimigos são geradas à parte por `tools/import_enemies.py` a partir dos pacotes
 gratuitos de monstros de *elie automata* (ver **Tecnologias e licenças**).
 
@@ -90,6 +95,14 @@ versionado):
 ```bash
 python tools/import_gridwright.py \
   --pack "CAMINHO/Gridwright Isometric Dungeon & Caves - Free Sample"
+```
+
+Os quatro props do pacote Village Tavern (mesa, banco, suporte de barris e
+barril) também são importados à parte:
+
+```bash
+python tools/import_tavern.py \
+  --pack "CAMINHO/medieval_village_village_tavern_sprites_v1.0"
 ```
 
 ## Controles
@@ -108,10 +121,11 @@ python tools/import_gridwright.py \
 | Recentralizar a câmera no herói | `C` ou botão **Centralizar** |
 | Inspecionar célula/inimigo | Passar o mouse sobre o mapa |
 
-- Clicar em parede, portal, grade, mesa, barril, caixote, pilar e nos props
-  novos (baú, carrinho de mina, estalagmite, cristais, cogumelos, água) mostra o
-  marcador de bloqueio e **não** altera a rota em andamento. Os trilhos são
-  apenas visuais: clicar sobre eles trata a célula como piso livre.
+- Clicar em parede, portal, grade, mesa, banco, barril, suporte de barris,
+  caixote, pilar e nos props novos (baú, carrinho de mina, estalagmite,
+  cristais, cogumelos, água) mostra o marcador de bloqueio e **não** altera a
+  rota em andamento. Os trilhos são apenas visuais: clicar sobre eles trata a
+  célula como piso livre.
 - Clicar em um inimigo enquanto ele se move ordena uma nova aproximação; cada
   clique gera no máximo uma tentativa de ataque quando o herói fica adjacente
   (respeitando a recarga de 0,6 s). Se o alvo morrer ou ficar inalcançável, a
@@ -141,9 +155,10 @@ python tools/import_gridwright.py \
 - **Carregamento** (`BootScene`): manifesto único de recursos, barra de
   progresso e mensagem de erro amigável, registro das animações.
 - **Dungeon isométrica** 25×19 células (tile 64×32) com 218 pisos, 257 paredes,
-  17 objetos de cenário originais (hoje 24 com o cenário Gridwright), 18 tochas
-  animadas com brilho, 4 lanternas, 8 trilhos, portal com brilho pulsante e
-  decalques (musgo, poça, rachadura, entulho, ossos, selo de saída).
+  26 objetos de cenário (incluindo os 7 do Gridwright e os móveis do pacote
+  Village Tavern), 18 tochas animadas com brilho, 4 lanternas, 8 trilhos, portal
+  com brilho pulsante e decalques (musgo, poça, rachadura, entulho, ossos, selo
+  de saída).
 - **Grade lógica separada da renderização**: `gridToWorld`, projeção inversa
   `worldToFractionalGrid`/`worldToGrid` e teste de losango.
 - **Colisão**: validação do mapa em tempo de carga (dimensões, símbolos,
@@ -288,10 +303,43 @@ clique, sombra e barra de vida.
   em `(3, 13)` e `(4, 13)`. A água usa a animação `prop_cavewater_flow`
   (4×64×64, 8 fps, quadros dessincronizados por célula). O baú e o carrinho são
   apenas visuais (sem loot ou interação); a água bloqueia o movimento.
-- **Estado do mapa**: 24 objetos no total (17 originais + 7 novos), 193 pisos
-  livres e todos alcançáveis; as patrulhas dos seis inimigos continuam válidas
-  e o selo de saída segue transitável. Sombras elípticas em `PROP_SHADOWS`;
-  todas as peças usam a âncora 2x do pacote alinhada ao centro do losango.
+- **Estado do mapa**: os 7 props do Gridwright seguem bloqueando o movimento (o
+  baú e o carrinho continuam apenas visuais). Com os móveis da taverna (abaixo),
+  o mapa tem 26 objetos no total (28 células bloqueadas) e 190 pisos livres,
+  todos alcançáveis; as patrulhas dos seis inimigos continuam válidas e o selo
+  de saída segue transitável. Sombras elípticas em `PROP_SHADOWS`; todas as
+  peças usam a âncora 2x do pacote alinhada ao centro do losango.
+
+### Mobiliário da taverna (pacote Village Tavern)
+
+- **Objetos derivados** do pacote *Village Tavern*
+  (`medieval_village_village_tavern_sprites_v1.0`, PtDesigns, **CC0 1.0**),
+  importados por `tools/import_tavern.py` a partir dos PNGs de `sprites/` (o
+  pacote bruto não é versionado):
+  - `01_oak_tavern_table.png` → `assets/objects/table.png` (mesa de carvalho);
+  - `02_wooden_bench.png` → `assets/objects/bench.png` (banco de madeira);
+  - `04_keg_rack.png` → `assets/objects/keg_rack.png` (suporte de barris);
+  - `21_storage_barrel.png` → `assets/objects/barrel.png` (barril de armazenamento).
+  Os sprites são recortados pela área opaca (remove a margem de 8 px do pacote),
+  reduzidos com Lanczos e têm os pixels de alfa quase nulo limpos para manter as
+  bordas nítidas. Créditos e licença em `assets/objects/CREDITS.md`.
+- **Substituições**: `prop_barrel` (42×56, origem `0,5, 50/56`) e `prop_table`
+  (112×95, origem `40/112, 59/95`) agora usam os sprites da taverna. O barril
+  continua com footprint 1×1 e mantém suas posições no mapa (por exemplo
+  `(2, 13)`, `(2, 8)` e `(15, 9)`); a mesa continua ocupando `(10, 8)` e
+  `(11, 8)` com `depthOffset = 1`.
+- **Novos props bloqueantes**:
+  - **Banco** (`bench`, 96×78, origem `32/96, 48/78`, rótulo **Banco**): footprint
+    de duas células em `(2, 16)` e `(3, 16)` no Salão de Entrada, com
+    `depthOffset = 1` e área de clique poligonal.
+  - **Suporte de barris** (`keg_rack`, 52×59, origem `0,5, 54/59`, rótulo
+    **Suporte de barris**): footprint 1×1 em `(3, 8)`, ao lado do barril da
+    Câmara do Portal, com área de clique retangular.
+  Ambos bloqueiam o movimento, exibem marcador de bloqueio e rótulo no HUD e têm
+  sombra própria em `PROP_SHADOWS`.
+- **Estado do mapa**: 26 objetos no total (28 células bloqueadas) e 190 pisos
+  livres, todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
+  inimigos continuam válidas e o selo de saída segue transitável.
 
 ### Inventário e equipamentos
 
@@ -354,8 +402,9 @@ clique, sombra e barra de vida.
   código em `tools/art/`; os sprites dos cinco novos inimigos são derivados dos
   pacotes de monstros de *elie automata*; os 60 ícones de itens vêm dos pacotes
   *Idylwild's Armory* (50) e *Weapons* (10); os objetos decorativos adicionais
-  vêm da amostra *Gridwright Isometric Dungeon & Caves - Free Sample v1.0* —
-  ver licenças abaixo.
+  vêm da amostra *Gridwright Isometric Dungeon & Caves - Free Sample v1.0*; a
+  mesa, o banco, o suporte de barris e o barril vêm do pacote *Village Tavern*
+  (PtDesigns, CC0) — ver licenças abaixo.
 - Para depuração, `?debug` na URL expõe `window.__GAME__`; sem o parâmetro não
   há variável global de jogo.
 
@@ -367,7 +416,7 @@ style.css                   estilos do HUD, barras, floaters, overlays e vinheta
 js/
   main.js                   inicialização do Phaser e do HUD
   config/                   dados e constantes centralizadas (sem regras)
-    assets.js               manifesto de texturas/spritesheets (inclui trilhos e Gridwright)
+    assets.js               manifesto de texturas/spritesheets (inclui trilhos, Gridwright e taverna)
     animations.js           definições e registro das animações (herói/inimigos/props)
     cameraConfig.js         parâmetros de câmera, zoom e limites
     combatConfig.js         atributos do herói, cooldowns e efeitos de combate
@@ -378,7 +427,7 @@ js/
     items.js                catálogo dos 60 itens (armaduras e armas), bônus e starter
     mapConfig.js            legenda dos símbolos, rótulos e variações
     movementConfig.js       duração do passo e FPS das animações
-    props.js                catálogo de objetos, trilhos (bitmask/origem) e helpers
+    props.js                catálogo de objetos (origem/área de clique), trilhos (bitmask/origem) e helpers
     sceneConfig.js          tochas/portal, sombras, oclusão, ambiência e campo de visão
   systems/                  lógica pura/testável (sem DOM; só câmera usa Phaser)
     isoMath.js              conversões grade ↔ mundo, losango, polígono
@@ -404,12 +453,13 @@ js/
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay
-tests/                      testes com node --test (155 testes)
+tests/                      testes com node --test (157 testes)
 assets/
   tiles/                    pisos, decalques e paredes (PNG originais)
-  objects/                  barril, caixote, pilar, pilar quebrado, mesa, suporte
-                            + trilhos, lanterna, baú, carrinho, estalagmite,
-                            cristais, cogumelos e água (Gridwright) + CREDITS.md
+  objects/                  mesa, banco, suporte de barris e barril (Village Tavern);
+                            caixote, pilar, pilar quebrado e tocha (originais);
+                            trilhos, lanterna, baú, carrinho, estalagmite, cristais,
+                            cogumelos e água (Gridwright) + CREDITS.md
   fx/                       tocha, chama, brilhos, marcadores, poeira, fundo,
                             faísca de impacto e barra de vida do inimigo
   characters/               hero_* e skeleton_* originais; *_idle/walk/attack/death
@@ -421,6 +471,7 @@ tools/                      geradores Python/Pillow da arte
   build_assets.py           executa os geradores originais (tiles, props, hero, skeleton, fx)
   import_enemies.py         gera as 20 spritesheets derivadas dos pacotes de monstros
   import_gridwright.py      gera os 22 assets derivados da amostra Gridwright
+  import_tavern.py          gera os 4 props derivados do pacote Village Tavern
   art/                      módulos de desenho (tiles, props, hero, enemy, comum)
 ```
 
@@ -435,23 +486,25 @@ tools/                      geradores Python/Pillow da arte
 - Legenda: `#` parede, `G` parede com grade, `P` parede com portal, `.` piso,
   `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída.
 - Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
-  da Grade e Cripta ligados por corredores; 24 objetos (7 bloqueiam células),
-  193 células livres, todas alcançáveis a partir do início `(4, 15)`. Os seis
+  da Grade e Cripta ligados por corredores; 26 objetos (28 células bloqueadas),
+  190 células livres, todas alcançáveis a partir do início `(4, 15)`. Os seis
   inimigos ocupam seis delas ao iniciar — `(20, 14)`, `(9, 2)`, `(13, 7)`,
   `(6, 9)`, `(22, 16)` e `(20, 4)` — e cada patrulha passa apenas por células de
   piso livres. Os 8 trilhos são overlay de piso não bloqueante e as 4 lanternas
   ficam em paredes simples com piso na face.
 - Profundidade: piso (`-1000`), decalques (`-900`) e trilhos (`-880`) em camadas
   fixas negativas; paredes, tochas/lanternas, objetos, inimigos (`4.8`), herói
-  (`5`) e barras de vida usam `(x + y) * 10 + camada`; mesa soma `+1` pela
-  célula mais à frente.
+  (`5`) e barras de vida usam `(x + y) * 10 + camada`; mesa e banco somam `+1`
+  pela célula mais à frente.
 - Paredes: imagem 64×88 com origem vertical `72/88`, posicionada no centro da
   célula (topo 56 px acima do losango). Tochas: ponto da face esquerda/direita
   a ±16 px em x e −28,4 px em y, com suporte 16×24, chama 4 quadros 12×18 e
   brilho aditivo 112×64. Lanternas: spritesheet animado 4×64×128 com origem
   `(0.5, 96/128)` no centro da parede +12 px em y. Objetos Gridwright seguem a
   âncora 2x do pacote sobre o centro do losango: 64×64 → origem `0,5`; trilhos
-  64×32 → `0`; estalagmite 64×96 → `64/96`; lanterna 64×128 → `96/128`.
+  64×32 → `0`; estalagmite 64×96 → `64/96`; lanterna 64×128 → `96/128`. Móveis da
+  taverna: mesa 112×95 → origem `(40/112, 59/95)`; banco 96×78 → `(32/96, 48/78)`;
+  barril 42×56 → `(0,5, 50/56)`; suporte de barris 52×59 → `(0,5, 54/59)`.
 
 ## Tecnologias e licenças
 
@@ -476,6 +529,12 @@ tools/                      geradores Python/Pillow da arte
   O pacote bruto não é distribuído: apenas os 22 arquivos derivados usados pelo
   jogo ficam em `assets/objects/`. Licença completa e créditos em
   `assets/objects/CREDITS.md`.
+- Móveis de cenário em `assets/objects/` (`table.png`, `bench.png`,
+  `keg_rack.png` e `barrel.png`): derivados do pacote **Village Tavern**
+  (`medieval_village_village_tavern_sprites_v1.0`), de **PtDesigns**, liberado em
+  **CC0 1.0 Universal** (uso pessoal/comercial, modificação e redistribuição
+  permitidos, sem atribuição obrigatória). O crédito é mantido em
+  `assets/objects/CREDITS.md`; o pacote bruto não é distribuído.
 - Sprites do herói e do esqueleto, tiles e efeitos restantes são originais e
   desenhados por código em `tools/art/`.
 - Python 3 + Pillow apenas para regerar arte; Node.js apenas para testes.
