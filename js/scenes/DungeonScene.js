@@ -18,6 +18,7 @@ import { COMBAT_CONFIG, HERO_COMBAT_STATS } from "../config/combatConfig.js";
 import {
   AMBIENCE_CONFIG,
   CELL_OCCLUSION,
+  FOG_OF_WAR_CONFIG,
   MARKER_CONFIG,
   PORTAL_LAYOUT,
   PROP_SHADOWS,
@@ -36,6 +37,11 @@ import {
 import { getGridWorldBounds, gridToWorld } from "../systems/isoMath.js";
 import { CameraController } from "../systems/cameraController.js";
 import { computeVisionOverlayLayout } from "../systems/visionOverlay.js";
+import {
+  CELL_VISIBILITY,
+  RoomVision,
+  applyVisibilityToTarget,
+} from "../systems/roomVisibility.js";
 import {
   SkeletonAI,
   AI_EVENTS,
@@ -125,6 +131,19 @@ export class DungeonScene extends Phaser.Scene {
      * conclusão por quadro mesmo com deltas grandes e turnos vazios encadeados.
      */
     this._stepCompletedThisFrame = false;
+
+    /** Visão restrita à sala atual + memória do mapa (criada em `create`). */
+    this.vision = null;
+    /** Ids dos inimigos vivos atualmente visíveis ao herói. */
+    this._visibleEnemyIds = new Set();
+    this._lastAppliedVisionRevision = -1;
+    /** Objetos de piso/decalque/trilho indexados por célula. */
+    this._terrainVisuals = new Map();
+    /** Grupos visuais de props (sombra + imagem/sprite) e suas células. */
+    this._propVisuals = [];
+    /** Células cobertas por cada objeto do mapa (para visibilidade de props). */
+    this._propCellsById = new Map();
+    this._routeVisionRevision = null;
   }
 
   /** @override */
@@ -174,6 +193,14 @@ export class DungeonScene extends Phaser.Scene {
     );
     this.sceneModel = buildSceneModel(this.map);
     this.pickables = sortPickablesByDepth(buildPickables(this.map));
+    this.vision = new RoomVision(this.map);
+    this._visibleEnemyIds = new Set();
+    this._lastAppliedVisionRevision = -1;
+    this._terrainVisuals = new Map();
+    this._propVisuals = [];
+    this._propCellsById = new Map(
+      this.map.objects.map((object) => [object.id, object.cells]),
+    );
     this.wallOccluders = [];
     this._wallOccluderByKey = new Map();
 
@@ -190,6 +217,7 @@ export class DungeonScene extends Phaser.Scene {
     this.hero = new Hero(this, this.movement);
     this.enemies = this.map.enemies.map((data) => this._createEnemy(data));
     this._createMarkers();
+    this._updateVisibility(true);
     this._updateWallOcclusion(1);
 
     // --- Câmera, entrada e HUD --------------------------------------------
@@ -212,7 +240,7 @@ export class DungeonScene extends Phaser.Scene {
       );
       this.hud.setHover("Mova o cursor sobre o mapa", null);
       this.hud.setStatus(
-        "Clique em um piso livre (cada passo é um turno) ou em um inimigo para atacar.",
+        "Clique em um piso livre (cada passo é um turno) ou em um inimigo para atacar. A visão alcança apenas a sala atual.",
         { tone: "info", durationMs: 4600 },
       );
     }
@@ -274,6 +302,7 @@ export class DungeonScene extends Phaser.Scene {
    * @private
    */
   _finishFrame(dtSeconds) {
+    this._updateVisibility();
     this._updateWallOcclusion(dtSeconds);
     this._syncRouteVisuals();
     this._syncVisionOverlay();
@@ -621,6 +650,8 @@ export class DungeonScene extends Phaser.Scene {
   _buildEnemyPickables() {
     const pickables = [];
     for (const enemy of this.enemies) {
+      // Inimigos fora da visão atual não podem ser apontados nem clicados.
+      if (!this._visibleEnemyIds.has(enemy.id)) continue;
       const pickable = enemy.entity.buildPickable();
       if (pickable) pickables.push(pickable);
     }
@@ -866,34 +897,60 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _createFloorAndDecals() {
-    // Pisos normais (sem alterações)
+    // Pisos normais
     for (const floor of this.sceneModel.floors) {
-      this.add.image(floor.x, floor.y, floor.texture).setDepth(floor.depth);
+      const image = this.add
+        .image(floor.x, floor.y, floor.texture)
+        .setDepth(floor.depth);
+      this._registerTerrainVisual(floor.tileX, floor.tileY, image);
     }
 
     // Decalques e água animada
     for (const decal of this.sceneModel.decals) {
       // Água da caverna
       if (decal.texture === "decal_cave_water") {
-        this.add
+        const sprite = this.add
           .sprite(decal.x, decal.y, decal.texture)
-          .setDepth(decal.depth)
-          .play("decal_cave_water_flow");
-
+          .setDepth(decal.depth);
+        sprite.play("decal_cave_water_flow");
+        this._registerTerrainVisual(decal.tileX, decal.tileY, sprite);
         continue;
       }
 
       // Outros decalques permanecem estáticos
-      this.add.image(decal.x, decal.y, decal.texture).setDepth(decal.depth);
+      const image = this.add
+        .image(decal.x, decal.y, decal.texture)
+        .setDepth(decal.depth);
+      this._registerTerrainVisual(decal.tileX, decal.tileY, image);
     }
 
-    // Trilhos (sem alterações)
+    // Trilhos (overlay de piso, sem colisão)
     for (const rail of this.sceneModel.rails) {
-      this.add
+      const image = this.add
         .image(rail.x, rail.y, rail.texture)
         .setOrigin(rail.originX, rail.originY)
         .setDepth(rail.depth);
+      this._registerTerrainVisual(rail.tileX, rail.tileY, image);
     }
+  }
+
+  /**
+   * Registra um elemento visual de piso/decalque/trilho na célula para que a
+   * visão restrita à sala possa ocultar ou escurecer a célula.
+   *
+   * @param {number} tileX
+   * @param {number} tileY
+   * @param {Phaser.GameObjects.GameObject} object
+   * @private
+   */
+  _registerTerrainVisual(tileX, tileY, object) {
+    const key = `${tileX},${tileY}`;
+    let entry = this._terrainVisuals.get(key);
+    if (!entry) {
+      entry = { tileX, tileY, items: [] };
+      this._terrainVisuals.set(key, entry);
+    }
+    entry.items.push({ object, baseAlpha: 1, tintable: true, shadow: false });
   }
 
   /** @private */
@@ -931,15 +988,29 @@ export class DungeonScene extends Phaser.Scene {
         repeat: -1,
         ease: "Sine.easeInOut",
       });
+      this._registerWallItem(
+        portal.tileX,
+        portal.tileY,
+        portal.depth,
+        0,
+        0,
+        glow,
+        portal.alpha,
+        { glow: true },
+      );
     }
   }
 
   /** @private */
   _createProps() {
     for (const prop of this.sceneModel.props) {
+      const cells = this._propCellsById.get(prop.id) ?? [
+        { x: prop.tileX, y: prop.tileY },
+      ];
+      const group = { cells, items: [] };
       const shadow = PROP_SHADOWS[prop.type];
       if (shadow) {
-        this.add
+        const ellipse = this.add
           .ellipse(
             prop.x + (shadow.offsetX ?? 0),
             prop.y + shadow.offsetY,
@@ -949,6 +1020,12 @@ export class DungeonScene extends Phaser.Scene {
             shadow.alpha,
           )
           .setDepth(prop.depth - 0.3);
+        group.items.push({
+          object: ellipse,
+          baseAlpha: 1,
+          tintable: false,
+          shadow: true,
+        });
       }
 
       if (prop.animation) {
@@ -959,13 +1036,27 @@ export class DungeonScene extends Phaser.Scene {
         sprite.play(prop.animation);
         // Dessincroniza células vizinhas para a água não pulsar em bloco.
         sprite.anims.setProgress(((prop.tileX + prop.tileY) * 0.23) % 1);
+        group.items.push({
+          object: sprite,
+          baseAlpha: 1,
+          tintable: true,
+          shadow: false,
+        });
+        this._propVisuals.push(group);
         continue;
       }
 
-      this.add
+      const image = this.add
         .image(prop.x, prop.y, prop.texture)
         .setOrigin(prop.originX, prop.originY)
         .setDepth(prop.depth);
+      group.items.push({
+        object: image,
+        baseAlpha: 1,
+        tintable: true,
+        shadow: false,
+      });
+      this._propVisuals.push(group);
     }
   }
 
@@ -1152,6 +1243,8 @@ export class DungeonScene extends Phaser.Scene {
     let entry = this._wallOccluderByKey.get(key);
     if (!entry) {
       entry = {
+        tileX,
+        tileY,
         depth,
         bounds: {
           left: x - CELL_OCCLUSION.wallHalfWidth,
@@ -1162,6 +1255,7 @@ export class DungeonScene extends Phaser.Scene {
         items: [],
         glowItems: [],
         alpha: 1,
+        visibility: CELL_VISIBILITY.UNSEEN,
       };
       this._wallOccluderByKey.set(key, entry);
       this.wallOccluders.push(entry);
@@ -1171,9 +1265,134 @@ export class DungeonScene extends Phaser.Scene {
     else entry.items.push(item);
   }
 
+  // ---------------------------------------------------------------------------
+  // Visão restrita à sala atual + memória do mapa (estilo Stoneshard)
+  // ---------------------------------------------------------------------------
+
+  /** Célula arredondada atual do herói para a visão. @private */
+  _heroVisionCell() {
+    const position = this.movement.position;
+    return { x: Math.round(position.x), y: Math.round(position.y) };
+  }
+
+  /**
+   * Atualiza a visão do herói e sincroniza o cenário: esconde células nunca
+   * reveladas, escurece a memória do mapa e oculta inimigos fora da visão.
+   * O trabalho pesado de células só roda quando a célula do herói muda.
+   *
+   * @param {boolean} [force=false] Reaplica o estado visual mesmo sem mudança.
+   * @private
+   */
+  _updateVisibility(force = false) {
+    if (!this.vision) return;
+    const origin = this._heroVisionCell();
+    const changed = this.vision.update(origin);
+    if (
+      changed ||
+      force ||
+      this.vision.revision !== this._lastAppliedVisionRevision
+    ) {
+      this._applyCellVisibility();
+      this._lastAppliedVisionRevision = this.vision.revision;
+    }
+    this._syncEnemyVisibility();
+  }
+
+  /**
+   * Aplica o estado de visão a pisos, decalques, trilhos, props e paredes.
+   * @private
+   */
+  _applyCellVisibility() {
+    if (!this.vision) return;
+    for (const entry of this._terrainVisuals.values()) {
+      const state = this.vision.stateAt(entry.tileX, entry.tileY);
+      for (const item of entry.items) this._applyVisibilityToItem(item, state);
+    }
+
+    for (const entry of this._propVisuals) {
+      let visible = false;
+      let explored = false;
+      for (const cell of entry.cells) {
+        const state = this.vision.stateAt(cell.x, cell.y);
+        if (state === CELL_VISIBILITY.VISIBLE) {
+          visible = true;
+          break;
+        }
+        if (state === CELL_VISIBILITY.EXPLORED) explored = true;
+      }
+      const state = visible
+        ? CELL_VISIBILITY.VISIBLE
+        : explored
+          ? CELL_VISIBILITY.EXPLORED
+          : CELL_VISIBILITY.UNSEEN;
+      for (const item of entry.items) this._applyVisibilityToItem(item, state);
+    }
+
+    for (const entry of this.wallOccluders) {
+      const state = this.vision.stateAt(entry.tileX, entry.tileY);
+      entry.visibility = state;
+      if (state === CELL_VISIBILITY.EXPLORED) {
+        for (const item of entry.items) {
+          item.object.setTint(FOG_OF_WAR_CONFIG.exploredTint);
+        }
+      } else if (state === CELL_VISIBILITY.VISIBLE) {
+        for (const item of entry.items) item.object.clearTint();
+      }
+    }
+  }
+
+  /**
+   * @param {{object: Phaser.GameObjects.GameObject, baseAlpha: number, tintable: boolean, shadow: boolean}} item
+   * @param {'visible' | 'explored' | 'unseen'} state
+   * @private
+   */
+  _applyVisibilityToItem(item, state) {
+    const object = item.object;
+    if (state === CELL_VISIBILITY.UNSEEN) {
+      object.setVisible(false);
+      return;
+    }
+    object.setVisible(true);
+    if (state === CELL_VISIBILITY.EXPLORED) {
+      const factor = item.shadow
+        ? FOG_OF_WAR_CONFIG.exploredShadowAlpha
+        : FOG_OF_WAR_CONFIG.exploredAlpha;
+      object.setAlpha((item.baseAlpha ?? 1) * factor);
+      if (item.tintable && typeof object.setTint === "function") {
+        object.setTint(FOG_OF_WAR_CONFIG.exploredTint);
+      }
+      return;
+    }
+    object.setAlpha(item.baseAlpha ?? 1);
+    if (item.tintable && typeof object.clearTint === "function") {
+      object.clearTint();
+    }
+  }
+
+  /**
+   * Mostra ou esconde cada inimigo conforme a célula interpolada em que ele
+   * está; apenas inimigos vivos e visíveis podem ser clicados/destacados.
+   * @private
+   */
+  _syncEnemyVisibility() {
+    if (!this.vision) return;
+    const visibleIds = new Set();
+    for (const enemy of this.enemies) {
+      const position = enemy.ai.movement.position;
+      const cellX = Math.round(position.x);
+      const cellY = Math.round(position.y);
+      const visible =
+        this.vision.stateAt(cellX, cellY) === CELL_VISIBILITY.VISIBLE;
+      enemy.entity.setWorldVisible(visible);
+      if (visible && enemy.ai.alive) visibleIds.add(enemy.id);
+    }
+    this._visibleEnemyIds = visibleIds;
+  }
+
   /**
    * Ajusta suavemente a opacidade das paredes que estão à frente do herói e
-   * cuja silhueta se sobrepõe à dele.
+   * cuja silhueta se sobrepõe à dele. Paredes fora da visão ficam ocultas e
+   * paredes em memória ficam escuras (sem brilho de tocha/portal).
    *
    * @param {number} dtSeconds Tempo decorrido em segundos.
    * @private
@@ -1193,17 +1412,33 @@ export class DungeonScene extends Phaser.Scene {
     const smoothing = 1 - Math.exp(-CELL_OCCLUSION.transitionSpeed * dt);
 
     for (const entry of this.wallOccluders) {
+      const state = entry.visibility ?? CELL_VISIBILITY.UNSEEN;
+      if (state === CELL_VISIBILITY.UNSEEN) {
+        for (const item of entry.items) item.object.setVisible(false);
+        for (const item of entry.glowItems) item.object.setVisible(false);
+        continue;
+      }
+      if (state === CELL_VISIBILITY.EXPLORED) {
+        for (const item of entry.items) {
+          item.object.setVisible(true);
+          item.object.setAlpha(item.baseAlpha * FOG_OF_WAR_CONFIG.exploredAlpha);
+        }
+        for (const item of entry.glowItems) item.object.setVisible(false);
+        continue;
+      }
+
       const occluded =
         entry.depth > heroDepth && this._rectsOverlap(entry.bounds, heroRect);
       const target = occluded ? CELL_OCCLUSION.fadedAlpha : 1;
-      if (Math.abs(target - entry.alpha) < 1e-4) continue;
-
-      entry.alpha =
-        Math.abs(target - entry.alpha) < 0.004
-          ? target
-          : entry.alpha + (target - entry.alpha) * smoothing;
+      if (Math.abs(target - entry.alpha) >= 1e-4) {
+        entry.alpha =
+          Math.abs(target - entry.alpha) < 0.004
+            ? target
+            : entry.alpha + (target - entry.alpha) * smoothing;
+      }
 
       for (const item of entry.items) {
+        item.object.setVisible(true);
         item.object.setAlpha(item.baseAlpha * entry.alpha);
       }
       const glowVisible = entry.alpha > 0.96;
@@ -1294,13 +1529,14 @@ export class DungeonScene extends Phaser.Scene {
     if (this.defeated) return;
 
     const world = this._worldPointFromPointer(pointer);
-    const target = resolvePointerTarget(
+    const rawTarget = resolvePointerTarget(
       this.map,
       world.x,
       world.y,
       this.pickables,
       this._buildEnemyPickables(),
     );
+    const target = applyVisibilityToTarget(rawTarget, this.vision);
 
     const decision = resolveCommandRequest({
       phase: this.turnPhase,
@@ -1310,6 +1546,7 @@ export class DungeonScene extends Phaser.Scene {
     if (decision === COMMAND_REQUEST_DECISIONS.IGNORE) return;
 
     if (target.kind === "enemy") {
+      if (target.hidden) return;
       const enemy = this._findEnemy(target.enemyId);
       if (!enemy || !enemy.ai.alive) return;
       if (decision === COMMAND_REQUEST_DECISIONS.QUEUE) {
@@ -1329,7 +1566,9 @@ export class DungeonScene extends Phaser.Scene {
     if (target.kind === "blocked") {
       this._showBlockedMarker(target.cell.x, target.cell.y);
       this.hud?.setStatus(
-        `Caminho bloqueado: ${target.label} em ${formatCell(target.cell)}.`,
+        target.hidden
+          ? `Escuridão em ${formatCell(target.cell)} — não é possível seguir.`
+          : `Caminho bloqueado: ${target.label} em ${formatCell(target.cell)}.`,
         { tone: "warn" },
       );
       return;
@@ -1519,10 +1758,14 @@ export class DungeonScene extends Phaser.Scene {
         });
         break;
       case MOVE_STATUS.BLOCKED: {
-        const info = describeCell(this.map, cell.x, cell.y);
+        const hidden =
+          this.vision?.stateAt(cell.x, cell.y) === CELL_VISIBILITY.UNSEEN;
+        const info = hidden ? null : describeCell(this.map, cell.x, cell.y);
         this._showBlockedMarker(cell.x, cell.y);
         this.hud?.setStatus(
-          `Caminho bloqueado: ${info.label} em ${formatCell(cell)}.`,
+          hidden
+            ? `Escuridão em ${formatCell(cell)} — não é possível seguir.`
+            : `Caminho bloqueado: ${info.label} em ${formatCell(cell)}.`,
           { tone: "warn" },
         );
         break;
@@ -1543,20 +1786,24 @@ export class DungeonScene extends Phaser.Scene {
   _onPointerMove(pointer) {
     if (this.inventoryOpen) return;
     const world = this._worldPointFromPointer(pointer);
-    const target = resolvePointerTarget(
+    const rawTarget = resolvePointerTarget(
       this.map,
       world.x,
       world.y,
       this.pickables,
       this._buildEnemyPickables(),
     );
+    const target = applyVisibilityToTarget(rawTarget, this.vision);
     if (target.kind === "outside") {
       this._hideCursor();
       this.hud?.setHover("Fora do mapa", null);
       return;
     }
     this._setCursor(target.cell.x, target.cell.y);
-    this.hud?.setHover(target.label, target.cell);
+    this.hud?.setHover(
+      target.kind === "enemy" && target.hidden ? "Escuridão" : target.label,
+      target.cell,
+    );
   }
 
   /** @private */
@@ -1875,8 +2122,15 @@ export class DungeonScene extends Phaser.Scene {
   _syncRouteVisuals() {
     const cells = this.movement.isMoving ? this.movement.remainingCells : [];
     const signature = cells.map((cell) => `${cell.x},${cell.y}`).join("|");
-    if (signature === this._routeSignature) return;
+    const visionRevision = this.vision?.revision ?? 0;
+    if (
+      signature === this._routeSignature &&
+      visionRevision === this._routeVisionRevision
+    ) {
+      return;
+    }
     this._routeSignature = signature;
+    this._routeVisionRevision = visionRevision;
 
     for (const dot of this.routeDots) dot.destroy();
     this.routeDots = [];
@@ -1890,7 +2144,14 @@ export class DungeonScene extends Phaser.Scene {
     const lastSignature = `${last.x},${last.y}`;
     if (this._targetSignature !== lastSignature) this._setTargetMarker(last);
 
-    const visible = cells.slice(0, MARKER_CONFIG.maxPathDots);
+    // Pontinhos de rota só aparecem em células já reveladas (não entregam o
+    // traçado de corredores ainda desconhecidos no escuro).
+    const revealed = cells.filter(
+      (cell) =>
+        !this.vision ||
+        this.vision.stateAt(cell.x, cell.y) !== CELL_VISIBILITY.UNSEEN,
+    );
+    const visible = revealed.slice(0, MARKER_CONFIG.maxPathDots);
     for (const cell of visible) {
       const world = gridToWorld(cell.x, cell.y);
       const dot = this.add
@@ -1905,6 +2166,7 @@ export class DungeonScene extends Phaser.Scene {
   _resetRouteVisuals() {
     this._routeSignature = null;
     this._targetSignature = null;
+    this._routeVisionRevision = null;
     this._syncRouteVisuals();
   }
 
@@ -1916,15 +2178,19 @@ export class DungeonScene extends Phaser.Scene {
    * @private
    */
   _featuredEnemy() {
+    // O painel nunca revela inimigos fora da visão atual do herói.
+    const visibleAlive = this.enemies.filter(
+      (enemy) => enemy.ai.alive && this._visibleEnemyIds.has(enemy.id),
+    );
+    if (visibleAlive.length === 0) return null;
+
     const targetId = this.heroCombat?.targetId ?? null;
     if (targetId !== null) {
-      const target = this._findEnemy(targetId);
-      if (target?.ai.alive) return target;
+      const target = visibleAlive.find((enemy) => enemy.id === targetId);
+      if (target) return target;
     }
-    const alive = this.enemies.filter((enemy) => enemy.ai.alive);
-    if (alive.length === 0) return this.enemies[0] ?? null;
 
-    const engaged = alive.find(
+    const engaged = visibleAlive.find(
       (enemy) =>
         enemy.ai.state === AI_STATES.ALERT ||
         enemy.ai.state === AI_STATES.CHASE ||
@@ -1933,9 +2199,9 @@ export class DungeonScene extends Phaser.Scene {
     if (engaged) return engaged;
 
     const heroCell = this._heroTurnCell();
-    let nearest = alive[0];
+    let nearest = visibleAlive[0];
     let bestDistance = Infinity;
-    for (const enemy of alive) {
+    for (const enemy of visibleAlive) {
       const distance =
         Math.abs(enemy.ai.cell.x - heroCell.x) +
         Math.abs(enemy.ai.cell.y - heroCell.y);
@@ -1978,6 +2244,10 @@ export class DungeonScene extends Phaser.Scene {
           `${enemy.id}:${enemy.stats.hp}:${enemy.ai.state}:${enemy.ai.alive ? 1 : 0}`,
       )
       .join(",");
+    const visibleEnemyKey = this.enemies
+      .filter((enemy) => this._visibleEnemyIds.has(enemy.id))
+      .map((enemy) => enemy.id)
+      .join(",");
     const snapshot = [
       displayCell.x,
       displayCell.y,
@@ -1993,6 +2263,7 @@ export class DungeonScene extends Phaser.Scene {
       this.heroStats?.def ?? 0,
       this.heroStats?.eva ?? 0,
       enemySummary,
+      visibleEnemyKey,
     ].join("|");
 
     if (force || snapshot !== this._lastHudSnapshot) {
@@ -2072,6 +2343,13 @@ export class DungeonScene extends Phaser.Scene {
     this.cameraController?.destroy();
     this.routeDots = [];
     this.enemies = [];
+    this.vision = null;
+    this._visibleEnemyIds = new Set();
+    this._lastAppliedVisionRevision = -1;
+    this._terrainVisuals.clear();
+    this._propVisuals = [];
+    this._propCellsById.clear();
+    this._routeVisionRevision = null;
     this.turnPhase = TURN_PHASES.HERO;
     this._worldTurnHoldMs = 0;
     this.waitQueued = false;

@@ -176,17 +176,32 @@ export const AMBIENCE_CONFIG = Object.freeze({
  */
 export const HERO_FIELD_OF_VIEW = Object.freeze({
   /** Raio totalmente claro ao redor do herói, em células. */
-  innerRadiusCells: 2.5,
+  innerRadiusCells: 3.0,
   /** Raio intermediário da penumbra, em células. */
-  midRadiusCells: 4.0,
+  midRadiusCells: 5.0,
   /** Raio em que a escuridão atinge a opacidade máxima, em células. */
-  outerRadiusCells: 6.0,
+  outerRadiusCells: 8.0,
   /** Opacidade da penumbra no raio intermediário (0..1). */
-  midOpacity: 0.46,
+  midOpacity: 0.32,
   /** Opacidade máxima nas bordas (0..1). */
-  maxOpacity: 0.93,
+  maxOpacity: 0.74,
   /** Ajuste vertical do centro do clarão em relação aos pés do sprite (px do mundo). */
   focusOffsetY: -28,
   /** Distância no mundo de um passo ortogonal da grade (ex.: (1,0) → (32, 16)). */
   worldPixelsPerCell: Math.hypot(HALF_TILE_WIDTH, HALF_TILE_HEIGHT),
+});
+
+/**
+ * Aparência da visão restrita à sala (estilo Stoneshard). Células nunca
+ * reveladas ficam ocultas (mostrando o fundo escuro); células já exploradas
+ * continuam visíveis, porém escurecidas e com tom azulado (memória do mapa).
+ * Inimigos só aparecem quando estão na parte atualmente visível.
+ */
+export const FOG_OF_WAR_CONFIG = Object.freeze({
+  /** Tinta multiplicativa aplicada a pisos, paredes, props e decalques em memória. */
+  exploredTint: 0x4a5370,
+  /** Opacidade de paredes/props/decalques na memória do mapa (0..1). */
+  exploredAlpha: 0.94,
+  /** Opacidade relativa das sombras de props na memória do mapa (0..1). */
+  exploredShadowAlpha: 0.45,
 });

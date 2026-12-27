@@ -65,8 +65,13 @@ export class DungeonMap {
     this.lanterns = [];
     this.enemies = [];
     this.exit = null;
+    this.rooms = [];
+    this._roomByCell = new Map();
+    this._roomTiles = new Map();
+    this._roomById = new Map();
 
     this._parseTiles(data.layout);
+    this._resolveRooms(data.rooms ?? null);
     this._resolveRails(data.rails ?? []);
     this._placeObjects(data.objects ?? []);
     this._resolveTorches(data.torches ?? []);
@@ -119,6 +124,83 @@ export class DungeonMap {
         this.tiles.push(tile);
       }
       this._grid.push(gridRow);
+    }
+  }
+
+  /**
+   * Valida a partição opcional de salas/corredores usada pela visão do herói.
+   *
+   * Cada célula de piso deve pertencer a exatamente uma sala; retângulos de
+   * salas não podem cobrir paredes, sair do mapa ou se sobrepor. Quando o mapa
+   * não declara `rooms`, a visão do herói usa um único ambiente derivado de
+   * todos os pisos (ver `roomVisibility.js`).
+   *
+   * @param {Array<{id: string, name?: string, rects: Array<{x: number, y: number, w: number, h: number}>}> | null} rooms
+   * @private
+   */
+  _resolveRooms(rooms) {
+    if (rooms === null || rooms === undefined) return;
+    if (!Array.isArray(rooms)) {
+      throw new Error('DungeonMap: "rooms" deve ser uma lista.');
+    }
+    rooms.forEach((room, index) => {
+      if (!room || typeof room.id !== 'string' || room.id.trim().length === 0) {
+        throw new Error(`DungeonMap: sala sem id válido (índice ${index}).`);
+      }
+      if (this._roomById.has(room.id)) {
+        throw new Error(`DungeonMap: sala duplicada "${room.id}".`);
+      }
+      if (!Array.isArray(room.rects) || room.rects.length === 0) {
+        throw new Error(`DungeonMap: a sala "${room.id}" precisa declarar ao menos um retângulo.`);
+      }
+      const tiles = [];
+      const rects = room.rects.map((rect, rectIndex) => {
+        const valid =
+          rect &&
+          Number.isInteger(rect.x) &&
+          Number.isInteger(rect.y) &&
+          Number.isInteger(rect.w) &&
+          Number.isInteger(rect.h) &&
+          rect.w > 0 &&
+          rect.h > 0;
+        if (!valid) {
+          throw new Error(`DungeonMap: retângulo inválido (${rectIndex}) na sala "${room.id}".`);
+        }
+        for (let y = rect.y; y < rect.y + rect.h; y += 1) {
+          for (let x = rect.x; x < rect.x + rect.w; x += 1) {
+            const tile = this.getTile(x, y);
+            if (!tile) {
+              throw new Error(`DungeonMap: a sala "${room.id}" sai do mapa em (${x}, ${y}).`);
+            }
+            if (tile.type !== 'floor') {
+              throw new Error(`DungeonMap: a sala "${room.id}" cobre uma parede em (${x}, ${y}).`);
+            }
+            const key = cellKey(x, y);
+            if (this._roomByCell.has(key)) {
+              throw new Error(
+                `DungeonMap: salas sobrepostas em (${x}, ${y}) ("${this._roomByCell.get(key)}" e "${room.id}").`,
+              );
+            }
+            this._roomByCell.set(key, room.id);
+            tiles.push(tile);
+          }
+        }
+        return Object.freeze({ x: rect.x, y: rect.y, w: rect.w, h: rect.h });
+      });
+      const resolved = Object.freeze({
+        id: room.id,
+        name: typeof room.name === 'string' && room.name.trim().length > 0 ? room.name : room.id,
+        rects: Object.freeze(rects),
+      });
+      this.rooms.push(resolved);
+      this._roomById.set(room.id, resolved);
+      this._roomTiles.set(room.id, Object.freeze(tiles));
+    });
+
+    for (const tile of this.tiles) {
+      if (tile.type === 'floor' && !this._roomByCell.has(cellKey(tile.x, tile.y))) {
+        throw new Error(`DungeonMap: piso em (${tile.x}, ${tile.y}) fora de qualquer sala.`);
+      }
     }
   }
 
@@ -396,6 +478,40 @@ export class DungeonMap {
     Object.freeze(this.torches);
     Object.freeze(this.lanterns);
     Object.freeze(this.enemies);
+    Object.freeze(this.rooms);
+  }
+
+  /**
+   * Identificador da sala que contém a célula (ou null para paredes, células
+   * fora do mapa ou mapas sem partição explícita).
+   *
+   * @param {number} x Coluna.
+   * @param {number} y Linha.
+   * @returns {string | null}
+   */
+  getRoomId(x, y) {
+    if (!this.inBounds(x, y)) return null;
+    return this._roomByCell.get(cellKey(x, y)) ?? null;
+  }
+
+  /**
+   * Retângulos e metadados de uma sala pelo id.
+   *
+   * @param {string} roomId
+   * @returns {{id: string, name: string, rects: Array<{x: number, y: number, w: number, h: number}>} | null}
+   */
+  getRoom(roomId) {
+    return this._roomById.get(roomId) ?? null;
+  }
+
+  /**
+   * Tiles de piso pertencentes a uma sala (lista congelada) ou null.
+   *
+   * @param {string} roomId
+   * @returns {ReadonlyArray<object> | null}
+   */
+  getRoomTiles(roomId) {
+    return this._roomTiles.get(roomId) ?? null;
   }
 
   /**

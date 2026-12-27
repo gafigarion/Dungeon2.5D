@@ -38,6 +38,10 @@ export class Enemy {
     this._attackTimer = 0;
     this._flashToken = 0;
     this._deadVisual = false;
+    /** false quando a visão do herói não alcança a célula atual do inimigo. */
+    this._worldVisible = true;
+    /** true depois que o fade do corpo terminou (não deve reaparecer). */
+    this._corpseHidden = false;
 
     const startWorld = gridToWorld(ai.movement.position.x, ai.movement.position.y);
     const shadowConfig = definition.shadow;
@@ -91,6 +95,20 @@ export class Enemy {
   setStats(stats) {
     this.stats = stats;
     this._refreshHpBar();
+  }
+
+  /**
+   * Mostra ou esconde o inimigo conforme a visão do herói. Corpo, sombra e
+   * barra de vida só aparecem quando a célula atual está visível; o estado
+   * lógico, a IA e o combate não são alterados.
+   *
+   * @param {boolean} visible
+   */
+  setWorldVisible(visible) {
+    const next = Boolean(visible);
+    if (next === this._worldVisible) return;
+    this._worldVisible = next;
+    this._applyWorldVisibility();
   }
 
   /**
@@ -191,8 +209,8 @@ export class Enemy {
         duration: COMBAT_CONFIG.enemyCorpseFadeMs,
         ease: 'Quad.easeIn',
         onComplete: () => {
-          this.sprite.setVisible(false);
-          this.shadow.setVisible(false);
+          this._corpseHidden = true;
+          this._applyWorldVisibility();
         },
       });
     });
@@ -238,13 +256,21 @@ export class Enemy {
   _refreshHpBar() {
     const hpBar = this.definition.hpBar;
     const fraction = hpFraction(this.stats);
-    const visible = this.alive && fraction > 0;
+    const visible = this._worldVisible && !this._corpseHidden && this.alive && fraction > 0;
     this.hpBarFill.setVisible(visible);
     this.hpBarFill.setScale(Math.max(0, fraction), 1);
-    this.hpBarBg.setVisible(this.alive);
+    this.hpBarBg.setVisible(this._worldVisible && !this._corpseHidden && this.alive);
     if (visible) {
       const color = fraction <= hpBar.lowThreshold ? hpBar.lowColor : hpBar.highColor;
       this.hpBarFill.setTint(color);
     }
+  }
+
+  /** Aplica visibilidade do corpo/sombra/barra respeitando morte e fade. @private */
+  _applyWorldVisibility() {
+    const showBody = this._worldVisible && !this._corpseHidden;
+    this.sprite.setVisible(showBody);
+    this.shadow.setVisible(showBody);
+    this._refreshHpBar();
   }
 }

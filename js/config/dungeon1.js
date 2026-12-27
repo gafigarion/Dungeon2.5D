@@ -39,6 +39,87 @@ export const DUNGEON_ONE = Object.freeze({
     "#.......#................", // 17
     "#........................", // 18
   ]),
+  /**
+   * Salas e corredores usados pela visão do herói (estilo Stoneshard): cada
+   * célula de piso pertence a exatamente uma sala; paredes não pertencem a
+   * salas e são exibidas como contorno das salas visíveis.
+   *
+   * `rects` usa coordenadas base 0 com largura/altura em células
+   * (`x..x+w-1`, `y..y+h-1`). Os corredores longos foram divididos em trechos
+   * para que a revelação do mapa aconteça aos poucos, sem iluminar o mapa
+   * inteiro de uma vez.
+   */
+  rooms: Object.freeze([
+    Object.freeze({
+      id: "entrada",
+      name: "Salão de Entrada",
+      rects: Object.freeze([Object.freeze({ x: 1, y: 13, w: 7, h: 6 })]),
+    }),
+    Object.freeze({
+      id: "camara_portal",
+      name: "Câmara do Portal",
+      rects: Object.freeze([
+        Object.freeze({ x: 2, y: 6, w: 5, h: 4 }),
+        Object.freeze({ x: 7, y: 8, w: 1, h: 1 }),
+      ]),
+    }),
+    Object.freeze({
+      id: "salao_principal",
+      name: "Salão Principal",
+      rects: Object.freeze([
+        Object.freeze({ x: 8, y: 7, w: 8, h: 5 }),
+        Object.freeze({ x: 16, y: 7, w: 1, h: 1 }),
+        Object.freeze({ x: 16, y: 11, w: 1, h: 1 }),
+      ]),
+    }),
+    Object.freeze({
+      id: "salao_da_grade",
+      name: "Sala da Grade",
+      rects: Object.freeze([Object.freeze({ x: 17, y: 4, w: 5, h: 4 })]),
+    }),
+    Object.freeze({
+      id: "cripta",
+      name: "Cripta",
+      rects: Object.freeze([
+        Object.freeze({ x: 16, y: 12, w: 9, h: 1 }),
+        Object.freeze({ x: 17, y: 13, w: 8, h: 6 }),
+      ]),
+    }),
+    Object.freeze({
+      id: "camara_sul",
+      name: "Câmara Sul",
+      rects: Object.freeze([
+        Object.freeze({ x: 9, y: 13, w: 7, h: 3 }),
+        Object.freeze({ x: 12, y: 16, w: 1, h: 1 }),
+      ]),
+    }),
+    Object.freeze({
+      id: "corredor_sul",
+      name: "Corredor Sul",
+      rects: Object.freeze([
+        Object.freeze({ x: 9, y: 17, w: 8, h: 1 }),
+        Object.freeze({ x: 8, y: 18, w: 9, h: 1 }),
+      ]),
+    }),
+    Object.freeze({
+      id: "corredor_norte",
+      name: "Corredor Norte",
+      rects: Object.freeze([
+        Object.freeze({ x: 1, y: 1, w: 11, h: 3 }),
+        Object.freeze({ x: 10, y: 4, w: 2, h: 3 }),
+      ]),
+    }),
+    Object.freeze({
+      id: "corredor_nordeste",
+      name: "Corredor Nordeste",
+      rects: Object.freeze([Object.freeze({ x: 12, y: 1, w: 13, h: 2 })]),
+    }),
+    Object.freeze({
+      id: "corredor_leste",
+      name: "Corredor Leste",
+      rects: Object.freeze([Object.freeze({ x: 24, y: 3, w: 1, h: 9 })]),
+    }),
+  ]),
   objects: Object.freeze([
     // Salão de Entrada
     Object.freeze({ type: "barrel", x: 2, y: 13 }),
