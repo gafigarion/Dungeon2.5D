@@ -33,7 +33,7 @@ export const DUNGEON_ONE = Object.freeze({
     "########.....%...#######.", // 11
     "################...b..r..", // 12
     "#,..,...#.......#........", // 13
-    "#.......#.......#..%.....", // 14
+    "#...ww..#.......#..%.....", // 14
     "#.....%.#.......#........", // 15
     "#..~...b####.####~,r..b..", // 16
     "#.......#................", // 17
@@ -43,9 +43,6 @@ export const DUNGEON_ONE = Object.freeze({
     // Salão de Entrada
     Object.freeze({ type: "barrel", x: 2, y: 13 }),
     Object.freeze({ type: "crate", x: 7, y: 15 }),
-    Object.freeze({ type: "bench", x: 2, y: 16 }),
-    Object.freeze({ type: "cave_water", x: 3, y: 13 }),
-    Object.freeze({ type: "cave_water", x: 4, y: 13 }),
     Object.freeze({ type: "crystals_violet", x: 5, y: 13 }),
     Object.freeze({ type: "glowing_mushrooms", x: 5, y: 14 }),
     // Câmara do Portal

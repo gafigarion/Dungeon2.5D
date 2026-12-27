@@ -7,9 +7,9 @@
  * chaves seguem `<tipo>_<estado>_<direção>` e as texturas `<tipo>_<estado>`.
  */
 
-import { DIRECTION_ORDER, rowForDirection } from '../systems/directions.js';
-import { MOVEMENT_CONFIG } from './movementConfig.js';
-import { ENEMY_ANIMATION_STATES, ENEMY_TYPES } from './enemyConfig.js';
+import { DIRECTION_ORDER, rowForDirection } from "../systems/directions.js";
+import { MOVEMENT_CONFIG } from "./movementConfig.js";
+import { ENEMY_ANIMATION_STATES, ENEMY_TYPES } from "./enemyConfig.js";
 
 export const HERO_IDLE_FRAME_COUNT = 4;
 export const HERO_WALK_FRAME_COUNT = 6;
@@ -63,7 +63,7 @@ export function enemyAnimationKey(typeId, state, direction) {
  * @returns {string}
  */
 export function skeletonAnimationKey(state, direction) {
-  return enemyAnimationKey('skeleton', state, direction);
+  return enemyAnimationKey("skeleton", state, direction);
 }
 
 /**
@@ -80,8 +80,8 @@ export function buildAnimationDefinitions() {
 
     const heroIdleStart = row * HERO_IDLE_FRAME_COUNT;
     definitions.push({
-      key: heroAnimationKey('idle', direction),
-      texture: 'hero_idle',
+      key: heroAnimationKey("idle", direction),
+      texture: "hero_idle",
       start: heroIdleStart,
       end: heroIdleStart + HERO_IDLE_FRAME_COUNT - 1,
       frameRate: MOVEMENT_CONFIG.idleFrameRate,
@@ -90,8 +90,8 @@ export function buildAnimationDefinitions() {
 
     const heroWalkStart = row * HERO_WALK_FRAME_COUNT;
     definitions.push({
-      key: heroAnimationKey('walk', direction),
-      texture: 'hero_walk',
+      key: heroAnimationKey("walk", direction),
+      texture: "hero_walk",
       start: heroWalkStart,
       end: heroWalkStart + HERO_WALK_FRAME_COUNT - 1,
       frameRate: MOVEMENT_CONFIG.walkFrameRate,
@@ -100,8 +100,8 @@ export function buildAnimationDefinitions() {
 
     const heroAttackStart = row * HERO_ATTACK_FRAME_COUNT;
     definitions.push({
-      key: heroAnimationKey('attack', direction),
-      texture: 'hero_attack',
+      key: heroAnimationKey("attack", direction),
+      texture: "hero_attack",
       start: heroAttackStart,
       end: heroAttackStart + HERO_ATTACK_FRAME_COUNT - 1,
       frameRate: HERO_ATTACK_FRAME_RATE,
@@ -110,8 +110,8 @@ export function buildAnimationDefinitions() {
 
     const heroKneelStart = row * HERO_KNEEL_FRAME_COUNT;
     definitions.push({
-      key: heroAnimationKey('kneel', direction),
-      texture: 'hero_kneel',
+      key: heroAnimationKey("kneel", direction),
+      texture: "hero_kneel",
       start: heroKneelStart,
       end: heroKneelStart + HERO_KNEEL_FRAME_COUNT - 1,
       frameRate: HERO_KNEEL_FRAME_RATE,
@@ -120,8 +120,8 @@ export function buildAnimationDefinitions() {
 
     const heroDeathStart = row * HERO_DEATH_FRAME_COUNT;
     definitions.push({
-      key: heroAnimationKey('death', direction),
-      texture: 'hero_death',
+      key: heroAnimationKey("death", direction),
+      texture: "hero_death",
       start: heroDeathStart,
       end: heroDeathStart + HERO_DEATH_FRAME_COUNT - 1,
       frameRate: HERO_DEATH_FRAME_RATE,
@@ -139,15 +139,15 @@ export function buildAnimationDefinitions() {
           start,
           end: start + frameCount - 1,
           frameRate: enemyConfig.animations[`${state}FrameRate`],
-          repeat: state === 'idle' || state === 'walk' ? -1 : 0,
+          repeat: state === "idle" || state === "walk" ? -1 : 0,
         });
       }
     }
   }
 
   definitions.push({
-    key: 'torch_flame_burn',
-    texture: 'fx_torch_flame',
+    key: "torch_flame_burn",
+    texture: "fx_torch_flame",
     start: 0,
     end: 3,
     frameRate: 9,
@@ -156,16 +156,16 @@ export function buildAnimationDefinitions() {
 
   // Objetos animados derivados do pacote Gridwright (4 quadros a ~8 fps).
   definitions.push({
-    key: 'prop_cavewater_flow',
-    texture: 'prop_cavewater',
+    key: "decal_cave_water_flow",
+    texture: "decal_cave_water",
     start: 0,
     end: 3,
     frameRate: 8,
     repeat: -1,
   });
   definitions.push({
-    key: 'prop_lantern_burn',
-    texture: 'prop_lantern',
+    key: "prop_lantern_burn",
+    texture: "prop_lantern",
     start: 0,
     end: 3,
     frameRate: 8,

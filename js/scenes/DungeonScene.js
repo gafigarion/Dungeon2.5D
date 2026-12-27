@@ -8,26 +8,23 @@
  * câmera e feedback (HUD, números flutuantes, tremor e animações).
  */
 
-import Phaser from 'phaser';
+import Phaser from "phaser";
 
-import { DUNGEON_ONE } from '../config/dungeon1.js';
-import { CAMERA_CONFIG } from '../config/cameraConfig.js';
-import {
-  DEPTH_LAYERS,
-  WALL_ORIGIN_Y,
-} from '../config/gridConfig.js';
-import { MOVEMENT_CONFIG } from '../config/movementConfig.js';
-import { COMBAT_CONFIG, HERO_COMBAT_STATS } from '../config/combatConfig.js';
+import { DUNGEON_ONE } from "../config/dungeon1.js";
+import { CAMERA_CONFIG } from "../config/cameraConfig.js";
+import { DEPTH_LAYERS, WALL_ORIGIN_Y } from "../config/gridConfig.js";
+import { MOVEMENT_CONFIG } from "../config/movementConfig.js";
+import { COMBAT_CONFIG, HERO_COMBAT_STATS } from "../config/combatConfig.js";
 import {
   AMBIENCE_CONFIG,
   CELL_OCCLUSION,
   MARKER_CONFIG,
   PORTAL_LAYOUT,
   PROP_SHADOWS,
-} from '../config/sceneConfig.js';
-import { DungeonMap } from '../systems/dungeonMap.js';
-import { HeroMovement } from '../systems/movement.js';
-import { HeroNavigator, MOVE_STATUS } from '../systems/navigator.js';
+} from "../config/sceneConfig.js";
+import { DungeonMap } from "../systems/dungeonMap.js";
+import { HeroMovement } from "../systems/movement.js";
+import { HeroNavigator, MOVE_STATUS } from "../systems/navigator.js";
 import {
   cellDepth,
   buildPickables,
@@ -35,15 +32,20 @@ import {
   describeCell,
   resolvePointerTarget,
   sortPickablesByDepth,
-} from '../systems/sceneModel.js';
+} from "../systems/sceneModel.js";
+import { getGridWorldBounds, gridToWorld } from "../systems/isoMath.js";
+import { CameraController } from "../systems/cameraController.js";
+import { computeVisionOverlayLayout } from "../systems/visionOverlay.js";
 import {
-  getGridWorldBounds,
-  gridToWorld,
-} from '../systems/isoMath.js';
-import { CameraController } from '../systems/cameraController.js';
-import { computeVisionOverlayLayout } from '../systems/visionOverlay.js';
-import { SkeletonAI, AI_EVENTS, AI_STATES, AI_STATE_LABELS } from '../systems/skeletonAI.js';
-import { HeroCombatController, HERO_COMBAT_EVENTS } from '../systems/heroCombat.js';
+  SkeletonAI,
+  AI_EVENTS,
+  AI_STATES,
+  AI_STATE_LABELS,
+} from "../systems/skeletonAI.js";
+import {
+  HeroCombatController,
+  HERO_COMBAT_EVENTS,
+} from "../systems/heroCombat.js";
 import {
   TURN_PHASES,
   WAIT_DECISIONS,
@@ -52,9 +54,9 @@ import {
   runEnemyMoveTurn,
   runHeroAttackTurn,
   runWaitTurn,
-} from '../systems/turns.js';
-import { resolveAttack } from '../systems/combat.js';
-import { createStats, withStatBonuses } from '../systems/stats.js';
+} from "../systems/turns.js";
+import { resolveAttack } from "../systems/combat.js";
+import { createStats, withStatBonuses } from "../systems/stats.js";
 import {
   EQUIP_RESULT,
   UNEQUIP_RESULT,
@@ -63,25 +65,25 @@ import {
   equipItemFromInventory,
   getEquipmentSlot,
   unequipSlot,
-} from '../systems/inventory.js';
-import { formatItemSummary } from '../ui/hud.js';
-import { Hero } from '../entities/Hero.js';
-import { Enemy } from '../entities/Enemy.js';
-import { formatCell } from '../ui/hud.js';
+} from "../systems/inventory.js";
+import { formatItemSummary } from "../ui/hud.js";
+import { Hero } from "../entities/Hero.js";
+import { Enemy } from "../entities/Enemy.js";
+import { formatCell } from "../ui/hud.js";
 
 /** Altura (px do mundo) do ponto de impacto em relação aos pés do personagem. */
 const HIT_SPARK_OFFSET_Y = 34;
 
 export class DungeonScene extends Phaser.Scene {
   constructor() {
-    super({ key: 'DungeonScene' });
+    super({ key: "DungeonScene" });
     this.routeDots = [];
     this.wallOccluders = [];
     this.enemies = [];
     this._wallOccluderByKey = new Map();
     this._routeSignature = null;
     this._targetSignature = null;
-    this._lastHudSnapshot = '';
+    this._lastHudSnapshot = "";
     this._wasMoving = false;
     this._unbindHud = null;
     this.heroStats = null;
@@ -101,7 +103,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @override */
   create() {
-    this.hud = this.registry.get('hud') ?? null;
+    this.hud = this.registry.get("hud") ?? null;
     this.defeated = false;
     this._restarting = false;
     this.turnPhase = TURN_PHASES.HERO;
@@ -177,11 +179,13 @@ export class DungeonScene extends Phaser.Scene {
     this._resetRouteVisuals();
 
     if (this.hud) {
-      this.hud.setMapName(`${this.map.name} · ${this.map.cols}×${this.map.rows}`);
-      this.hud.setHover('Mova o cursor sobre o mapa', null);
+      this.hud.setMapName(
+        `${this.map.name} · ${this.map.cols}×${this.map.rows}`,
+      );
+      this.hud.setHover("Mova o cursor sobre o mapa", null);
       this.hud.setStatus(
-        'Clique em um piso livre (cada passo é um turno) ou em um inimigo para atacar.',
-        { tone: 'info', durationMs: 4600 },
+        "Clique em um piso livre (cada passo é um turno) ou em um inimigo para atacar.",
+        { tone: "info", durationMs: 4600 },
       );
     }
     this._wasMoving = false;
@@ -369,19 +373,24 @@ export class DungeonScene extends Phaser.Scene {
       ? runWaitTurn({ enemies: this.enemies, hero: heroContext })
       : attackTargetId !== null
         ? runHeroAttackTurn({
-          enemies: this.enemies,
-          hero: heroContext,
-          targetId: attackTargetId,
-          blockedCells,
-        })
-        : runEnemyMoveTurn({ enemies: this.enemies, hero: heroContext, blockedCells });
+            enemies: this.enemies,
+            hero: heroContext,
+            targetId: attackTargetId,
+            blockedCells,
+          })
+        : runEnemyMoveTurn({
+            enemies: this.enemies,
+            hero: heroContext,
+            blockedCells,
+          });
 
     for (const result of results) {
       const enemy = this._findEnemy(result.enemyId);
       if (!enemy) continue;
       for (const event of result.events ?? []) {
         if (event.type !== AI_EVENTS.ATTACK) continue;
-        const animationMs = (enemy.definition.attackAnimationSeconds ?? 0) * 1000;
+        const animationMs =
+          (enemy.definition.attackAnimationSeconds ?? 0) * 1000;
         this._worldTurnHoldMs = Math.max(this._worldTurnHoldMs, animationMs);
         this._handleEnemyAttack(enemy, event);
       }
@@ -461,7 +470,8 @@ export class DungeonScene extends Phaser.Scene {
    */
   _isCellOccupiedByEnemy(x, y) {
     return this.enemies.some(
-      (enemy) => enemy.ai.alive && enemy.ai.cell.x === x && enemy.ai.cell.y === y,
+      (enemy) =>
+        enemy.ai.alive && enemy.ai.cell.x === x && enemy.ai.cell.y === y,
     );
   }
 
@@ -503,28 +513,37 @@ export class DungeonScene extends Phaser.Scene {
     const result = resolveAttack(enemy.stats, this.heroStats);
     this.heroStats = result.defender;
 
-    const heroWorld = gridToWorld(this.movement.position.x, this.movement.position.y);
+    const heroWorld = gridToWorld(
+      this.movement.position.x,
+      this.movement.position.y,
+    );
     if (result.hit) {
       this.hero.flashHit();
-      this.cameras.main.shake(COMBAT_CONFIG.cameraShakeMs, COMBAT_CONFIG.cameraShakeIntensity);
+      this.cameras.main.shake(
+        COMBAT_CONFIG.cameraShakeMs,
+        COMBAT_CONFIG.cameraShakeIntensity,
+      );
       this._spawnHitSpark(heroWorld.x, heroWorld.y - HIT_SPARK_OFFSET_Y);
       this._spawnFloatingText(`−${result.damage}`, heroWorld.x, heroWorld.y, {
-        tone: 'damage',
+        tone: "damage",
         durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
       });
       this.hud?.setStatus(
         `O ${enemy.definition.name} acertou você: −${result.damage} PV (${result.hpAfter}/${result.defender.maxHp}).`,
-        { tone: 'warn', durationMs: 1700 },
+        { tone: "warn", durationMs: 1700 },
       );
     } else {
-      this._spawnFloatingText('Esquiva!', heroWorld.x, heroWorld.y, {
-        tone: 'miss',
+      this._spawnFloatingText("Esquiva!", heroWorld.x, heroWorld.y, {
+        tone: "miss",
         durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
       });
-      this.hud?.setStatus(`Você desviou do ataque do ${enemy.definition.name}.`, {
-        tone: 'info',
-        durationMs: 1400,
-      });
+      this.hud?.setStatus(
+        `Você desviou do ataque do ${enemy.definition.name}.`,
+        {
+          tone: "info",
+          durationMs: 1400,
+        },
+      );
     }
 
     if (result.defeated) {
@@ -549,7 +568,7 @@ export class DungeonScene extends Phaser.Scene {
           this._showBlockedMarker(enemy.ai.cell.x, enemy.ai.cell.y);
           this.hud?.setStatus(
             `Sem rota até ${enemy.definition.name} em ${formatCell(enemy.ai.cell)}.`,
-            { tone: 'warn' },
+            { tone: "warn" },
           );
         }
       }
@@ -580,12 +599,12 @@ export class DungeonScene extends Phaser.Scene {
       enemy.entity.flashHit();
       this._spawnHitSpark(anchorX, anchorY - HIT_SPARK_OFFSET_Y);
       this._spawnFloatingText(`−${result.damage}`, anchorX, anchorY, {
-        tone: 'damage',
+        tone: "damage",
         durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
       });
     } else {
-      this._spawnFloatingText('Esquiva!', anchorX, anchorY, {
-        tone: 'miss',
+      this._spawnFloatingText("Esquiva!", anchorX, anchorY, {
+        tone: "miss",
         durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
       });
     }
@@ -594,7 +613,7 @@ export class DungeonScene extends Phaser.Scene {
       enemy.ai.kill();
       enemy.entity.playDeath(event.direction);
       this.hud?.setStatus(`${enemy.definition.name} derrotado!`, {
-        tone: 'good',
+        tone: "good",
         durationMs: 2400,
       });
     } else {
@@ -603,7 +622,7 @@ export class DungeonScene extends Phaser.Scene {
         result.hit
           ? `Você acertou no ${enemy.definition.name}: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
           : `${enemy.definition.name} desviou do ataque.`,
-        { tone: result.hit ? 'good' : 'info', durationMs: 1700 },
+        { tone: result.hit ? "good" : "info", durationMs: 1700 },
       );
     }
     this._refreshHud(true);
@@ -628,8 +647,8 @@ export class DungeonScene extends Phaser.Scene {
     this._resetRouteVisuals();
     this._refreshHud(true);
     this.hud?.showDefeat();
-    this.hud?.setStatus('Você foi derrotado. Pressione R para reiniciar.', {
-      tone: 'warn',
+    this.hud?.setStatus("Você foi derrotado. Pressione R para reiniciar.", {
+      tone: "warn",
       durationMs: 3200,
     });
   }
@@ -671,7 +690,7 @@ export class DungeonScene extends Phaser.Scene {
    */
   _spawnHitSpark(worldX, worldY) {
     const spark = this.add
-      .image(worldX, worldY, 'fx_hit_spark')
+      .image(worldX, worldY, "fx_hit_spark")
       .setDepth(DEPTH_LAYERS.BLOCKED_MARKER - 1)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setScale(0.55);
@@ -681,7 +700,7 @@ export class DungeonScene extends Phaser.Scene {
       alpha: { from: 1, to: 0 },
       angle: 24,
       duration: 220,
-      ease: 'Quad.easeOut',
+      ease: "Quad.easeOut",
       onComplete: () => spark.destroy(),
     });
   }
@@ -698,7 +717,7 @@ export class DungeonScene extends Phaser.Scene {
         this.bounds.y,
         this.bounds.width,
         this.bounds.height,
-        'bg_abyss',
+        "bg_abyss",
       )
       .setOrigin(0, 0)
       .setDepth(DEPTH_LAYERS.BACKGROUND);
@@ -706,12 +725,28 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _createFloorAndDecals() {
+    // Pisos normais (sem alterações)
     for (const floor of this.sceneModel.floors) {
       this.add.image(floor.x, floor.y, floor.texture).setDepth(floor.depth);
     }
+
+    // Decalques e água animada
     for (const decal of this.sceneModel.decals) {
+      // Água da caverna
+      if (decal.texture === "decal_cave_water") {
+        this.add
+          .sprite(decal.x, decal.y, decal.texture)
+          .setDepth(decal.depth)
+          .play("decal_cave_water_flow");
+
+        continue;
+      }
+
+      // Outros decalques permanecem estáticos
       this.add.image(decal.x, decal.y, decal.texture).setDepth(decal.depth);
     }
+
+    // Trilhos (sem alterações)
     for (const rail of this.sceneModel.rails) {
       this.add
         .image(rail.x, rail.y, rail.texture)
@@ -727,7 +762,15 @@ export class DungeonScene extends Phaser.Scene {
         .image(wall.x, wall.y, wall.texture)
         .setOrigin(0.5, WALL_ORIGIN_Y)
         .setDepth(wall.depth);
-      this._registerWallItem(wall.tileX, wall.tileY, wall.depth, wall.x, wall.y, image, 1);
+      this._registerWallItem(
+        wall.tileX,
+        wall.tileY,
+        wall.depth,
+        wall.x,
+        wall.y,
+        image,
+        1,
+      );
     }
 
     for (const portal of this.sceneModel.portals) {
@@ -745,7 +788,7 @@ export class DungeonScene extends Phaser.Scene {
         duration: PORTAL_LAYOUT.pulseDurationMs,
         yoyo: true,
         repeat: -1,
-        ease: 'Sine.easeInOut',
+        ease: "Sine.easeInOut",
       });
     }
   }
@@ -774,7 +817,7 @@ export class DungeonScene extends Phaser.Scene {
           .setDepth(prop.depth);
         sprite.play(prop.animation);
         // Dessincroniza células vizinhas para a água não pulsar em bloco.
-        sprite.anims.setProgress((((prop.tileX + prop.tileY) * 0.23) % 1));
+        sprite.anims.setProgress(((prop.tileX + prop.tileY) * 0.23) % 1);
         continue;
       }
 
@@ -796,7 +839,15 @@ export class DungeonScene extends Phaser.Scene {
       sprite.play(lantern.animation);
       sprite.anims.setProgress((index * 0.27) % 1);
       // Participa da oclusão da parede como tochas e chamas.
-      this._registerWallItem(lantern.tileX, lantern.tileY, lantern.depth, lantern.x, lantern.y, sprite, 1);
+      this._registerWallItem(
+        lantern.tileX,
+        lantern.tileY,
+        lantern.depth,
+        lantern.x,
+        lantern.y,
+        sprite,
+        1,
+      );
     });
   }
 
@@ -805,7 +856,7 @@ export class DungeonScene extends Phaser.Scene {
     const torches = this.sceneModel.torches;
     torches.forEach((torch, index) => {
       const glow = this.add
-        .image(torch.glow.x, torch.glow.y, 'fx_torch_glow')
+        .image(torch.glow.x, torch.glow.y, "fx_torch_glow")
         .setOrigin(torch.glow.originX, torch.glow.originY)
         .setScale(torch.glow.scale)
         .setAlpha(torch.glow.alpha)
@@ -813,19 +864,35 @@ export class DungeonScene extends Phaser.Scene {
         .setDepth(torch.glow.depth);
 
       const sconce = this.add
-        .image(torch.sconce.x, torch.sconce.y, 'torch_sconce')
+        .image(torch.sconce.x, torch.sconce.y, "torch_sconce")
         .setOrigin(torch.sconce.originX, torch.sconce.originY)
         .setDepth(torch.sconce.depth);
-      this._registerWallItem(torch.tileX, torch.tileY, torch.sconce.depth, 0, 0, sconce, 1);
+      this._registerWallItem(
+        torch.tileX,
+        torch.tileY,
+        torch.sconce.depth,
+        0,
+        0,
+        sconce,
+        1,
+      );
 
       const flame = this.add
-        .sprite(torch.flame.x, torch.flame.y, 'fx_torch_flame', 0)
+        .sprite(torch.flame.x, torch.flame.y, "fx_torch_flame", 0)
         .setOrigin(torch.flame.originX, torch.flame.originY)
         .setDepth(torch.flame.depth);
-      flame.play('torch_flame_burn');
+      flame.play("torch_flame_burn");
       // Dessincroniza levemente a chama de cada tocha para não piscarem juntas.
       flame.anims.setProgress((index * 0.37) % 1);
-      this._registerWallItem(torch.tileX, torch.tileY, torch.flame.depth, 0, 0, flame, 1);
+      this._registerWallItem(
+        torch.tileX,
+        torch.tileY,
+        torch.flame.depth,
+        0,
+        0,
+        flame,
+        1,
+      );
 
       // O brilho some quando a parede entra em modo translúcido.
       this._registerWallItem(
@@ -848,7 +915,7 @@ export class DungeonScene extends Phaser.Scene {
         yoyo: true,
         repeat: -1,
         delay: (index * 91) % 500,
-        ease: 'Sine.easeInOut',
+        ease: "Sine.easeInOut",
       });
     });
   }
@@ -864,7 +931,7 @@ export class DungeonScene extends Phaser.Scene {
         AMBIENCE_CONFIG.dustAlphaMax,
       );
       const dust = this.add
-        .image(x, y, 'fx_dust_speck')
+        .image(x, y, "fx_dust_speck")
         .setAlpha(0)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(AMBIENCE_CONFIG.dustDepth);
@@ -879,7 +946,7 @@ export class DungeonScene extends Phaser.Scene {
         ),
         delay: Phaser.Math.Between(0, 4000),
         repeat: -1,
-        ease: 'Sine.easeOut',
+        ease: "Sine.easeOut",
         onRepeat: () => {
           dust.y = y;
         },
@@ -890,22 +957,24 @@ export class DungeonScene extends Phaser.Scene {
   /** @private */
   _createMarkers() {
     this.cursorMarker = this.add
-      .image(0, 0, 'fx_tile_cursor')
+      .image(0, 0, "fx_tile_cursor")
       .setAlpha(MARKER_CONFIG.cursorAlpha)
       .setVisible(false);
 
-    this.targetMarker = this.add.image(0, 0, 'fx_target_marker').setVisible(false);
+    this.targetMarker = this.add
+      .image(0, 0, "fx_target_marker")
+      .setVisible(false);
     this.tweens.add({
       targets: this.targetMarker,
       scale: { from: 0.92, to: 1.08 },
       duration: MARKER_CONFIG.targetPulseDurationMs,
       yoyo: true,
       repeat: -1,
-      ease: 'Sine.easeInOut',
+      ease: "Sine.easeInOut",
     });
 
     this.blockedMarker = this.add
-      .image(0, 0, 'fx_blocked_marker')
+      .image(0, 0, "fx_blocked_marker")
       .setDepth(DEPTH_LAYERS.BLOCKED_MARKER)
       .setVisible(false);
   }
@@ -928,7 +997,16 @@ export class DungeonScene extends Phaser.Scene {
    * @param {{glow?: boolean}} [options] `glow` = brilho aditivo (some por completo ao ocultar).
    * @private
    */
-  _registerWallItem(tileX, tileY, depth, x, y, object, baseAlpha, { glow = false } = {}) {
+  _registerWallItem(
+    tileX,
+    tileY,
+    depth,
+    x,
+    y,
+    object,
+    baseAlpha,
+    { glow = false } = {},
+  ) {
     const key = `${tileX},${tileY}`;
     let entry = this._wallOccluderByKey.get(key);
     if (!entry) {
@@ -1001,7 +1079,12 @@ export class DungeonScene extends Phaser.Scene {
    * @private
    */
   _rectsOverlap(a, b) {
-    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return (
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1015,18 +1098,18 @@ export class DungeonScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, this._onPointerDown, this);
     this.input.on(Phaser.Input.Events.POINTER_MOVE, this._onPointerMove, this);
     this.input.on(Phaser.Input.Events.GAME_OUT, this._onPointerOut, this);
-    this.input.on('wheel', this._onWheel, this);
+    this.input.on("wheel", this._onWheel, this);
 
     const keyboard = this.input.keyboard;
     if (keyboard) {
-      keyboard.on('keydown-C', this._onRecenterKey, this);
-      keyboard.on('keydown-ESC', this._onCancelKey, this);
-      keyboard.on('keydown-I', this._onInventoryKey, this);
-      keyboard.on('keydown-R', this._onRestartKey, this);
-      keyboard.on('keydown-PLUS', this._onZoomInKey, this);
-      keyboard.on('keydown-NUMPAD_ADD', this._onZoomInKey, this);
-      keyboard.on('keydown-MINUS', this._onZoomOutKey, this);
-      keyboard.on('keydown-NUMPAD_SUBTRACT', this._onZoomOutKey, this);
+      keyboard.on("keydown-C", this._onRecenterKey, this);
+      keyboard.on("keydown-ESC", this._onCancelKey, this);
+      keyboard.on("keydown-I", this._onInventoryKey, this);
+      keyboard.on("keydown-R", this._onRestartKey, this);
+      keyboard.on("keydown-PLUS", this._onZoomInKey, this);
+      keyboard.on("keydown-NUMPAD_ADD", this._onZoomInKey, this);
+      keyboard.on("keydown-MINUS", this._onZoomOutKey, this);
+      keyboard.on("keydown-NUMPAD_SUBTRACT", this._onZoomOutKey, this);
     }
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this._onResize, this);
@@ -1078,7 +1161,7 @@ export class DungeonScene extends Phaser.Scene {
       this._buildEnemyPickables(),
     );
 
-    if (target.kind === 'enemy') {
+    if (target.kind === "enemy") {
       this._requestAttackOrder(target);
       return;
     }
@@ -1090,23 +1173,26 @@ export class DungeonScene extends Phaser.Scene {
       this._refreshHud(true);
     }
 
-    if (target.kind === 'blocked') {
+    if (target.kind === "blocked") {
       this._showBlockedMarker(target.cell.x, target.cell.y);
       this.hud?.setStatus(
         `Caminho bloqueado: ${target.label} em ${formatCell(target.cell)}.`,
-        { tone: 'warn' },
+        { tone: "warn" },
       );
       return;
     }
-    if (target.kind === 'outside') {
-      this.hud?.setStatus('Fora do mapa — escolha um piso livre.', { tone: 'warn' });
+    if (target.kind === "outside") {
+      this.hud?.setStatus("Fora do mapa — escolha um piso livre.", {
+        tone: "warn",
+      });
       return;
     }
 
     const result = this.navigator.requestMoveTo(target.cell);
     if (
       this.waitQueued &&
-      (result.status === MOVE_STATUS.MOVING || result.status === MOVE_STATUS.ARRIVING)
+      (result.status === MOVE_STATUS.MOVING ||
+        result.status === MOVE_STATUS.ARRIVING)
     ) {
       // Uma nova ordem de movimento substitui a espera agendada.
       this.waitQueued = false;
@@ -1131,8 +1217,8 @@ export class DungeonScene extends Phaser.Scene {
     });
     if (decision === WAIT_DECISIONS.IGNORE) return;
     if (decision === WAIT_DECISIONS.ALREADY_QUEUED) {
-      this.hud?.setStatus('Espera já agendada para o próximo turno.', {
-        tone: 'info',
+      this.hud?.setStatus("Espera já agendada para o próximo turno.", {
+        tone: "info",
         durationMs: 1600,
       });
       return;
@@ -1147,16 +1233,16 @@ export class DungeonScene extends Phaser.Scene {
     this.navigator?.cancel({ dropUnstarted: true });
     this._syncRouteVisuals();
     if (queued) {
-      this.hud?.setStatus('Espera agendada para o próximo turno.', {
-        tone: 'info',
+      this.hud?.setStatus("Espera agendada para o próximo turno.", {
+        tone: "info",
         durationMs: 1800,
       });
       this._refreshHud(true);
       return;
     }
     this._startWaitTurn();
-    this.hud?.setStatus('Você aguarda um turno — os inimigos se movem.', {
-      tone: 'info',
+    this.hud?.setStatus("Você aguarda um turno — os inimigos se movem.", {
+      tone: "info",
       durationMs: 1700,
     });
   }
@@ -1173,9 +1259,12 @@ export class DungeonScene extends Phaser.Scene {
     this.waitQueued = false;
     this.heroCombat.requestAttack(target.enemyId);
     this._refreshHud(true);
-    this.hud?.setStatus(`Atacando ${enemy.definition.name} em ${formatCell(enemy.ai.cell)}.`, {
-      tone: 'info',
-    });
+    this.hud?.setStatus(
+      `Atacando ${enemy.definition.name} em ${formatCell(enemy.ai.cell)}.`,
+      {
+        tone: "info",
+      },
+    );
   }
 
   /**
@@ -1188,32 +1277,38 @@ export class DungeonScene extends Phaser.Scene {
         const steps = result.path.length - 1;
         this._setTargetMarker(cell);
         this.hud?.setStatus(
-          `Indo para ${formatCell(cell)} — ${steps} ${steps === 1 ? 'passo' : 'passos'}.`,
-          { tone: 'info' },
+          `Indo para ${formatCell(cell)} — ${steps} ${steps === 1 ? "passo" : "passos"}.`,
+          { tone: "info" },
         );
         break;
       }
       case MOVE_STATUS.ARRIVING:
         this._setTargetMarker(cell);
-        this.hud?.setStatus(`Parando em ${formatCell(cell)}.`, { tone: 'info' });
+        this.hud?.setStatus(`Parando em ${formatCell(cell)}.`, {
+          tone: "info",
+        });
         break;
       case MOVE_STATUS.ARRIVED:
         this._setTargetMarker(null);
-        this.hud?.setStatus(`Você já está em ${formatCell(cell)}.`, { tone: 'info' });
+        this.hud?.setStatus(`Você já está em ${formatCell(cell)}.`, {
+          tone: "info",
+        });
         break;
       case MOVE_STATUS.BLOCKED: {
         const info = describeCell(this.map, cell.x, cell.y);
         this._showBlockedMarker(cell.x, cell.y);
         this.hud?.setStatus(
           `Caminho bloqueado: ${info.label} em ${formatCell(cell)}.`,
-          { tone: 'warn' },
+          { tone: "warn" },
         );
         break;
       }
       case MOVE_STATUS.UNREACHABLE:
       default:
         this._showBlockedMarker(cell.x, cell.y);
-        this.hud?.setStatus(`Sem rota possível até ${formatCell(cell)}.`, { tone: 'warn' });
+        this.hud?.setStatus(`Sem rota possível até ${formatCell(cell)}.`, {
+          tone: "warn",
+        });
         break;
     }
     this._syncRouteVisuals();
@@ -1231,9 +1326,9 @@ export class DungeonScene extends Phaser.Scene {
       this.pickables,
       this._buildEnemyPickables(),
     );
-    if (target.kind === 'outside') {
+    if (target.kind === "outside") {
       this._hideCursor();
-      this.hud?.setHover('Fora do mapa', null);
+      this.hud?.setHover("Fora do mapa", null);
       return;
     }
     this._setCursor(target.cell.x, target.cell.y);
@@ -1244,7 +1339,7 @@ export class DungeonScene extends Phaser.Scene {
   _onPointerOut() {
     if (this.inventoryOpen) return;
     this._hideCursor();
-    this.hud?.setHover('—', null);
+    this.hud?.setHover("—", null);
   }
 
   /** @private */
@@ -1332,7 +1427,9 @@ export class DungeonScene extends Phaser.Scene {
     const result = equipItemFromInventory(this.inventory, index);
     if (!result.changed) {
       if (result.reason === EQUIP_RESULT.INCOMPATIBLE) {
-        this.hud?.setInventoryMessage('Este item não pode ser equipado neste espaço.');
+        this.hud?.setInventoryMessage(
+          "Este item não pode ser equipado neste espaço.",
+        );
       }
       return;
     }
@@ -1378,7 +1475,10 @@ export class DungeonScene extends Phaser.Scene {
   _recomputeHeroStats() {
     const hp = this.heroStats?.hp ?? HERO_COMBAT_STATS.maxHp;
     const base = createStats({ ...HERO_COMBAT_STATS, hp });
-    this.heroStats = withStatBonuses(base, computeEquipmentBonuses(this.inventory));
+    this.heroStats = withStatBonuses(
+      base,
+      computeEquipmentBonuses(this.inventory),
+    );
   }
 
   /**
@@ -1422,7 +1522,10 @@ export class DungeonScene extends Phaser.Scene {
   /** @private */
   _recenter() {
     this.cameraController.recenter();
-    this.hud?.setStatus('Câmera recentralizada no herói.', { tone: 'info', durationMs: 1600 });
+    this.hud?.setStatus("Câmera recentralizada no herói.", {
+      tone: "info",
+      durationMs: 1600,
+    });
   }
 
   /** @private */
@@ -1442,21 +1545,21 @@ export class DungeonScene extends Phaser.Scene {
     this._syncRouteVisuals();
     this._refreshHud(true);
     const labels = [];
-    if (hadOrder) labels.push('ordem de ataque');
-    if (hadRoute) labels.push('rota');
-    if (hadWait) labels.push('espera');
-    let message = 'Nenhuma ordem ativa.';
+    if (hadOrder) labels.push("ordem de ataque");
+    if (hadRoute) labels.push("rota");
+    if (hadWait) labels.push("espera");
+    let message = "Nenhuma ordem ativa.";
     if (labels.length === 1) {
-      if (hadRoute) message = 'Rota cancelada — concluindo o passo atual.';
-      else if (hadOrder) message = 'Ordem de ataque cancelada.';
-      else message = 'Espera cancelada.';
+      if (hadRoute) message = "Rota cancelada — concluindo o passo atual.";
+      else if (hadOrder) message = "Ordem de ataque cancelada.";
+      else message = "Espera cancelada.";
     } else if (labels.length > 1) {
       const last = labels.pop();
-      const list = `${labels.join(', ')} e ${last}`;
+      const list = `${labels.join(", ")} e ${last}`;
       message = `${list.charAt(0).toUpperCase()}${list.slice(1)} canceladas.`;
     }
     this.hud?.setStatus(message, {
-      tone: hadOrder || hadRoute || hadWait ? 'info' : 'warn',
+      tone: hadOrder || hadRoute || hadWait ? "info" : "warn",
       durationMs: 1800,
     });
   }
@@ -1491,7 +1594,7 @@ export class DungeonScene extends Phaser.Scene {
       alpha: 0,
       scale: 1.3,
       duration: MARKER_CONFIG.blockedDurationMs,
-      ease: 'Quad.easeOut',
+      ease: "Quad.easeOut",
       onComplete: () => marker.setVisible(false),
     });
   }
@@ -1525,7 +1628,7 @@ export class DungeonScene extends Phaser.Scene {
    */
   _syncRouteVisuals() {
     const cells = this.movement.isMoving ? this.movement.remainingCells : [];
-    const signature = cells.map((cell) => `${cell.x},${cell.y}`).join('|');
+    const signature = cells.map((cell) => `${cell.x},${cell.y}`).join("|");
     if (signature === this._routeSignature) return;
     this._routeSignature = signature;
 
@@ -1545,7 +1648,7 @@ export class DungeonScene extends Phaser.Scene {
     for (const cell of visible) {
       const world = gridToWorld(cell.x, cell.y);
       const dot = this.add
-        .image(world.x, world.y, 'fx_path_dot')
+        .image(world.x, world.y, "fx_path_dot")
         .setAlpha(MARKER_CONFIG.pathDotAlpha)
         .setDepth(cellDepth(cell.x, cell.y, DEPTH_LAYERS.PATH_DOT));
       this.routeDots.push(dot);
@@ -1588,7 +1691,8 @@ export class DungeonScene extends Phaser.Scene {
     let bestDistance = Infinity;
     for (const enemy of alive) {
       const distance =
-        Math.abs(enemy.ai.cell.x - heroCell.x) + Math.abs(enemy.ai.cell.y - heroCell.y);
+        Math.abs(enemy.ai.cell.x - heroCell.x) +
+        Math.abs(enemy.ai.cell.y - heroCell.y);
       if (distance < bestDistance) {
         bestDistance = distance;
         nearest = enemy;
@@ -1605,25 +1709,29 @@ export class DungeonScene extends Phaser.Scene {
   _refreshHud(force) {
     const isMoving = this.movement.isMoving;
     const position = this.movement.position;
-    const displayCell = { x: Math.round(position.x), y: Math.round(position.y) };
+    const displayCell = {
+      x: Math.round(position.x),
+      y: Math.round(position.y),
+    };
     const remaining = isMoving ? this.movement.remainingCells.length : 0;
     const targeting = Boolean(this.heroCombat?.isTargeting);
     const waitDisabled = this.defeated || this.inventoryOpen;
     const waitPending = Boolean(this.waitQueued);
 
-    let stateLabel = 'Parado';
-    if (this.defeated) stateLabel = 'Derrotado';
-    else if (this.turnPhase === TURN_PHASES.ENEMIES) stateLabel = 'Turno dos inimigos';
-    else if (this.hero.isAttacking) stateLabel = 'Atacando';
-    else if (targeting) stateLabel = 'Em combate';
-    else if (isMoving) stateLabel = 'Andando';
+    let stateLabel = "Parado";
+    if (this.defeated) stateLabel = "Derrotado";
+    else if (this.turnPhase === TURN_PHASES.ENEMIES)
+      stateLabel = "Turno dos inimigos";
+    else if (this.hero.isAttacking) stateLabel = "Atacando";
+    else if (targeting) stateLabel = "Em combate";
+    else if (isMoving) stateLabel = "Andando";
 
     const enemySummary = this.enemies
       .map(
         (enemy) =>
           `${enemy.id}:${enemy.stats.hp}:${enemy.ai.state}:${enemy.ai.alive ? 1 : 0}`,
       )
-      .join(',');
+      .join(",");
     const snapshot = [
       displayCell.x,
       displayCell.y,
@@ -1639,7 +1747,7 @@ export class DungeonScene extends Phaser.Scene {
       this.heroStats?.def ?? 0,
       this.heroStats?.eva ?? 0,
       enemySummary,
-    ].join('|');
+    ].join("|");
 
     if (force || snapshot !== this._lastHudSnapshot) {
       this._lastHudSnapshot = snapshot;
@@ -1653,8 +1761,8 @@ export class DungeonScene extends Phaser.Scene {
         });
         this.hud.setRoute(
           isMoving
-            ? `${remaining} ${remaining === 1 ? 'passo restante' : 'passos restantes'}`
-            : '—',
+            ? `${remaining} ${remaining === 1 ? "passo restante" : "passos restantes"}`
+            : "—",
         );
         this.hud.setHeroVitals(this.heroStats);
         const featured = this._featuredEnemy();
@@ -1673,9 +1781,15 @@ export class DungeonScene extends Phaser.Scene {
       }
     }
 
-    if (this._wasMoving && !isMoving && this.hud && !this.defeated && !targeting) {
+    if (
+      this._wasMoving &&
+      !isMoving &&
+      this.hud &&
+      !this.defeated &&
+      !targeting
+    ) {
       this.hud.setStatus(`Parado em ${formatCell(displayCell)}.`, {
-        tone: 'good',
+        tone: "good",
         durationMs: 1800,
       });
     }
@@ -1694,18 +1808,18 @@ export class DungeonScene extends Phaser.Scene {
     this.input.off(Phaser.Input.Events.POINTER_DOWN, this._onPointerDown, this);
     this.input.off(Phaser.Input.Events.POINTER_MOVE, this._onPointerMove, this);
     this.input.off(Phaser.Input.Events.GAME_OUT, this._onPointerOut, this);
-    this.input.off('wheel', this._onWheel, this);
+    this.input.off("wheel", this._onWheel, this);
 
     const keyboard = this.input.keyboard;
     if (keyboard) {
-      keyboard.off('keydown-C', this._onRecenterKey, this);
-      keyboard.off('keydown-ESC', this._onCancelKey, this);
-      keyboard.off('keydown-I', this._onInventoryKey, this);
-      keyboard.off('keydown-R', this._onRestartKey, this);
-      keyboard.off('keydown-PLUS', this._onZoomInKey, this);
-      keyboard.off('keydown-NUMPAD_ADD', this._onZoomInKey, this);
-      keyboard.off('keydown-MINUS', this._onZoomOutKey, this);
-      keyboard.off('keydown-NUMPAD_SUBTRACT', this._onZoomOutKey, this);
+      keyboard.off("keydown-C", this._onRecenterKey, this);
+      keyboard.off("keydown-ESC", this._onCancelKey, this);
+      keyboard.off("keydown-I", this._onInventoryKey, this);
+      keyboard.off("keydown-R", this._onRestartKey, this);
+      keyboard.off("keydown-PLUS", this._onZoomInKey, this);
+      keyboard.off("keydown-NUMPAD_ADD", this._onZoomInKey, this);
+      keyboard.off("keydown-MINUS", this._onZoomOutKey, this);
+      keyboard.off("keydown-NUMPAD_SUBTRACT", this._onZoomOutKey, this);
     }
 
     this.scale.off(Phaser.Scale.Events.RESIZE, this._onResize, this);
