@@ -37,7 +37,7 @@ function assertRailJoins(joins) {
  * @returns {string} Chave do manifesto (`prop_rail_01`..`prop_rail_15`).
  */
 export function railTextureKey(joins) {
-  return `prop_rail_${String(assertRailJoins(joins)).padStart(2, '0')}`;
+  return `prop_rail_${String(assertRailJoins(joins)).padStart(2, "0")}`;
 }
 
 /**
@@ -53,44 +53,58 @@ export function railOriginY(joins) {
 
 export const PROP_TYPES = Object.freeze({
   barrel: Object.freeze({
-    texture: 'prop_barrel',
+    texture: "prop_barrel",
     // Barril de armazenamento do pacote Village Tavern (42x56); base 6 px abaixo da âncora.
+
+    // Escala visual do barril
+    scale: 0.65,
+
+    // Barril de armazenamento do pacote Village Tavern (42x56)
     originX: 0.5,
     originY: 50 / 56,
+
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
+
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 18, top: 47, bottom: 6 }),
-    label: 'Barril',
+
+    pick: Object.freeze({
+      shape: "rect",
+      halfWidth: 12,
+      top: 31,
+      bottom: 4,
+    }),
+
+    label: "Barril",
   }),
   crate: Object.freeze({
-    texture: 'prop_crate',
+    texture: "prop_crate",
     originX: 0.5,
     originY: 87 / 96,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 23, top: 43, bottom: 4 }),
-    label: 'Caixote',
+    pick: Object.freeze({ shape: "rect", halfWidth: 23, top: 43, bottom: 4 }),
+    label: "Caixote",
   }),
   pillar: Object.freeze({
-    texture: 'prop_pillar',
+    texture: "prop_pillar",
     originX: 0.5,
     originY: 86 / 96,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 18, top: 74, bottom: 4 }),
-    label: 'Pilar',
+    pick: Object.freeze({ shape: "rect", halfWidth: 18, top: 74, bottom: 4 }),
+    label: "Pilar",
   }),
   pillar_broken: Object.freeze({
-    texture: 'prop_pillar_broken',
+    texture: "prop_pillar_broken",
     originX: 0.5,
     originY: 86 / 96,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 19, top: 46, bottom: 5 }),
-    label: 'Pilar quebrado',
+    pick: Object.freeze({ shape: "rect", halfWidth: 19, top: 46, bottom: 5 }),
+    label: "Pilar quebrado",
   }),
   table: Object.freeze({
-    texture: 'prop_table',
+    texture: "prop_table",
     // Mesa de carvalho do pacote Village Tavern (112x95) centrada nas duas células.
     originX: 40 / 112,
     originY: 59 / 95,
@@ -101,7 +115,7 @@ export const PROP_TYPES = Object.freeze({
     depthOffset: 1,
     // Polígono do tampo + pernas, em coordenadas do mundo relativas à âncora.
     pick: Object.freeze({
-      shape: 'polygon',
+      shape: "polygon",
       points: Object.freeze([
         Object.freeze({ x: -40, y: -25 }),
         Object.freeze({ x: 6, y: -59 }),
@@ -112,10 +126,10 @@ export const PROP_TYPES = Object.freeze({
         Object.freeze({ x: -40, y: -8 }),
       ]),
     }),
-    label: 'Mesa',
+    label: "Mesa",
   }),
   bench: Object.freeze({
-    texture: 'prop_bench',
+    texture: "prop_bench",
     // Banco de madeira do pacote Village Tavern (96x78) sobre duas células.
     originX: 32 / 96,
     originY: 48 / 78,
@@ -125,7 +139,7 @@ export const PROP_TYPES = Object.freeze({
     ]),
     depthOffset: 1,
     pick: Object.freeze({
-      shape: 'polygon',
+      shape: "polygon",
       points: Object.freeze([
         Object.freeze({ x: -32, y: -8 }),
         Object.freeze({ x: 10, y: -48 }),
@@ -137,61 +151,61 @@ export const PROP_TYPES = Object.freeze({
         Object.freeze({ x: -32, y: 2 }),
       ]),
     }),
-    label: 'Banco',
+    label: "Banco",
   }),
   keg_rack: Object.freeze({
-    texture: 'prop_keg_rack',
+    texture: "prop_keg_rack",
     // Suporte de três barris do pacote Village Tavern (52x59).
     originX: 0.5,
     originY: 54 / 59,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 22, top: 52, bottom: 6 }),
-    label: 'Suporte de barris',
+    pick: Object.freeze({ shape: "rect", halfWidth: 22, top: 52, bottom: 6 }),
+    label: "Suporte de barris",
   }),
   minecart_gold: Object.freeze({
-    texture: 'prop_minecart_gold',
+    texture: "prop_minecart_gold",
     originX: 0.5,
     originY: 0.5,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 23, top: 22, bottom: 24 }),
-    label: 'Carrinho de mina',
+    pick: Object.freeze({ shape: "rect", halfWidth: 23, top: 22, bottom: 24 }),
+    label: "Carrinho de mina",
   }),
   chest_wood: Object.freeze({
-    texture: 'prop_chest_wood',
+    texture: "prop_chest_wood",
     originX: 0.5,
     originY: 0.5,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 19, top: 16, bottom: 26 }),
-    label: 'Baú de madeira',
+    pick: Object.freeze({ shape: "rect", halfWidth: 19, top: 16, bottom: 26 }),
+    label: "Baú de madeira",
   }),
   stalagmite_large: Object.freeze({
-    texture: 'prop_stalagmite_large',
+    texture: "prop_stalagmite_large",
     originX: 0.5,
     originY: 64 / 96,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 16, top: 48, bottom: 26 }),
-    label: 'Estalagmite',
+    pick: Object.freeze({ shape: "rect", halfWidth: 16, top: 48, bottom: 26 }),
+    label: "Estalagmite",
   }),
   crystals_violet: Object.freeze({
-    texture: 'prop_crystals_violet',
+    texture: "prop_crystals_violet",
     originX: 0.5,
     originY: 0.5,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 24, top: 26, bottom: 26 }),
-    label: 'Cristais violetas',
+    pick: Object.freeze({ shape: "rect", halfWidth: 24, top: 26, bottom: 26 }),
+    label: "Cristais violetas",
   }),
   glowing_mushrooms: Object.freeze({
-    texture: 'prop_mushrooms_glowing',
+    texture: "prop_mushrooms_glowing",
     originX: 0.5,
     originY: 0.5,
     footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
     depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 15, top: 10, bottom: 24 }),
-    label: 'Cogumelos brilhantes',
+    pick: Object.freeze({ shape: "rect", halfWidth: 15, top: 10, bottom: 24 }),
+    label: "Cogumelos brilhantes",
   }),
 });

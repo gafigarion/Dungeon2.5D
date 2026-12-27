@@ -6,23 +6,23 @@
  * A DungeonScene apenas percorre as listas e cria os GameObjects.
  */
 
-import { DEPTH_LAYERS, DEPTH_STEP } from '../config/gridConfig.js';
+import { DEPTH_LAYERS, DEPTH_STEP } from "../config/gridConfig.js";
 import {
   depthKey,
   gridToWorld,
   isPointInPolygon,
   worldToFractionalGrid,
   worldToGrid,
-} from './isoMath.js';
-import { TILE_LABELS } from '../config/mapConfig.js';
-import { railOriginY, railTextureKey } from '../config/props.js';
+} from "./isoMath.js";
+import { TILE_LABELS } from "../config/mapConfig.js";
+import { railOriginY, railTextureKey } from "../config/props.js";
 import {
   FLOOR_CLICK_CENTER_RADIUS,
   LANTERN_LAYOUT,
   PORTAL_LAYOUT,
   TORCH_LAYOUT,
   WALL_PICK_BOX,
-} from '../config/sceneConfig.js';
+} from "../config/sceneConfig.js";
 
 /**
  * Profundidade de um objeto com volume (parede, tocha, prop, herói) na célula.
@@ -43,8 +43,8 @@ export function cellDepth(x, y, layer) {
  * @returns {string} Chave da textura.
  */
 export function wallTextureFor(tile) {
-  if (tile.wallFeature === 'gate') return 'wall_gate';
-  if (tile.wallFeature === 'portal') return 'wall_portal';
+  if (tile.wallFeature === "gate") return "wall_gate";
+  if (tile.wallFeature === "portal") return "wall_portal";
   return `wall_block_${tile.wallVariant}`;
 }
 
@@ -56,7 +56,7 @@ export function wallTextureFor(tile) {
  */
 export function torchAnchor(torch) {
   const wallCenter = gridToWorld(torch.x, torch.y);
-  const sign = torch.side === 'left' ? -1 : 1;
+  const sign = torch.side === "left" ? -1 : 1;
   return {
     wallCenter,
     point: {
@@ -84,7 +84,7 @@ export function buildSceneModel(map) {
 
   for (const tile of map.tiles) {
     const center = gridToWorld(tile.x, tile.y);
-    if (tile.type === 'floor') {
+    if (tile.type === "floor") {
       floors.push({
         x: center.x,
         y: center.y,
@@ -117,13 +117,13 @@ export function buildSceneModel(map) {
       depth: baseDepth + DEPTH_LAYERS.WALL,
     });
 
-    if (tile.wallFeature === 'portal') {
+    if (tile.wallFeature === "portal") {
       portals.push({
         x: center.x + PORTAL_LAYOUT.glowOffsetX,
         y: center.y + PORTAL_LAYOUT.glowOffsetY,
         tileX: tile.x,
         tileY: tile.y,
-        texture: 'fx_portal_glow',
+        texture: "fx_portal_glow",
         originX: PORTAL_LAYOUT.glowOriginX,
         originY: PORTAL_LAYOUT.glowOriginY,
         alpha: PORTAL_LAYOUT.glowAlpha,
@@ -151,7 +151,10 @@ export function buildSceneModel(map) {
   for (const object of map.objects) {
     const anchor = gridToWorld(object.x, object.y);
     const definition = object.definition;
-    const frontCellSum = object.cells.reduce((sum, cell) => Math.max(sum, cell.x + cell.y), 0);
+    const frontCellSum = object.cells.reduce(
+      (sum, cell) => Math.max(sum, cell.x + cell.y),
+      0,
+    );
     props.push({
       id: object.id,
       type: object.type,
@@ -163,7 +166,12 @@ export function buildSceneModel(map) {
       animation: definition.animation ?? null,
       originX: definition.originX,
       originY: definition.originY,
-      depth: frontCellSum * DEPTH_STEP + DEPTH_LAYERS.PROP + (object.depthOffset ?? 0),
+      depth:
+        frontCellSum * DEPTH_STEP +
+        DEPTH_LAYERS.PROP +
+        (object.depthOffset ?? 0),
+      // Escala configurada individualmente
+      scale: definition.scale ?? 1,
     });
   }
 
@@ -210,10 +218,10 @@ export function buildSceneModel(map) {
       side: lantern.side,
       x: center.x,
       y: center.y + LANTERN_LAYOUT.offsetY,
-      texture: 'prop_lantern',
+      texture: "prop_lantern",
       originX: LANTERN_LAYOUT.originX,
       originY: LANTERN_LAYOUT.originY,
-      flipX: lantern.side === 'left',
+      flipX: lantern.side === "left",
       animation: LANTERN_LAYOUT.animation,
       depth: cellDepth(lantern.x, lantern.y, DEPTH_LAYERS.LANTERN),
     });
@@ -233,19 +241,19 @@ export function buildPickables(map) {
   const pickables = [];
 
   for (const tile of map.tiles) {
-    if (tile.type !== 'wall') continue;
+    if (tile.type !== "wall") continue;
     const center = gridToWorld(tile.x, tile.y);
     let label = TILE_LABELS.wall;
-    if (tile.wallFeature === 'gate') label = TILE_LABELS.gate;
-    if (tile.wallFeature === 'portal') label = TILE_LABELS.portal;
+    if (tile.wallFeature === "gate") label = TILE_LABELS.gate;
+    if (tile.wallFeature === "portal") label = TILE_LABELS.portal;
     pickables.push({
-      kind: 'wall',
+      kind: "wall",
       tileX: tile.x,
       tileY: tile.y,
       label,
       depth: cellDepth(tile.x, tile.y, DEPTH_LAYERS.WALL),
       shape: {
-        type: 'rect',
+        type: "rect",
         left: center.x - WALL_PICK_BOX.halfWidth,
         right: center.x + WALL_PICK_BOX.halfWidth,
         top: center.y - WALL_PICK_BOX.top,
@@ -258,13 +266,17 @@ export function buildPickables(map) {
     const definition = object.definition;
     const pick = definition.pick;
     const anchor = gridToWorld(object.x, object.y);
-    const frontCellSum = object.cells.reduce((sum, cell) => Math.max(sum, cell.x + cell.y), 0);
-    const depth = frontCellSum * DEPTH_STEP + DEPTH_LAYERS.PROP + (object.depthOffset ?? 0);
+    const frontCellSum = object.cells.reduce(
+      (sum, cell) => Math.max(sum, cell.x + cell.y),
+      0,
+    );
+    const depth =
+      frontCellSum * DEPTH_STEP + DEPTH_LAYERS.PROP + (object.depthOffset ?? 0);
 
     let shape;
-    if (pick.shape === 'rect') {
+    if (pick.shape === "rect") {
       shape = {
-        type: 'rect',
+        type: "rect",
         left: anchor.x - pick.halfWidth,
         right: anchor.x + pick.halfWidth,
         top: anchor.y - pick.top,
@@ -272,17 +284,20 @@ export function buildPickables(map) {
       };
     } else {
       shape = {
-        type: 'polygon',
-        points: pick.points.map((point) => ({ x: anchor.x + point.x, y: anchor.y + point.y })),
+        type: "polygon",
+        points: pick.points.map((point) => ({
+          x: anchor.x + point.x,
+          y: anchor.y + point.y,
+        })),
       };
     }
 
     pickables.push({
-      kind: 'prop',
+      kind: "prop",
       objectId: object.id,
       tileX: object.x,
       tileY: object.y,
-      label: definition.label ?? TILE_LABELS[object.type] ?? 'Obstáculo',
+      label: definition.label ?? TILE_LABELS[object.type] ?? "Obstáculo",
       depth,
       shape,
     });
@@ -319,14 +334,14 @@ export function buildEnemyPickable({
   pick,
 }) {
   return {
-    kind: 'enemy',
+    kind: "enemy",
     enemyId,
     tileX: cellX,
     tileY: cellY,
     label,
     depth,
     shape: {
-      type: 'rect',
+      type: "rect",
       left: worldX - pick.halfWidth,
       right: worldX + pick.halfWidth,
       top: worldY - pick.top,
@@ -345,10 +360,15 @@ export function buildEnemyPickable({
  */
 export function pickableContains(pickable, px, py) {
   const { shape } = pickable;
-  if (shape.type === 'rect') {
-    return px >= shape.left && px <= shape.right && py >= shape.top && py <= shape.bottom;
+  if (shape.type === "rect") {
+    return (
+      px >= shape.left &&
+      px <= shape.right &&
+      py >= shape.top &&
+      py <= shape.bottom
+    );
   }
-  if (shape.type === 'polygon') {
+  if (shape.type === "polygon") {
     return isPointInPolygon(px, py, shape.points);
   }
   return false;
@@ -400,12 +420,18 @@ export function sortPickablesByDepth(pickables) {
  * @param {Array} [enemyPickables=[]] Áreas de clique dinâmicas de inimigos vivos.
  * @returns {{kind: 'floor'|'blocked'|'outside'|'enemy', cell: {x: number, y: number}, label: string, pickable?: object, enemyId?: string}}
  */
-export function resolvePointerTarget(map, worldX, worldY, sortedPickables, enemyPickables = []) {
+export function resolvePointerTarget(
+  map,
+  worldX,
+  worldY,
+  sortedPickables,
+  enemyPickables = [],
+) {
   if (enemyPickables.length > 0) {
     const enemyHit = findPickableAt(worldX, worldY, enemyPickables);
     if (enemyHit) {
       return {
-        kind: 'enemy',
+        kind: "enemy",
         cell: { x: enemyHit.tileX, y: enemyHit.tileY },
         label: enemyHit.label,
         enemyId: enemyHit.enemyId,
@@ -423,14 +449,18 @@ export function resolvePointerTarget(map, worldX, worldY, sortedPickables, enemy
       Math.abs(fractional.x - cell.x) <= FLOOR_CLICK_CENTER_RADIUS &&
       Math.abs(fractional.y - cell.y) <= FLOOR_CLICK_CENTER_RADIUS;
     if (nearCenter) {
-      return { kind: 'floor', cell, label: describeCell(map, cell.x, cell.y).label };
+      return {
+        kind: "floor",
+        cell,
+        label: describeCell(map, cell.x, cell.y).label,
+      };
     }
   }
 
   const hit = findPickableAt(worldX, worldY, sortedPickables);
   if (hit) {
     return {
-      kind: 'blocked',
+      kind: "blocked",
       cell: { x: hit.tileX, y: hit.tileY },
       label: hit.label,
       pickable: hit,
@@ -438,11 +468,11 @@ export function resolvePointerTarget(map, worldX, worldY, sortedPickables, enemy
   }
 
   if (!inBounds) {
-    return { kind: 'outside', cell, label: 'Fora do mapa' };
+    return { kind: "outside", cell, label: "Fora do mapa" };
   }
 
   const info = describeCell(map, cell.x, cell.y);
-  return { kind: info.walkable ? 'floor' : 'blocked', cell, label: info.label };
+  return { kind: info.walkable ? "floor" : "blocked", cell, label: info.label };
 }
 
 /**
@@ -455,19 +485,19 @@ export function resolvePointerTarget(map, worldX, worldY, sortedPickables, enemy
  */
 export function describeCell(map, x, y) {
   if (!map.inBounds(x, y)) {
-    return { label: 'Fora do mapa', walkable: false, inBounds: false };
+    return { label: "Fora do mapa", walkable: false, inBounds: false };
   }
   const tile = map.getTile(x, y);
-  if (tile.type === 'wall') {
+  if (tile.type === "wall") {
     let label = TILE_LABELS.wall;
-    if (tile.wallFeature === 'gate') label = TILE_LABELS.gate;
-    if (tile.wallFeature === 'portal') label = TILE_LABELS.portal;
+    if (tile.wallFeature === "gate") label = TILE_LABELS.gate;
+    if (tile.wallFeature === "portal") label = TILE_LABELS.portal;
     return { label, walkable: false, inBounds: true };
   }
   if (tile.blockedBy) {
     const definition = map.propTypes[tile.blockedBy];
     return {
-      label: definition?.label ?? TILE_LABELS[tile.blockedBy] ?? 'Obstáculo',
+      label: definition?.label ?? TILE_LABELS[tile.blockedBy] ?? "Obstáculo",
       walkable: false,
       inBounds: true,
     };

@@ -1032,6 +1032,7 @@ export class DungeonScene extends Phaser.Scene {
         const sprite = this.add
           .sprite(prop.x, prop.y, prop.texture, 0)
           .setOrigin(prop.originX, prop.originY)
+          .setScale(prop.scale)
           .setDepth(prop.depth);
         sprite.play(prop.animation);
         // Dessincroniza células vizinhas para a água não pulsar em bloco.
@@ -1049,7 +1050,9 @@ export class DungeonScene extends Phaser.Scene {
       const image = this.add
         .image(prop.x, prop.y, prop.texture)
         .setOrigin(prop.originX, prop.originY)
+        .setScale(prop.scale)
         .setDepth(prop.depth);
+
       group.items.push({
         object: image,
         baseAlpha: 1,
@@ -1421,7 +1424,9 @@ export class DungeonScene extends Phaser.Scene {
       if (state === CELL_VISIBILITY.EXPLORED) {
         for (const item of entry.items) {
           item.object.setVisible(true);
-          item.object.setAlpha(item.baseAlpha * FOG_OF_WAR_CONFIG.exploredAlpha);
+          item.object.setAlpha(
+            item.baseAlpha * FOG_OF_WAR_CONFIG.exploredAlpha,
+          );
         }
         for (const item of entry.glowItems) item.object.setVisible(false);
         continue;
