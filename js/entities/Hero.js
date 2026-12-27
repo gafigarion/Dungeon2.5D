@@ -4,17 +4,17 @@
  * visual de combate (ataque, clarão ao sofrer dano e queda ao ser derrotado).
  */
 
-import Phaser from 'phaser';
+import Phaser from "phaser";
 
 import {
   DEPTH_LAYERS,
   DEPTH_STEP,
   HERO_ORIGIN_Y,
-} from '../config/gridConfig.js';
-import { HERO_SHADOW } from '../config/sceneConfig.js';
-import { heroAnimationKey } from '../config/animations.js';
-import { COMBAT_CONFIG } from '../config/combatConfig.js';
-import { gridToWorld } from '../systems/isoMath.js';
+} from "../config/gridConfig.js";
+import { HERO_SHADOW } from "../config/sceneConfig.js";
+import { heroAnimationKey } from "../config/animations.js";
+import { COMBAT_CONFIG } from "../config/combatConfig.js";
+import { gridToWorld } from "../systems/isoMath.js";
 
 export class Hero {
   /**
@@ -42,11 +42,13 @@ export class Hero {
         0x000000,
         HERO_SHADOW.alpha,
       )
-      .setOrigin(0.5, 0.5);
+      .setOrigin(0.5, 0.5)
+      .setScale(0.65);
 
     this.sprite = scene.add
-      .sprite(start.x, start.y, 'hero_idle', 0)
-      .setOrigin(0.5, HERO_ORIGIN_Y);
+      .sprite(start.x, start.y, "hero_idle", 0)
+      .setOrigin(0.5, HERO_ORIGIN_Y)
+      .setScale(0.65);
 
     this._sync();
   }
@@ -110,7 +112,7 @@ export class Hero {
    */
   playAttack(direction) {
     if (this.defeated) return;
-    const key = heroAnimationKey('attack', direction);
+    const key = heroAnimationKey("attack", direction);
     this._attackTimer = COMBAT_CONFIG.heroAttackAnimationSeconds;
     this._animationKey = key;
     this.sprite.play(key, true);
@@ -121,7 +123,10 @@ export class Hero {
    *
    * @param {{color?: number, durationMs?: number}} [options]
    */
-  flashHit({ color = COMBAT_CONFIG.heroHitTint, durationMs = COMBAT_CONFIG.heroHitFlashMs } = {}) {
+  flashHit({
+    color = COMBAT_CONFIG.heroHitTint,
+    durationMs = COMBAT_CONFIG.heroHitFlashMs,
+  } = {}) {
     if (!this.sprite) return;
     const token = ++this._flashToken;
     this.sprite.setTintMode(Phaser.TintModes.FILL);
@@ -145,7 +150,7 @@ export class Hero {
     this.movement.halt();
     this.sprite.clearTint();
     this.sprite.setAlpha(0.72);
-    this._animationKey = heroAnimationKey('death', this.movement.direction);
+    this._animationKey = heroAnimationKey("death", this.movement.direction);
     this.sprite.play(this._animationKey, true);
     this._sync();
   }
@@ -167,7 +172,7 @@ export class Hero {
     // A animação segue o movimento real (inclusive o avanço visual durante o
     // turno dos inimigos), sem forçar idle entre os passos nem reiniciar o
     // walk quando a direção não muda.
-    const state = this.movement.isMoving ? 'walk' : 'idle';
+    const state = this.movement.isMoving ? "walk" : "idle";
     const animationKey = heroAnimationKey(state, this.movement.direction);
     if (animationKey !== this._animationKey) {
       this._animationKey = animationKey;
