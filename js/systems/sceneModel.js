@@ -475,5 +475,10 @@ export function describeCell(map, x, y) {
   if (tile.isExit) {
     return { label: TILE_LABELS.exit, walkable: true, inBounds: true };
   }
+  if (!tile.walkable) {
+    // Piso decorativo não transitável (ex.: água animada do pacote Gridwright).
+    const label = (tile.decal && TILE_LABELS[tile.decal]) || TILE_LABELS.floor;
+    return { label, walkable: false, inBounds: true };
+  }
   return { label: TILE_LABELS.floor, walkable: true, inBounds: true };
 }

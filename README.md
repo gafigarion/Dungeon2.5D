@@ -1,4 +1,4 @@
-# Cripta do Portal — RPG isométrico 2D (Etapa 2 · Combate + Inventário + Cenário)
+# Cripta do Portal — RPG isométrico 2D (Etapa 3 · Combate + Inventário + Ritmo de turnos)
 
 RPG isométrico 2D em pixel art construído com **Phaser 4.3.0**, HTML5, CSS3 e
 JavaScript moderno (módulos ES6), sem etapa de build e sem dependências npm em
@@ -19,12 +19,14 @@ versão também inclui um **campo de visão visual** centrado no herói: uma
 vinheta radial dinâmica escurece progressivamente o cenário com a distância,
 acompanhando câmera, zoom e movimento (sem alterar regras de jogo). Por fim, o
 cenário ganhou **elementos decorativos do pacote Gridwright**: trilhos
-transitáveis, lanterna de parede animada, água da caverna animada, baú, carrinho
-de mina com ouro, estalagmite, cristais violetas e cogumelos brilhantes (sem
-regras novas de loot ou interação). O mobiliário também usa **quatro props do
-pacote Village Tavern** (PtDesigns, CC0 1.0): a mesa e o barril existentes foram
-substituídos pela mesa de carvalho e pelo barril de armazenamento, e o mapa
-ganhou um banco de madeira na entrada e um suporte de barris na Câmara do Portal.
+transitáveis, lanterna de parede animada, água da caverna como decalque de piso
+animado não transitável, baú, carrinho de mina com ouro, estalagmite, cristais
+violetas e cogumelos brilhantes (sem regras novas de loot ou interação). O
+mobiliário também usa **quatro props do pacote Village Tavern** (PtDesigns, CC0
+1.0): a mesa e o barril existentes foram substituídos pela mesa de carvalho e
+pelo barril de armazenamento, e o mapa ganhou um suporte de barris na Câmara do
+Portal (o banco de madeira permanece no catálogo de props, mas não está
+posicionado no mapa).
 
 O HUD também traz um **indicador de turno em forma de ampulheta**: ele mostra se
 é a vez do herói ou o turno dos inimigos e permite **esperar um turno** — o
@@ -38,6 +40,16 @@ passo, mantendo exatamente um turno inimigo por célula concluída. O herói usa
 spritesheets de cavaleiro fornecidas pelo usuário (repouso, caminhada, ataque,
 ajoelhar/erguer e morte por queda invertida), normalizadas por
 `tools/import_hero.py`.
+
+A **Etapa 3 (ritmo, transições e comandos durante animações)** elimina o quadro
+morto na volta do turno dos inimigos: o tempo excedente do quadro passa de uma
+fase para a seguinte (`enemies` → `hero` → `enemies`) no mesmo quadro, sempre com
+no máximo uma conclusão de célula por quadro. Cliques de movimento/ataque durante
+o turno dos inimigos viram uma **próxima intenção guardada** e são aplicados no
+início da fase do herói (sem direção fantasma nem salto); a espera da ampulheta
+compartilha a mesma pendência única. O hold de ataque/retaliação continua sendo o
+máximo das animações do turno, em paralelo aos passos inimigos, e o HUD e a
+ampulheta refletem a fase vigente ao fim de cada quadro.
 
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados.
@@ -68,13 +80,15 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **181 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
+São **191 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
 seis inimigos e suas patrulhas, trilhos e lanternas), A* (inclusive
 `findPathToAdjacent`), movimento (incluindo avanço visual sem conclusão,
 conclusão adiada e preservação do tempo excedente),
 navegador (células ocupadas por inimigos), reserva de células da rota do herói
 nos turnos, decisões de espera (ampulheta) e descarte de passo não iniciado,
-fluxo de fases com `dt` fixo (`tests/turnFlow.test.js`),
+fluxo de fases e buffer de comandos com `dt` fixo (`tests/turnFlow.test.js`,
+incluindo transições no mesmo quadro, hold paralelo e teto de uma conclusão por
+quadro),
 modelo de cena/clique (prioridade do
 inimigo), animações, catálogo de inimigos (`ENEMY_TYPES`), câmera, campo de
 visão visual, HUD (incluindo o estado do botão-ampulheta), catálogo de itens
@@ -125,7 +139,10 @@ python tools/import_gridwright.py \
 ```
 
 Os quatro props do pacote Village Tavern (mesa, banco, suporte de barris e
-barril) também são importados à parte:
+barril) também são importados à parte; o banco permanece no catálogo de props,
+mas não está posicionado no mapa atual. A água importada da amostra Gridwright
+fica em `assets/tiles/cavewater.png` e é usada como decalque de piso animado
+não transitável.
 
 ```bash
 python tools/import_tavern.py \
@@ -149,11 +166,13 @@ python tools/import_tavern.py \
 | Recentralizar a câmera no herói | `C` ou botão **Centralizar** |
 | Inspecionar célula/inimigo | Passar o mouse sobre o mapa |
 
-- Clicar em parede, portal, grade, mesa, banco, barril, suporte de barris,
-  caixote, pilar e nos props novos (baú, carrinho de mina, estalagmite,
-  cristais, cogumelos, água) mostra o marcador de bloqueio e **não** altera a
-  rota em andamento. Os trilhos são apenas visuais: clicar sobre eles trata a
-  célula como piso livre.
+- Clicar em parede, portal, grade, mesa, barril, suporte de barris, caixote,
+  pilar e nos props novos (baú, carrinho de mina, estalagmite, cristais,
+  cogumelos) mostra o marcador de bloqueio e **não** altera a rota em andamento.
+  A água da caverna em `(4, 14)` e `(5, 14)` é piso não transitável (decalque
+  animado): clicar nela também mostra o bloqueio, com o rótulo “Água da
+  caverna”, e preserva a rota. Os trilhos são apenas visuais: clicar sobre eles
+  trata a célula como piso livre.
 - Clicar em um inimigo enquanto ele se move ordena uma nova aproximação; cada
   clique gera no máximo uma tentativa de ataque quando o herói fica adjacente
   (respeitando a recarga de 0,6 s). Se o alvo morrer ou ficar inalcançável, a
@@ -169,6 +188,13 @@ python tools/import_tavern.py \
   **Cancelar ordem**, abrir o inventário, a derrota ou o reinício cancelam a
   espera agendada; com o inventário aberto ou após a derrota a ampulheta fica
   desabilitada.
+- Durante o turno dos inimigos (`enemies`), cliques de movimento/ataque não
+  alteram a rota nem a ordem na hora: viram uma **próxima intenção guardada**
+  (apenas uma, com feedback no toast) e são aplicados no início da fase do
+  herói, sem salto nem direção fantasma. A intenção guardada e a espera agendada
+  compartilham a **pendência única** (uma substitui a outra); `Esc`, botão
+  direito, **Cancelar ordem**, abrir o inventário, a derrota e o reinício as
+  descartam.
 - Com o inventário aberto o mundo fica pausado (passos, turnos e animações de
   movimento não avançam); ao fechar, a cena retoma de onde parou. A tela não
   abre após a derrota.
@@ -191,11 +217,12 @@ python tools/import_tavern.py \
   `pixelArt: true`, escala `RESIZE` e ESM via `importmap`.
 - **Carregamento** (`BootScene`): manifesto único de recursos, barra de
   progresso e mensagem de erro amigável, registro das animações.
-- **Dungeon isométrica** 25×19 células (tile 64×32) com 295 pisos, 180 paredes,
-  26 objetos de cenário (incluindo os 7 do Gridwright e os móveis do pacote
-  Village Tavern), 18 tochas animadas com brilho, 4 lanternas, 8 trilhos, portal
-  com brilho pulsante e decalques (musgo, poça, rachadura, entulho, ossos, selo
-  de saída).
+- **Dungeon isométrica** 25×19 células (tile 64×32) com 295 pisos (270
+  transitáveis, incluindo 2 células de água não transitável), 180 paredes,
+  23 objetos de cenário (incluindo os 5 props do Gridwright e os móveis do
+  pacote Village Tavern), 18 tochas animadas com brilho, 4 lanternas, 8 trilhos,
+  portal com brilho pulsante e decalques (musgo, poça, rachadura, entulho,
+  ossos, selo de saída e a água animada).
 - **Grade lógica separada da renderização**: `gridToWorld`, projeção inversa
   `worldToFractionalGrid`/`worldToGrid` e teste de losango.
 - **Colisão**: validação do mapa em tempo de carga (dimensões, símbolos,
@@ -361,6 +388,56 @@ python tools/import_tavern.py \
   (simulação pura com `dt` fixo: rota longa, turnos mais lentos/curtos, troca de
   destino e cancelamento).
 
+### Ritmo, transições e comandos durante animações (Etapa 3)
+
+- **Helper puro** (`js/systems/turnFlow.js`): `COMMAND_TYPES`,
+  `COMMAND_REQUEST_DECISIONS`, `createMoveCommand`, `createAttackCommand`,
+  `isValidCommand`, `resolveCommandRequest` (fase do herói aplica; fase
+  `enemies` guarda; derrota/inventário ignora), `shouldApplyBufferedCommand`,
+  `getEnemyTurnRemainingSeconds` (máximo entre o tempo restante dos passos
+  animados dos inimigos vivos e o hold de ataque, nunca a soma) e
+  `resolveEnemyPhaseTiming` (`{ finished, elapsedSeconds, leftoverSeconds }`),
+  que devolve o excedente do quadro para a fase do herói começar no mesmo
+  quadro. Nada conhece Phaser, DOM ou cenas.
+- **Fluxo de fases na cena** (`DungeonScene.update`): um laço limitado
+  (`MAX_PHASE_SEGMENTS = 6`) carrega `remainingSeconds` de um segmento para o
+  seguinte (`enemies` → aplica comando guardado → conclui passo pendente →
+  `hero` → `enemies`). O tempo excedente do quadro é aproveitado sem quadro
+  morto e `hero.update(rawDeltaMs)` roda uma única vez ao fim do quadro.
+  `_stepCompletedThisFrame` garante **no máximo uma conclusão de célula por
+  quadro**, mesmo quando o excedente enche o próximo passo e o turno inimigo
+  seguinte é vazio; `_completePendingStepAtTransition` conclui o passo já com a
+  fase `hero`, reavalia o combate no limite e abre exatamente um turno
+  (movimento ou retaliação).
+- **Pausas só em combate**: `_worldTurnHoldMs` continua sendo o máximo das
+  animações de ataque/retaliação do turno, corre em paralelo aos passos dos
+  inimigos (`resolveEnemyPhaseTiming`) e não é criado para passos comuns nem
+  para a espera; os tempos de `COMBAT_CONFIG`/`ENEMY_TYPES` não são encurtados.
+- **Comando guardado**: cliques de movimento/ataque na fase `enemies` não
+  alteram rota/ordem no meio da fase; são guardados em `pendingCommand`
+  (`_queueMoveCommand`/`_queueAttackCommand`) e aplicados por
+  `_applyBufferedCommand` no início da fase `hero` (ou consumidos com o
+  bloqueio normal se o destino ficou inválido). Movimento cancela a ordem de
+  ataque ativa e chama `_requestMoveOrder`; ataque chama `_requestAttackOrder`.
+  O replanejamento parte da célula de referência (`movement.cell`), sem
+  direção fantasma nem salto.
+- **Pendência única**: `pendingCommand` e `waitQueued` são mutuamente
+  exclusivos — guardar movimento/ataque zera a espera; esperar zera o comando
+  guardado; `_requestAttackOrder` zera a espera. `Esc`, botão direito e
+  **Cancelar ordem** limpam pendência, espera, ordem de ataque e rota na hora,
+  inclusive durante `enemies`. Cliques em alvo bloqueado/fora do mapa preservam
+  rota, espera e comando guardado. Inventário, derrota, reinício e `SHUTDOWN`
+  limpam tudo.
+- **HUD/ampulheta**: `_finishFrame(dtSeconds)` roda depois de todas as
+  transições do quadro e chama `_refreshHud(false)`; o estado da ampulheta
+  (`hero`/`enemies`/`disabled`), o rótulo de estado e `data-pending` refletem a
+  fase vigente no instante exato da troca. O comando guardado não marca
+  `data-pending` (o feedback é o toast).
+- Testes: `tests/turnFlow.test.js` cobre os helpers puros e a simulação de
+  fases com `dt` fixo (transição com hold, comando guardado aplicado no início
+  da fase do herói, excedente que enche o próximo passo com turno vazio e teto
+  de uma conclusão por quadro).
+
 ### Novos inimigos (pacotes de monstros)
 
 A primeira leva de inimigos usa sprites derivados dos pacotes gratuitos
@@ -401,10 +478,10 @@ clique, sombra e barra de vida.
 - **Objetos derivados** da amostra gratuita *Gridwright Isometric Dungeon &
   Caves - Free Sample v1.0* (`"Art by Gridwright"`), importados por
   `tools/import_gridwright.py` a partir dos PNGs `2x` (o pacote bruto não é
-  versionado): 15 peças de trilho, lanterna animada, água animada, baú, carrinho
-  de mina com ouro, estalagmite, cristais violetas e cogumelos brilhantes — 22
-  arquivos em `assets/objects/`. Créditos e licença em
-  `assets/objects/CREDITS.md`.
+  versionado): 15 peças de trilho, lanterna animada, baú, carrinho de mina com
+  ouro, estalagmite, cristais violetas e cogumelos brilhantes em
+  `assets/objects/`, além da água em `assets/tiles/cavewater.png` — 22 arquivos
+  derivados. Créditos e licença em `assets/objects/CREDITS.md`.
 - **Trilhos** (`DUNGEON_ONE.rails`): 8 células — linha `(8..13, 9)` com desvio
   por `(12, 8)` e `(12, 7)`. São **puramente visuais** (camada
   `FLOOR_OVERLAY = -880`), não bloqueiam movimento nem clique. `DungeonMap`
@@ -420,16 +497,21 @@ clique, sombra e barra de vida.
 - **Novos props bloqueantes** (footprint 1×1, rótulos e áreas de clique em
   `props.js`/`sceneConfig.js`): carrinho de mina em `(10, 9)` sobre os trilhos,
   baú de madeira em `(2, 6)`, estalagmite em `(19, 12)`, cristais violetas em
-  `(5, 13)`, cogumelos brilhantes em `(5, 14)` e dois blocos de água da caverna
-  em `(3, 13)` e `(4, 13)`. A água usa a animação `prop_cavewater_flow`
-  (4×64×64, 8 fps, quadros dessincronizados por célula). O baú e o carrinho são
-  apenas visuais (sem loot ou interação); a água bloqueia o movimento.
-- **Estado do mapa**: os 7 props do Gridwright seguem bloqueando o movimento (o
-  baú e o carrinho continuam apenas visuais). Com os móveis da taverna (abaixo),
-  o mapa tem 26 objetos no total (28 células bloqueadas) e 267 pisos livres,
-  todos alcançáveis; as patrulhas dos seis inimigos continuam válidas e o selo
-  de saída segue transitável. Sombras elípticas em `PROP_SHADOWS`; todas as
-  peças usam a âncora 2x do pacote alinhada ao centro do losango.
+  `(5, 13)` e cogumelos brilhantes em `(5, 14)`. O baú e o carrinho são apenas
+  visuais (sem loot ou interação).
+- **Água da caverna** (símbolo `w` no mapa): ocupa `(4, 14)` e `(5, 14)` como
+  piso decorativo **não transitável** com decalque animado
+  `decal_cave_water_flow` (`assets/tiles/cavewater.png`, 4×64×64, 8 fps,
+  camada de decalque `-900`), fora da lista de clique. `DungeonMap.isWalkable`
+  exige `tile.walkable === true`, então a água bloqueia movimento e A*; clicar
+  nela mostra o bloqueio com o rótulo “Água da caverna” (o cogumelo brilhante
+  fica sobre `(5, 14)` e prevalece no clique).
+- **Estado do mapa**: os 5 props do Gridwright e os móveis da taverna somam
+  23 objetos (24 células bloqueadas) e 295 pisos, dos quais 270 são transitáveis
+  e alcançáveis a partir de `(4, 15)` (2 células de água não transitável); as
+  patrulhas dos seis inimigos continuam válidas e o selo de saída segue
+  transitável. Sombras elípticas em `PROP_SHADOWS`; todas as peças usam a âncora
+  2x do pacote alinhada ao centro do losango.
 
 ### Mobiliário da taverna (pacote Village Tavern)
 
@@ -449,17 +531,17 @@ clique, sombra e barra de vida.
   continua com footprint 1×1 e mantém suas posições no mapa (por exemplo
   `(2, 13)`, `(2, 8)` e `(15, 9)`); a mesa continua ocupando `(10, 8)` e
   `(11, 8)` com `depthOffset = 1`.
-- **Novos props bloqueantes**:
-  - **Banco** (`bench`, 96×78, origem `32/96, 48/78`, rótulo **Banco**): footprint
-    de duas células em `(2, 16)` e `(3, 16)` no Salão de Entrada, com
-    `depthOffset = 1` e área de clique poligonal.
-  - **Suporte de barris** (`keg_rack`, 52×59, origem `0,5, 54/59`, rótulo
-    **Suporte de barris**): footprint 1×1 em `(3, 8)`, ao lado do barril da
-    Câmara do Portal, com área de clique retangular.
-  Ambos bloqueiam o movimento, exibem marcador de bloqueio e rótulo no HUD e têm
-  sombra própria em `PROP_SHADOWS`.
-- **Estado do mapa**: 26 objetos no total (28 células bloqueadas) e 267 pisos
-  livres, todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
+- **Props da taverna bloqueantes**: o **Suporte de barris** (`keg_rack`, 52×59,
+  origem `0,5, 54/59`, rótulo **Suporte de barris**) tem footprint 1×1 em
+  `(3, 8)`, ao lado do barril da Câmara do Portal, com área de clique
+  retangular e sombra própria em `PROP_SHADOWS`. O **Banco** (`bench`, 96×78,
+  origem `32/96, 48/78`, rótulo **Banco**, footprint 2×1, `depthOffset = 1`,
+  área de clique poligonal) permanece no catálogo de props, no manifesto e nos
+  testes, mas **não está posicionado no mapa atual** — as células `(2, 16)` e
+  `(3, 16)` estão livres.
+- **Estado do mapa**: 23 objetos no total (24 células bloqueadas) e 295 pisos
+  (270 transitáveis, mais as 2 células de água não transitável da seção
+  anterior), todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
   inimigos continuam válidas e o selo de saída segue transitável.
 
 ### Inventário e equipamentos
@@ -564,25 +646,26 @@ js/
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
     skeletonAI.js           máquina de estados pura dos inimigos (dirigida por configuração)
     turns.js                fases do turno, turnos de movimento/retaliação/espera e decisões da ampulheta
+    turnFlow.js             fluxo de fases com tempo remanescente e buffer de comandos durante `enemies`
     heroCombat.js           ordem de ataque/aproximação do herói
     inventory.js            modelo imutável, equipar/desequipar, bônus e starter
     sceneModel.js           listas de desenho (piso/decalque/trilho/parede/tocha/lanterna/prop), áreas de clique
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
     BootScene.js            carregamento e registro de animações
-    DungeonScene.js         cenário (trilhos/lanternas/props animados), IA, turnos e espera (ampulheta), interpolação contínua com conclusão adiada, combate, entrada, loop, campo de visão e HUD
+    DungeonScene.js         cenário (decalque de água animado, trilhos/lanternas/props), IA, turnos e espera (ampulheta), fluxo de fases com excedente e comando guardado, interpolação contínua, combate, entrada, loop, campo de visão e HUD
   entities/
     Hero.js                 sprite, sombra, animações, ataque e derrota
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay e estado do botão-ampulheta
-tests/                      testes com node --test (181 testes)
+tests/                      testes com node --test (191 testes)
 assets/
-  tiles/                    pisos, decalques e paredes (PNG originais)
+  tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);
                             caixote, pilar, pilar quebrado e tocha (originais);
-                            trilhos, lanterna, baú, carrinho, estalagmite, cristais,
-                            cogumelos e água (Gridwright) + CREDITS.md
+                            trilhos, lanterna, baú, carrinho, estalagmite, cristais
+                            e cogumelos (Gridwright) + CREDITS.md
   fx/                       tocha, chama, brilhos, marcadores, poeira, fundo,
                             faísca de impacto e barra de vida do inimigo
   characters/               hero_* (cavaleiro, fornecidas pelo usuário e normalizadas) e
@@ -609,18 +692,22 @@ tools/                      geradores Python/Pillow da arte
 - Direções e deltas: `SE (+1,0)`, `SW (0,+1)`, `NE (0,-1)`, `NW (-1,0)` — mesma
   ordem das linhas dos spritesheets do herói e de todos os inimigos.
 - Legenda: `#` parede, `G` parede com grade, `P` parede com portal, `.` piso,
-  `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída.
+  `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída
+  e `w` água da caverna (piso `walkable: false` com decalque animado).
 - Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
-  da Grade e Cripta ligados por corredores; 26 objetos (28 células bloqueadas),
-  267 células livres, todas alcançáveis a partir do início `(4, 15)`. Os seis
-  inimigos ocupam seis delas ao iniciar — `(20, 14)`, `(9, 2)`, `(13, 7)`,
-  `(6, 9)`, `(22, 16)` e `(20, 4)` — e cada patrulha passa apenas por células de
-  piso livres. Os 8 trilhos são overlay de piso não bloqueante e as 4 lanternas
-  ficam em paredes simples com piso na face.
-- Profundidade: piso (`-1000`), decalques (`-900`) e trilhos (`-880`) em camadas
-  fixas negativas; paredes, tochas/lanternas, objetos, inimigos (`4.8`), herói
-  (`5`) e barras de vida usam `(x + y) * 10 + camada`; mesa e banco somam `+1`
-  pela célula mais à frente.
+  da Grade e Cripta ligados por corredores; 23 objetos (24 células bloqueadas),
+  295 pisos, dos quais 270 são transitáveis e alcançáveis a partir do início
+  `(4, 15)` (as outras 2 células de piso são a água não transitável em
+  `(4, 14)`/`(5, 14)`). Os seis inimigos ocupam seis células ao iniciar —
+  `(20, 14)`, `(9, 2)`, `(13, 7)`, `(6, 9)`, `(22, 16)` e `(20, 4)` — e cada
+  patrulha passa apenas por células de piso livres. Os 8 trilhos são overlay de
+  piso não bloqueante e as 4 lanternas ficam em paredes simples com piso na
+  face.
+- Profundidade: piso (`-1000`), decalques (`-900`, incluindo a água) e trilhos
+  (`-880`) em camadas fixas negativas; paredes, tochas/lanternas, objetos,
+  inimigos (`4.8`), herói (`5`) e barras de vida usam `(x + y) * 10 + camada`;
+  a mesa soma `+1` pela célula mais à frente (o banco, fora do mapa atual,
+  também prevê `depthOffset = 1`).
 - Paredes: imagem 64×88 com origem vertical `72/88`, posicionada no centro da
   célula (topo 56 px acima do losango). Tochas: ponto da face esquerda/direita
   a ±16 px em x e −28,4 px em y, com suporte 16×24, chama 4 quadros 12×18 e
@@ -646,14 +733,14 @@ tools/                      geradores Python/Pillow da arte
   permitidos; crédito obrigatório a *elie automata*; proibida revenda ou
   redistribuição avulsa dos assets originais ou modificados). Detalhes e
   créditos completos em `assets/characters/CREDITS.md`.
-- Objetos de cenário em `assets/objects/`: trilhos, lanterna, baú, água, carrinho
-  de mina, estalagmite, cristais e cogumelos derivados da amostra **Gridwright
-  Isometric Dungeon & Caves - Free Sample v1.0** (“Art by Gridwright”). Uso em
-  projetos pessoais/comerciais, modificação e inclusão no jogo permitidos;
-  proibido revender/redistribuir o pacote (ou versões modificadas) como assets.
-  O pacote bruto não é distribuído: apenas os 22 arquivos derivados usados pelo
-  jogo ficam em `assets/objects/`. Licença completa e créditos em
-  `assets/objects/CREDITS.md`.
+- Objetos de cenário em `assets/objects/`: trilhos, lanterna, baú, carrinho de
+  mina, estalagmite, cristais e cogumelos (e a água em `assets/tiles/cavewater.png`)
+  derivados da amostra **Gridwright Isometric Dungeon & Caves - Free Sample v1.0**
+  (“Art by Gridwright”). Uso em projetos pessoais/comerciais, modificação e
+  inclusão no jogo permitidos; proibido revender/redistribuir o pacote (ou
+  versões modificadas) como assets. O pacote bruto não é distribuído: apenas os
+  22 arquivos derivados usados pelo jogo ficam em `assets/`. Licença completa e
+  créditos em `assets/objects/CREDITS.md`.
 - Móveis de cenário em `assets/objects/` (`table.png`, `bench.png`,
   `keg_rack.png` e `barrel.png`): derivados do pacote **Village Tavern**
   (`medieval_village_village_tavern_sprites_v1.0`), de **PtDesigns**, liberado em

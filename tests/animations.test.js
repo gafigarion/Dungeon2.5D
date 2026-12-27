@@ -143,15 +143,16 @@ test('manifesto de recursos não tem chaves duplicadas, usa caminhos relativos e
     'prop_stalagmite_large',
     'prop_crystals_violet',
     'prop_mushrooms_glowing',
-    'prop_cavewater',
+    'decal_cave_water',
     'prop_lantern',
   ]) {
     assert.ok(keys.includes(key), `chave ausente no manifesto: ${key}`);
   }
 
   // Spritesheets animadas do pacote Gridwright: 4 quadros na horizontal.
+  // A água virou decalque de piso (sheet 64x64) e a lanterna continua como prop.
   for (const [key, width, height] of [
-    ['prop_cavewater', 256, 64],
+    ['decal_cave_water', 256, 64],
     ['prop_lantern', 256, 128],
   ]) {
     const asset = ASSET_MANIFEST.find((item) => item.key === key);
@@ -354,7 +355,7 @@ test('tocha mantém a animação de chama e todas as animações usam texturas d
   assert.equal(torch.texture, 'fx_torch_flame');
 
   for (const [key, texture] of [
-    ['prop_cavewater_flow', 'prop_cavewater'],
+    ['decal_cave_water_flow', 'decal_cave_water'],
     ['prop_lantern_burn', 'prop_lantern'],
   ]) {
     const animatedProp = byKey.get(key);

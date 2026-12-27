@@ -67,11 +67,11 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | Caminho | Responsabilidade |
 | --- | --- |
 | `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade (inclui `FLOOR_OVERLAY = -880` e `LANTERN = 3.45`). |
-| `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição), `TILE_LABELS` (inclui os props Gridwright e os móveis da taverna), contagem de variações. |
-| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), incluindo o banco da taverna em `(2, 16)` e o suporte de barris em `(3, 8)`. |
-| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; inclui mesa, banco, barril e suporte de barris da taverna), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
-| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright e os props da taverna). |
-| `js/config/animations.js` | Chaves, quadros e FPS das animações do herói (`idle`, `walk`, `attack`, `kneel`, `death`), de todos os inimigos e dos props animados (`prop_cavewater_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
+| `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição; `w` é piso com `walkable: false` e decalque `cave_water`), `TILE_LABELS` (inclui os props Gridwright, a água da caverna e os móveis da taverna), contagem de variações. |
+| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), com 23 objetos, incluindo o suporte de barris em `(3, 8)`; a água são duas células `w` em `(4, 14)` e `(5, 14)`. |
+| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; inclui mesa, banco, barril e suporte de barris da taverna — o banco fica no catálogo, fora do mapa atual; a água é decalque, não prop), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
+| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright, `decal_cave_water` de `assets/tiles/cavewater.png` e os props da taverna). |
+| `js/config/animations.js` | Chaves, quadros e FPS das animações do herói (`idle`, `walk`, `attack`, `kneel`, `death`), de todos os inimigos e dos props/decalques animados (`decal_cave_water_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA) e `COMBAT_CONFIG` (cooldowns, recálculo, tempos de feedback, tints). |
 | `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. |
@@ -81,7 +81,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/sceneConfig.js` | Posicionamento de tochas/lanternas/portal, `PROP_SHADOWS`, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
 | `js/systems/isoMath.js` | Projeção e inversa, célula sob ponto, losango, polígono, profundidade, bounds do mundo. |
 | `js/systems/directions.js` | `DIRECTIONS` (se/sw/ne/nw), deltas, ordem das linhas, oposto, `directionFromDelta`/`directionBetween`, rótulos. |
-| `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), saída, início, inimigos (`enemies`), `isWalkable`, vizinhos. |
+| `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), saída, início, inimigos (`enemies`), `isWalkable` (exige `tile.walkable === true`: água com `walkable: false` bloqueia), vizinhos. |
 | `js/systems/pathfinder.js` | A* ortogonal com heap binário e `findPathToAdjacent`; aceita qualquer objeto `{cols, rows, isWalkable}`. |
 | `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, `cancelPath({ dropUnstarted })` (descarta passo com `progress === 0`), `halt`, `isStepPending`, `advanceVisual` (avança só a interpolação, teto 1, sem concluir, devolve o excedente), `completePendingStep` (conclusão lógica adiada única) e `advanceStep` (um quadro da fase do herói, no máximo uma conclusão). `update` permanece compatível. |
 | `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), `cancel(options)` repassando `dropUnstarted`, chegada, sem rota; `MOVE_STATUS`. |
@@ -91,12 +91,13 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
 | `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
 | `js/systems/turns.js` | `TURN_PHASES`, `TURN_ACTIONS`, `WAIT_DECISIONS`, `runEnemyMoveTurn`, `runWaitTurn`, `runHeroAttackTurn`, `resolveWaitRequest` e `shouldConsumeQueuedWait`: orquestração pura dos turnos e das decisões da ampulheta. |
+| `js/systems/turnFlow.js` | Fluxo puro de transição de fases e buffer de comandos: `COMMAND_TYPES`, `COMMAND_REQUEST_DECISIONS`, `createMoveCommand`, `createAttackCommand`, `isValidCommand`, `resolveCommandRequest`, `shouldApplyBufferedCommand`, `getEnemyTurnRemainingSeconds`, `resolveEnemyPhaseTiming` (tempo restante da fase `enemies` = máximo entre passos animados e hold de ataque, com excedente do quadro). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
 | `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual (trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), turnos e espera agendada (`waitQueued`/ampulheta), interpolação contínua do herói com avanço visual na fase `enemies`, conclusão adiada e preservação do excedente (`_updateHeroPhase`, `_updateEnemyPhase`, `_advanceHeroVisual`, `_evaluateHeroCombat`), marcadores, entrada, HUD (inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera agendada, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
+| `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta e inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; a cena avança o `HeroMovement` e o `Hero` sincroniza sprite/sombra e animação pelo movimento real (`movement.isMoving`, `walk` contínuo inclusive no avanço visual da fase `enemies`; ataque e morte prioritários); ataque, clarão de dano e derrota com animação de queda (`hero_death`). |
 | `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
 | `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botão-ampulheta (`describeWaitButton`/`setTurnState`), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
@@ -106,7 +107,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 
 - Mapa 25×19, base 0. `heroStart` em `(4, 15)` com `facing: 'se'`; saída em
   `(3, 6)`; portal em `(3, 5)`; grade em `(16, 5)`; mesa cobre `(10, 8)` e `(11, 8)`;
-  banco cobre `(2, 16)` e `(3, 16)`.
+  a água ocupa as células `(4, 14)` e `(5, 14)` como piso não transitável
+  (`w`, decalque `cave_water` animado; o cogumelo brilhante fica sobre `(5, 14)`).
 - Projeção: `worldX = (x - y) * 32`, `worldY = (x + y) * 16`. Inversa em
   `worldToFractionalGrid`; célula por arredondamento `floor(v + 0.5)`.
 - Direções: `SE=(+1,0)`, `SW=(0,+1)`, `NE=(0,-1)`, `NW=(-1,0)`. A ordem das
@@ -313,23 +315,26 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   dentro do jogo final permitidos; proibido revender/redistribuir o pacote (ou
   versões modificadas) como assets; crédito mantido em `assets/objects/CREDITS.md`
   e no `README.md`. O pacote bruto **não** entra no repositório.
-- **Assets**: 22 arquivos derivados em `assets/objects/` — `rail_01..15.png`
-  (64×64 ou 64×32), `lantern.png` (tira 256×128, 4 quadros 64×128),
-  `cavewater.png` (tira 256×64, 4 quadros 64×64), `chest_wood.png`,
+- **Assets**: 22 arquivos derivados da amostra — `rail_01..15.png` (64×64 ou
+  64×32), `lantern.png` (tira 256×128, 4 quadros 64×128), `chest_wood.png`,
   `minecart_gold.png`, `stalagmite_large.png` (64×96), `crystals_violet.png` e
-  `mushrooms_glowing.png`. Gerados por `python tools/import_gridwright.py --pack
-  <pasta da amostra>`; não editar PNGs à mão.
+  `mushrooms_glowing.png` em `assets/objects/`, e a água `cavewater.png` (tira
+  256×64, 4 quadros 64×64) em `assets/tiles/`. Gerados por `python
+  tools/import_gridwright.py --pack <pasta da amostra>`; não editar PNGs à mão.
 - **Âncoras (corrigidas em relação ao 1x)**: o pacote 2x posiciona o desenho em
   `cellRef - anchor2x`, onde `cellRef` é o centro do losango. Origens Phaser:
   - peças de trilho 64×64 (joins 1, 3, 5, 7–15): `originX = 0.5`,
     `originY = 0.5` (`railOriginY` devolve `0.5`);
   - peças de trilho 64×32 (joins 2, 4, 6): `originY = 0` (a âncora 2x fica no
     topo da imagem);
-  - `minecart_gold`, `chest_wood`, `crystals_violet`, `mushrooms_glowing` e
-    `cave_water` (64×64): `originY = 0.5`;
+  - `minecart_gold`, `chest_wood`, `crystals_violet` e `mushrooms_glowing`
+    (64×64): `originY = 0.5`;
   - `stalagmite_large` (64×96): `originY = 64/96`;
   - lanterna (64×128): `originY = 96/128 = 0.75` (`LANTERN_LAYOUT`), `offsetY =
-    12` no centro da parede e `flipX` quando presa à face esquerda.
+    12` no centro da parede e `flipX` quando presa à face esquerda;
+  - água: é **decalque de piso** (`decal_cave_water`, `assets/tiles/cavewater.png`,
+    spritesheet 4×64×64, `originY = 0.5`, camada `DEPTH_LAYERS.DECAL = -900`,
+    animação `decal_cave_water_flow`, 8 fps), não é prop nem pickable.
   `tests/props.test.js`, `tests/sceneModel.test.js` e `tests/animations.test.js`
   cobrem essas origens e dimensões.
 - **Trilhos** (`rails` em `dungeon1.js`): 8 células — `(8..13, 9)`, `(12, 8)`,
@@ -346,15 +351,24 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `prop_lantern_burn` (4 quadros, 8 fps), profundidade
   `cellDepth(x, y, DEPTH_LAYERS.LANTERN = 3.45)` e registro em
   `_registerWallItem` com `lantern.x/lantern.y` para participar da oclusão.
+- **Água da caverna** (`w` em `layout` → `MAP_LEGEND.w = { type: 'floor',
+  walkable: false, decal: 'cave_water' }`): duas células em `(4, 14)` e
+  `(5, 14)`, renderizadas como `Sprite` animado na camada de decalque
+  (`decal_cave_water_flow`), fora de `pickables`. `DungeonMap.isWalkable` exige
+  `tile.walkable === true`, então essas células bloqueiam movimento e A*;
+  clicar nelas mostra o bloqueio com o rótulo **Água da caverna**
+  (`describeCell`). O cogumelo brilhante fica sobre `(5, 14)` (`blockedBy` do
+  objeto prevalece). As antigas células `(3, 13)` e `(4, 13)` agora são piso
+  livre.
 - **Props novos**: `minecart_gold` em `(10, 9)`, `chest_wood` em `(2, 6)`,
-  `stalagmite_large` em `(19, 12)`, `crystals_violet` em `(5, 13)`,
-  `glowing_mushrooms` em `(5, 14)`, `cave_water` em `(3, 13)` e `(4, 13)`. Todos têm footprint 1×1, bloqueiam
-  movimento e exibem rótulo/hover; a água é `Sprite` animado
-  (`prop_cavewater_flow`, 4 quadros, 8 fps, progresso dessincronizado por
-  célula) e os demais são imagens estáticas com sombra em `PROP_SHADOWS`. O baú
-  e o carrinho são apenas visuais: **não** há loot, interação nem novas regras.
-- **Mapa atual**: com o mobiliário da taverna (seção 4.5), 26 objetos (28 células
-  bloqueadas) e 267 pisos livres, todos alcançáveis a partir de `(4, 15)`;
+  `stalagmite_large` em `(19, 12)`, `crystals_violet` em `(5, 13)` e
+  `glowing_mushrooms` em `(5, 14)`. Todos têm footprint 1×1, bloqueiam movimento
+  e exibem rótulo/hover; são imagens estáticas com sombra em `PROP_SHADOWS`. O
+  baú e o carrinho são apenas visuais: **não** há loot, interação nem novas
+  regras.
+- **Mapa atual**: 23 objetos (24 células bloqueadas), 295 tiles de piso (270
+  transitáveis, todos alcançáveis a partir de `(4, 15)`), 2 deles de água não
+  transitável em `(4, 14)`/`(5, 14)` (um com o cogumelo brilhante por cima);
   patrulhas dos 6 inimigos e saída continuam válidas (`tests/dungeonData.test.js`,
   `tests/dungeonMap.test.js`, `tests/props.test.js`).
 
@@ -379,15 +393,18 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `table.png` (origem `(40/112, 59/95)`, footprint 2×1 em `(10, 8)`/`(11, 8)`,
   `depthOffset = 1`, pick poligonal, rótulo **Mesa**). Colisão, profundidade e
   áreas de clique continuam compatíveis com o restante do mapa.
-- **Novos props**: `bench` em `(2, 16)` e `(3, 16)` (96×78, origem
-  `(32/96, 48/78)`, footprint 2×1, `depthOffset = 1`, pick poligonal, rótulo
-  **Banco**) e `keg_rack` em `(3, 8)` (52×59, origem `(0.5, 54/59)`, footprint
-  1×1, pick retangular, rótulo **Suporte de barris**), ao lado do barril em
-  `(2, 8)`. Ambos bloqueiam movimento, entram em `pickables` e têm sombra em
-  `PROP_SHADOWS`.
-- **Mapa atual**: 26 objetos (28 células bloqueadas) e 267 pisos livres, todos
-  alcançáveis a partir de `(4, 15)`; as patrulhas dos seis inimigos e o selo de
-  saída continuam válidos. O banco não pode voltar para `(10, 7)`/`(11, 7)`
+- **Props da taverna no catálogo**: `bench` (96×78, origem `(32/96, 48/78)`,
+  footprint 2×1, `depthOffset = 1`, pick poligonal, rótulo **Banco**, sombra em
+  `PROP_SHADOWS`) permanece em `PROP_TYPES`, no manifesto (`prop_bench`) e nos
+  testes, mas **não está posicionado no mapa atual** (as células `(2, 16)` e
+  `(3, 16)` ficaram livres); `keg_rack` (52×59, origem `(0.5, 54/59)`, footprint
+  1×1, pick retangular, rótulo **Suporte de barris**) permanece em `(3, 8)`, ao
+  lado do barril em `(2, 8)`. Quando posicionados, ambos bloqueiam movimento,
+  entram em `pickables` e têm sombra em `PROP_SHADOWS`.
+- **Mapa atual**: 23 objetos (24 células bloqueadas), 295 tiles de piso (270
+  transitáveis, todos alcançáveis a partir de `(4, 15)`), mais as 2 células de
+  água não transitável da seção 4.4; as patrulhas dos seis inimigos e o selo de
+  saída continuam válidos. O banco nunca pode voltar para `(10, 7)`/`(11, 7)`
   (isolava o corredor superior) nem bloquear passagens estreitas.
 - `tests/props.test.js` valida dimensões dos PNGs, origens, footprint, rótulos e
   manifesto; `tests/dungeonData.test.js`, `tests/sceneModel.test.js` e
@@ -424,11 +441,15 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   (`HeroMovement.cancelPath({ dropUnstarted: true })`): um passo ainda com
   `progress === 0` é descartado sem sair do centro da célula, mas um passo já
   iniciado termina normalmente. `update` consome a espera agendada antes de
-  `_updateHeroPhase`. Uma nova ordem válida de movimento/ataque, `Esc`/botão
-  direito/botão **Cancelar ordem**, abrir o inventário, a derrota, o reinício e
-  o `SHUTDOWN` limpam `waitQueued`; cliques em alvo bloqueado/fora do mapa a
-  preservam. Com o inventário aberto o mundo fica pausado e `_onWait` retorna
-  `IGNORE`.
+  `_updateHeroPhase` (no laço de fases, início de cada segmento da fase do
+  herói — ver seção 4.8). A espera compartilha a **pendência única** com o
+  comando guardado (`pendingCommand`): `_onWait` limpa `pendingCommand` e
+  `_queueMoveCommand`/`_queueAttackCommand` limpam `waitQueued`. Uma nova ordem
+  válida de movimento/ataque, `Esc`/botão direito/botão **Cancelar ordem**,
+  abrir o inventário, a derrota, o reinício e o `SHUTDOWN` limpam
+  `waitQueued` e `pendingCommand`; cliques em alvo bloqueado/fora do mapa a
+  preservam (e também preservam a rota). Com o inventário aberto o mundo fica
+  pausado e `_onWait` retorna `IGNORE`.
 - **UI**: botão `data-action="wait"` (rótulo **Esperar** com SVG de ampulheta
   pixelada) em `.hud-panel--controls` e `#hud-wait-tag`; `describeWaitButton`
   (puro) e `Hud.setTurnState({ phase, disabled, pending })` definem
@@ -508,12 +529,78 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   excedente preservado, troca/cancelamento/halt durante avanço visual,
   `update` compatível) e `tests/turnFlow.test.js` (simulação pura com `dt`
   fixo: um turno inimigo por célula, nenhuma conclusão em `enemies`, rota longa
-  com turnos mais lentos/curtos, troca de destino e cancelamento).
+  com turnos mais lentos/curtos, troca de destino, cancelamento, transições no
+  mesmo quadro com hold e comando guardado, teto de uma conclusão por quadro).
 - **Não fazer**: concluir passo ou incrementar `completedSteps` na fase
   `enemies`; concluir mais de uma célula por quadro; abrir turno duplicado ou
   descartar célula; forçar `idle`/reiniciar `walk` no meio da rota; encurtar
   animações de ataque/retaliação; fazer `advanceVisual` iniciar a fila ou
   consumir mais de um passo.
+
+## 4.8 Ritmo, transições e comandos durante animações (Etapa 3 — não quebrar)
+
+- **Helper puro** (`js/systems/turnFlow.js`): `COMMAND_TYPES` (`move`/`attack`),
+  `COMMAND_REQUEST_DECISIONS` (`apply`/`queue`/`ignore`), `createMoveCommand`,
+  `createAttackCommand`, `isValidCommand`, `resolveCommandRequest` (fase do
+  herói aplica; `enemies` guarda; derrota/inventário aberto ignora),
+  `shouldApplyBufferedCommand` (só na fase `hero` com comando válido e sem
+  derrota/inventário), `getEnemyTurnRemainingSeconds` (máximo entre o tempo
+  restante dos passos animados dos inimigos vivos e `holdMs`, nunca a soma) e
+  `resolveEnemyPhaseTiming` (`{finished, elapsedSeconds, leftoverSeconds}`;
+  com `deltaSeconds >= remaining`, devolve o excedente do quadro para a fase do
+  herói começar no mesmo quadro). Nada conhece Phaser, DOM, sprites ou cenas.
+- **Fluxo de fases na cena** (`DungeonScene.update`): laço limitado
+  (`MAX_PHASE_SEGMENTS = 6`) que carrega `remainingSeconds` de um segmento para
+  o seguinte: fase `enemies` (`_updateEnemyPhase`) → aplica comando guardado →
+  conclui passo pendente ou devolve o excedente → fase `hero`
+  (`_consumeQueuedWaitIfReady`/`_updateHeroPhase`). O tempo excedente do quadro
+  entre fases é aproveitado sem quadro morto; `hero.update(rawDeltaMs)` roda uma
+  única vez ao fim do quadro. `_stepCompletedThisFrame` (zerado a cada quadro)
+  garante **no máximo uma conclusão de célula por quadro**, mesmo quando o
+  excedente enche o próximo passo (`progress = 1` pendente) e o turno inimigo
+  seguinte é vazio. `_completePendingStepAtTransition` conclui o passo pendente
+  já com `turnPhase = hero`, reavalia o combate no limite
+  (`_evaluateHeroCombat(0)`) e abre exatamente um turno (movimento ou
+  retaliação).
+- **Pausas só em combate**: `_worldTurnHoldMs` continua sendo o **máximo** das
+  animações de ataque/retaliação do turno (não soma), corre em paralelo aos
+  passos dos inimigos (via `resolveEnemyPhaseTiming`) e não é criado para passos
+  comuns nem para a espera. Os tempos de `COMBAT_CONFIG`/`ENEMY_TYPES` não são
+  encurtados.
+- **Buffer de comando durante `ENEMIES`**: clique esquerdo de movimento/ataque
+  na fase `enemies` não altera a rota/ordem no meio da fase; `_onPointerDown`
+  consulta `resolveCommandRequest` e guarda uma única próxima intenção
+  (`pendingCommand`, via `_queueMoveCommand`/`_queueAttackCommand`) com feedback
+  no toast e no HUD. Ao terminar a fase dos inimigos, `_applyBufferedCommand`
+  aplica o comando no início da fase `hero` (ou o consome com o bloqueio
+  normal se o destino ficou inválido): movimento cancela ordem de ataque ativa
+  e chama `_requestMoveOrder`; ataque chama `_requestAttackOrder`. Assim não há
+  mudança de direção “fantasma” nem salto; se o passo atual estava pendente, o
+  replanejamento parte da célula de referência (`movement.cell`).
+- **Pendência única**: `pendingCommand` e `waitQueued` são mutuamente
+  exclusivos — guardar movimento/ataque zera `waitQueued`; esperar zera
+  `pendingCommand` (`_onWait`, `_startWaitTurn`); `_requestAttackOrder` zera
+  `waitQueued`; `Esc`, botão direito e **Cancelar ordem** (`_cancelCurrentOrder`)
+  limpam pendência, espera, ordem de ataque e rota imediatamente, inclusive
+  durante `enemies`. Cliques em alvo bloqueado/fora do mapa preservam rota,
+  espera e comando guardado. Abrir o inventário (`_setInventoryOpen`), a derrota
+  (`_handleHeroDefeat`), o reinício (`_restart`/`create`) e o `SHUTDOWN` limpam
+  `pendingCommand` e `waitQueued`.
+- **HUD/ampulheta**: `_finishFrame(dtSeconds)` roda depois de todas as transições
+  do quadro e chama `_refreshHud(false)`; o estado da ampulheta
+  (`hero`/`enemies`/`disabled`), o rótulo de estado (`Andando`/`Atacando`/
+  `Turno dos inimigos`/`Parado`/`Derrotado`) e `data-pending` refletem a fase
+  vigente no instante exato da troca. O comando guardado não marca
+  `data-pending` da ampulheta (o feedback é o toast).
+- **Testes**: `tests/turnFlow.test.js` cobre os helpers puros e a simulação de
+  fases com `dt` fixo (incluindo transição com hold, comando guardado aplicado
+  no início da fase do herói, excedente que enche o próximo passo com turno
+  vazio e teto de uma conclusão por quadro).
+- **Não fazer**: mutar rota/ordem durante a fase `enemies`; permitir mais de uma
+  pendência (espera + comando); criar hold para passos comuns; encurtar
+  animações de ataque/retaliação; duplicar/perder turnos ou concluir duas
+  células no mesmo quadro; adicionar atalhos novos ou fila de comandos além da
+  pendência única.
 
 ## 5. Compatibilidade com Phaser 4.3.0
 
@@ -570,7 +657,12 @@ usar APIs novas. Regras específicas já validadas:
    continuidade visual (rota longa em corredor vazio e com patrulhas sem
    `idle`/quadro morto, um turno por célula, troca de destino e cancelamento no
    meio do avanço visual, perseguição/ataque, inventário e derrota/reinício
-   durante passo parcial e pendente).
+   durante passo parcial e pendente) e etapa 3 (comando de movimento/ataque
+   guardado durante `enemies` e aplicado no início de `hero` sem salto/direção
+   fantasma, `Esc`/botão direito cancelando pendência+rota na hora, pendência
+   única entre espera e comando, inventário/derrota/reinício limpando o buffer,
+   HUD/ampulheta refletindo a fase ao fim do quadro e hold de ataque/retaliação
+   preservado em paralelo aos passos inimigos).
 6. Atualize `README.md`/`AGENTS.md` quando mudar comportamento, estrutura ou
    controles.
 
@@ -628,9 +720,10 @@ usar APIs novas. Regras específicas já validadas:
   esqueleto e fx); ele não sobrescreve as spritesheets do herói (de
   `import_hero.py`), nem os derivados dos pacotes de monstros, do Gridwright
   ou da taverna.
-- **Objetos Gridwright**: os 22 arquivos de `assets/objects/` derivados da
-  amostra Gridwright (trilhos, lanterna, água, baú, carrinho, estalagmite,
-  cristais e cogumelos) são gerados por `python tools/import_gridwright.py --pack
+- **Objetos Gridwright**: os 22 arquivos derivados da amostra Gridwright
+  (trilhos, lanterna, baú, carrinho, estalagmite, cristais e cogumelos em
+  `assets/objects/`; água em `assets/tiles/cavewater.png`, usada como decalque
+  `decal_cave_water`) são gerados por `python tools/import_gridwright.py --pack
   <pasta>` e entram em `js/config/assets.js`/`animations.js`; créditos e licença
   em `assets/objects/CREDITS.md`. Não versionar o pacote bruto e não alterar as
   âncoras sem conferir o `isometric.json` 2x do pacote e `tests/props.test.js`.
@@ -651,7 +744,7 @@ usar APIs novas. Regras específicas já validadas:
 ## 7. Preparação para etapas futuras (não implementar sem autorização)
 
 Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
-**não** fazem parte das Etapas 1 e 2 (exigem nova autorização):
+**não** fazem parte das Etapas 1–3 (exigem nova autorização):
 
 - **Itens do inventário/equipamentos**: catálogo, equipar/desequipar e bônus já
   existem (`items.js`/`inventory.js`/`withStatBonuses`), mas ainda não há
@@ -674,9 +767,11 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 - **Cenas extras**: `BootScene` e `DungeonScene` são registradas em
   `js/main.js`; novas cenas devem seguir o mesmo padrão de limpeza no
   `SHUTDOWN` e carregar dados de `js/config/`.
-- **Etapas seguintes da análise Revengate** (transições/ritmo/buffer de
-  comandos) não foram implementadas e exigem autorização explícita; não
-  adicionar atalhos, transições de cena ou fila de comandos sem esse pedido.
+- **Etapas seguintes da análise Revengate**: as Etapas 1–3 (ampulheta/espera,
+  interpolação contínua, ritmo/transições/buffer de comandos) já foram
+  implementadas; qualquer etapa posterior (ex.: transições de cena ou fila de
+  comandos além da pendência única) exige autorização explícita — não adicionar
+  atalhos, transições de cena ou fila de comandos sem esse pedido.
 
 ## 8. Definição de pronto (checklist)
 
@@ -706,10 +801,20 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       funcionando acima/através da vinheta e não gera erros no redimensionamento.
 - [ ] Cenário Gridwright validado no navegador: trilhos visíveis sem bloquear
       cliques/movimento, lanternas animadas em paredes e participando da
-      oclusão, água animada, props com rótulo/hover e bloqueio de rota corretos.
+      oclusão, água como decalque animado (`decal_cave_water_flow`) bloqueando
+      movimento/clique com rótulo “Água da caverna”, demais props com
+      rótulo/hover e bloqueio de rota corretos.
 - [ ] Mobiliário da taverna validado no navegador: mesa e barril substituídos
-      sem desalinhamento, banco e suporte de barris com rótulo/hover e bloqueio
-      de rota corretos.
+      sem desalinhamento, suporte de barris com rótulo/hover e bloqueio de rota
+      corretos; banco permanece no catálogo/manifesto, sem instância no mapa.
+- [ ] Etapa 3 validada no navegador: comando de movimento/ataque durante
+      `enemies` guardado como próxima intenção e aplicado no início de `hero`
+      sem salto nem direção fantasma, `Esc`/botão direito cancelando pendência e
+      rota na hora, pendência única entre espera e comando (uma substitui a
+      outra), inventário/derrota/reinício limpando o buffer, cliques bloqueados
+      preservando rota/pendência, HUD/ampulheta refletindo a fase vigente ao fim
+      do quadro e hold de ataque/retaliação mantido (máximo, em paralelo aos
+      passos inimigos).
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

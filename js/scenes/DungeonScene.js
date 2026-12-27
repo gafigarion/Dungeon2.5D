@@ -55,6 +55,15 @@ import {
   runHeroAttackTurn,
   runWaitTurn,
 } from "../systems/turns.js";
+import {
+  COMMAND_REQUEST_DECISIONS,
+  COMMAND_TYPES,
+  createAttackCommand,
+  createMoveCommand,
+  resolveCommandRequest,
+  resolveEnemyPhaseTiming,
+  shouldApplyBufferedCommand,
+} from "../systems/turnFlow.js";
 import { resolveAttack } from "../systems/combat.js";
 import { createStats, withStatBonuses } from "../systems/stats.js";
 import {
@@ -73,6 +82,12 @@ import { formatCell } from "../ui/hud.js";
 
 /** Altura (px do mundo) do ponto de impacto em relação aos pés do personagem. */
 const HIT_SPARK_OFFSET_Y = 34;
+
+/**
+ * Limite de transições de fase processadas dentro de um único quadro. Serve só
+ * como proteção contra laço infinito; no fluxo normal bastam duas ou três.
+ */
+const MAX_PHASE_SEGMENTS = 6;
 
 export class DungeonScene extends Phaser.Scene {
   constructor() {
@@ -99,6 +114,17 @@ export class DungeonScene extends Phaser.Scene {
     this._worldTurnHoldMs = 0;
     /** Espera de turno agendada para o próximo turno do herói (no máximo uma). */
     this.waitQueued = false;
+    /**
+     * Próxima intenção (movimento ou ataque) guardada durante a fase dos
+     * inimigos e aplicada no início da fase do herói. No máximo uma pendência
+     * por turno, compartilhada com `waitQueued`.
+     */
+    this.pendingCommand = null;
+    /**
+     * true quando o quadro atual já concluiu uma célula; garante no máximo uma
+     * conclusão por quadro mesmo com deltas grandes e turnos vazios encadeados.
+     */
+    this._stepCompletedThisFrame = false;
   }
 
   /** @override */
@@ -109,6 +135,8 @@ export class DungeonScene extends Phaser.Scene {
     this.turnPhase = TURN_PHASES.HERO;
     this._worldTurnHoldMs = 0;
     this.waitQueued = false;
+    this.pendingCommand = null;
+    this._stepCompletedThisFrame = false;
     this.inventory = createStarterInventory();
     this.inventoryOpen = false;
     this.hud?.hideDefeat();
@@ -210,31 +238,42 @@ export class DungeonScene extends Phaser.Scene {
       // Termina visualmente passos de inimigos já iniciados no turno da derrota.
       this._advanceEnemyMovements(dtSeconds);
       this._updateEnemyVisuals(rawDeltaMs);
-    } else if (this.turnPhase === TURN_PHASES.HERO) {
-      if (
-        shouldConsumeQueuedWait({
-          phase: this.turnPhase,
-          moving: this.movement.isMoving,
-          waitQueued: this.waitQueued,
-          defeated: this.defeated,
-          inventoryOpen: this.inventoryOpen,
-        })
-      ) {
-        // Espera que ficou agendada durante um passo ou o turno dos inimigos:
-        // consumida assim que o herói volta a agir e está parado.
-        this.waitQueued = false;
-        this._startWaitTurn();
-        this.hero.update(rawDeltaMs);
-        this._advanceEnemyMovements(dtSeconds);
-      } else {
-        this._updateHeroPhase(rawDeltaMs, dtSeconds);
-      }
-      this._updateEnemyVisuals(rawDeltaMs);
-    } else {
-      this._updateEnemyPhase(rawDeltaMs, dtSeconds);
-      this._updateEnemyVisuals(rawDeltaMs);
+      this._finishFrame(dtSeconds);
+      return;
     }
 
+    // Fluxo de fases explícito: o tempo restante do quadro passa de uma fase
+    // para a seguinte (inimigos → comando/espera → herói) no mesmo quadro, sem
+    // quadro morto. O laço é limitado e cada passo é concluído no máximo uma vez
+    // por quadro (`advanceStep`/`completePendingStep` + `_stepCompletedThisFrame`).
+    this._stepCompletedThisFrame = false;
+    let remainingSeconds = dtSeconds;
+    for (let segment = 0; segment < MAX_PHASE_SEGMENTS; segment += 1) {
+      if (this.turnPhase === TURN_PHASES.ENEMIES) {
+        const outcome = this._updateEnemyPhase(remainingSeconds);
+        remainingSeconds = outcome.leftoverSeconds;
+        if (!outcome.finished || this.defeated) break;
+        continue;
+      }
+
+      if (this._consumeQueuedWaitIfReady()) continue;
+      this._updateHeroPhase(remainingSeconds);
+      break;
+    }
+
+    this.hero.update(rawDeltaMs);
+    this._updateEnemyVisuals(rawDeltaMs);
+    this._finishFrame(dtSeconds);
+  }
+
+  /**
+   * Finaliza o quadro: oclusão de paredes, rota, vinheta e HUD. O HUD é
+   * atualizado depois de todas as transições do quadro, então a ampulheta e o
+   * estado refletem a fase vigente no instante exato da troca.
+   * @param {number} dtSeconds
+   * @private
+   */
+  _finishFrame(dtSeconds) {
     this._updateWallOcclusion(dtSeconds);
     this._syncRouteVisuals();
     this._syncVisionOverlay();
@@ -246,20 +285,78 @@ export class DungeonScene extends Phaser.Scene {
   // ---------------------------------------------------------------------------
 
   /**
+   * Consome uma espera agendada assim que o herói volta a agir parado. A
+   * espera abre um turno de inimigos; o tempo restante do quadro continua para
+   * esse novo turno (por isso devolve true e o laço segue para `enemies`).
+   * @returns {boolean}
+   * @private
+   */
+  _consumeQueuedWaitIfReady() {
+    if (
+      !shouldConsumeQueuedWait({
+        phase: this.turnPhase,
+        moving: this.movement.isMoving,
+        waitQueued: this.waitQueued,
+        defeated: this.defeated,
+        inventoryOpen: this.inventoryOpen,
+      })
+    ) {
+      return false;
+    }
+    this.waitQueued = false;
+    this._startWaitTurn();
+    return true;
+  }
+
+  /**
+   * Aplica a próxima intenção guardada durante o turno dos inimigos. Só age na
+   * fase do herói, sem derrota/inventário aberto; o comando é consumido mesmo
+   * que o destino tenha ficado bloqueado depois do movimento inimigo (a cena
+   * mostra o feedback de bloqueio, como em um clique direto).
+   * @returns {boolean} true se havia um comando válido e ele foi aplicado.
+   * @private
+   */
+  _applyBufferedCommand() {
+    const command = this.pendingCommand;
+    if (
+      !command ||
+      !shouldApplyBufferedCommand({
+        command,
+        phase: this.turnPhase,
+        defeated: this.defeated,
+        inventoryOpen: this.inventoryOpen,
+      })
+    ) {
+      return false;
+    }
+    this.pendingCommand = null;
+    if (command.type === COMMAND_TYPES.ATTACK) {
+      this._requestAttackOrder({ enemyId: command.enemyId });
+    } else if (command.type === COMMAND_TYPES.MOVE) {
+      // Clicar no piso cancela uma ordem de ataque pendente antes de mover.
+      if (this.heroCombat?.isTargeting) this.heroCombat.cancel();
+      this._requestMoveOrder(command.cell);
+    }
+    return true;
+  }
+
+  /**
    * Fase do herói: avança no máximo até concluir o passo atual (uma conclusão
    * por quadro). Ao concluir uma célula, o turno passa aos inimigos e o tempo
    * excedente do quadro já é aplicado visualmente ao próximo passo, sem
    * concluí-lo; sem passo concluído, o controlador de ataque pode emitir uma
    * ordem (que também abre um turno de ataque).
-   * @param {number} deltaMs
    * @param {number} dtSeconds
    * @private
    */
-  _updateHeroPhase(deltaMs, dtSeconds) {
+  _updateHeroPhase(dtSeconds) {
     if (this.defeated) return;
+    // Se a transição da fase dos inimigos já concluiu uma célula neste quadro,
+    // o passo pendente/visual espera o próximo quadro (nunca duas conclusões).
+    if (this._stepCompletedThisFrame) return;
     const { completed, leftoverSeconds } = this.movement.advanceStep(dtSeconds);
-    this.hero.update(deltaMs);
     if (completed) {
+      this._stepCompletedThisFrame = true;
       this._startWorldTurn();
       if (!this.defeated && leftoverSeconds > 0) {
         this._advanceHeroVisual(leftoverSeconds);
@@ -272,34 +369,76 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Fase dos inimigos: os inimigos animam seus passos em paralelo e o herói
    * tem apenas o avanço **visual** do próximo passo (limitado ao fim da célula,
-   * sem concluir nada). Quando o turno termina (nenhum inimigo se movendo e
-   * hold zerado), o passo pendente é concluído na hora, no mesmo quadro, e
-   * abre exatamente um novo turno — sem quadro morto.
-   * @param {number} deltaMs
+   * sem concluir nada). O tempo do quadro é dividido pelo tempo restante do
+   * turno (passos + hold de ataque); quando o turno termina, a fase do herói
+   * começa no mesmo quadro e o tempo excedente é devolvido para o laço.
+   *
+   * A conclusão lógica do passo pendente acontece aqui, já com a fase
+   * restaurada para `hero`: se havia passo pendente ele é concluído e abre
+   * exatamente um novo turno; o excedente vira avanço visual do próximo passo
+   * (que nunca conclui outra célula). Se não havia passo pendente, o excedente
+   * segue para a fase do herói (comando guardado, espera ou combate).
    * @param {number} dtSeconds
+   * @returns {{finished: boolean, leftoverSeconds: number}}
    * @private
    */
-  _updateEnemyPhase(deltaMs, dtSeconds) {
-    this.heroCombat.tick(dtSeconds);
-    const leftoverSeconds = this._advanceHeroVisual(dtSeconds);
-    this.hero.update(deltaMs);
-    this._advanceEnemyMovements(dtSeconds);
-    if (this._worldTurnHoldMs > 0) {
-      this._worldTurnHoldMs = Math.max(0, this._worldTurnHoldMs - deltaMs);
+  _updateEnemyPhase(dtSeconds) {
+    const timing = resolveEnemyPhaseTiming({
+      enemies: this.enemies,
+      holdMs: this._worldTurnHoldMs,
+      deltaSeconds: dtSeconds,
+    });
+    const elapsedSeconds = timing.elapsedSeconds;
+
+    this.heroCombat.tick(elapsedSeconds);
+    this._advanceHeroVisual(elapsedSeconds);
+    this._advanceEnemyMovements(elapsedSeconds);
+    if (timing.finished) {
+      this._worldTurnHoldMs = 0;
+    } else {
+      this._worldTurnHoldMs = Math.max(
+        0,
+        this._worldTurnHoldMs - elapsedSeconds * 1000,
+      );
     }
-    const anyEnemyMoving = this.enemies.some(
-      (enemy) => enemy.ai.alive && enemy.ai.movement.isMoving,
-    );
-    if (anyEnemyMoving || this._worldTurnHoldMs > 0) return;
 
-    // Fim do turno dos inimigos: a partir daqui vale novamente a fase do herói
-    // (a conclusão lógica só acontece fora da fase ENEMIES).
+    if (!timing.finished) {
+      return { finished: false, leftoverSeconds: 0 };
+    }
+
+    // Fim do turno dos inimigos: a partir daqui vale novamente a fase do herói.
     this.turnPhase = TURN_PHASES.HERO;
-    if (!this.movement.completePendingStep()) return;
+    this._applyBufferedCommand();
+    if (this.defeated) {
+      return { finished: true, leftoverSeconds: 0 };
+    }
 
-    // Um passo concluído abre exatamente um turno. O controlador de combate
-    // reavalia a célula recém-alcançada antes de abrir o turno (pode
-    // replanejar a aproximação ou emitir o ataque, que já abre a retaliação).
+    if (this.movement.isStepPending && !this._stepCompletedThisFrame) {
+      this._completePendingStepAtTransition(timing.leftoverSeconds);
+      return { finished: true, leftoverSeconds: 0 };
+    }
+
+    return { finished: true, leftoverSeconds: timing.leftoverSeconds };
+  }
+
+  /**
+   * Conclui o passo pendente no fim do turno dos inimigos: incrementa uma única
+   * vez `completedSteps`, reavalia o combate no limite (pode replanejar ou
+   * atacar, abrindo a retaliação) e, se nada interveio, abre o turno de
+   * movimento da célula recém-concluída. O tempo excedente do quadro é aplicado
+   * visualmente ao próximo passo, sem concluir outra célula.
+   * @param {number} leftoverSeconds
+   * @private
+   */
+  _completePendingStepAtTransition(leftoverSeconds) {
+    if (!this.movement.completePendingStep()) {
+      this.hero.refresh();
+      return;
+    }
+    this._stepCompletedThisFrame = true;
+    // O tempo restante do quadro já pertence à fase do herói: atualiza a
+    // recarga uma única vez antes de reavaliar o combate no limite.
+    this.heroCombat.tick(leftoverSeconds);
     this._evaluateHeroCombat(0);
     if (this.defeated) {
       this.hero.refresh();
@@ -308,8 +447,6 @@ export class DungeonScene extends Phaser.Scene {
     if (this.turnPhase === TURN_PHASES.HERO) {
       this._startWorldTurn();
     }
-    // O tempo excedente do quadro vai para o próximo passo em modo visual, já
-    // no novo turno dos inimigos, sem concluir outra célula.
     if (this.turnPhase === TURN_PHASES.ENEMIES && !this.defeated) {
       this._advanceHeroVisual(leftoverSeconds);
     }
@@ -405,6 +542,7 @@ export class DungeonScene extends Phaser.Scene {
    */
   _startWaitTurn() {
     if (this.defeated || this.inventoryOpen) return;
+    this.pendingCommand = null;
     this.heroCombat?.cancel();
     this.navigator?.cancel({ dropUnstarted: true });
     this._syncRouteVisuals();
@@ -639,6 +777,7 @@ export class DungeonScene extends Phaser.Scene {
     if (this.defeated) return;
     this.defeated = true;
     this.waitQueued = false;
+    this.pendingCommand = null;
     this._setInventoryOpen(false);
     this.heroCombat.cancel();
     this.hero.markDefeated();
@@ -660,6 +799,8 @@ export class DungeonScene extends Phaser.Scene {
   _restart() {
     if (!this.defeated || this._restarting) return;
     this._restarting = true;
+    this.waitQueued = false;
+    this.pendingCommand = null;
     this._setInventoryOpen(false);
     this.hud?.hideDefeat();
     this.hud?.clearFloatingTexts();
@@ -1161,15 +1302,27 @@ export class DungeonScene extends Phaser.Scene {
       this._buildEnemyPickables(),
     );
 
+    const decision = resolveCommandRequest({
+      phase: this.turnPhase,
+      defeated: this.defeated,
+      inventoryOpen: this.inventoryOpen,
+    });
+    if (decision === COMMAND_REQUEST_DECISIONS.IGNORE) return;
+
     if (target.kind === "enemy") {
-      this._requestAttackOrder(target);
+      const enemy = this._findEnemy(target.enemyId);
+      if (!enemy || !enemy.ai.alive) return;
+      if (decision === COMMAND_REQUEST_DECISIONS.QUEUE) {
+        this._queueAttackCommand(enemy);
+      } else {
+        this._requestAttackOrder(target);
+      }
       return;
     }
 
-    // Clicar em qualquer ponto do cenário (piso, parede ou fora do mapa)
-    // cancela uma ordem de ataque pendente; no piso, também inicia a rota.
-    if (this.heroCombat?.isTargeting) {
-      this.heroCombat.cancel();
+    // Clicar em qualquer ponto do cenário cancela uma ordem de ataque (ativa
+    // ou guardada para o próximo turno); a rota em andamento é preservada.
+    if (this._cancelAttackOrdersForScenarioClick()) {
       this._refreshHud(true);
     }
 
@@ -1188,7 +1341,40 @@ export class DungeonScene extends Phaser.Scene {
       return;
     }
 
-    const result = this.navigator.requestMoveTo(target.cell);
+    if (decision === COMMAND_REQUEST_DECISIONS.QUEUE) {
+      this._queueMoveCommand(target.cell);
+      return;
+    }
+    this._requestMoveOrder(target.cell);
+  }
+
+  /**
+   * Cancela ordens de ataque (a ativa e a guardada) sem mexer na rota. Usado
+   * quando o jogador clica no cenário, como já ocorria na fase do herói.
+   * @returns {boolean} true se havia alguma ordem de ataque para cancelar.
+   * @private
+   */
+  _cancelAttackOrdersForScenarioClick() {
+    let changed = false;
+    if (this.heroCombat?.isTargeting) {
+      this.heroCombat.cancel();
+      changed = true;
+    }
+    if (this.pendingCommand?.type === COMMAND_TYPES.ATTACK) {
+      this.pendingCommand = null;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /**
+   * Pede movimento imediato até uma célula. Uma nova rota válida substitui a
+   * espera agendada; cliques bloqueados/sem rota a preservam.
+   * @param {{x: number, y: number}} cell
+   * @private
+   */
+  _requestMoveOrder(cell) {
+    const result = this.navigator.requestMoveTo(cell);
     if (
       this.waitQueued &&
       (result.status === MOVE_STATUS.MOVING ||
@@ -1197,7 +1383,43 @@ export class DungeonScene extends Phaser.Scene {
       // Uma nova ordem de movimento substitui a espera agendada.
       this.waitQueued = false;
     }
-    this._handleMoveResult(result, target.cell);
+    this._handleMoveResult(result, cell);
+  }
+
+  /**
+   * Guarda um movimento para o início do próximo turno do herói (fase dos
+   * inimigos). Substitui uma espera agendada — há no máximo uma pendência.
+   * @param {{x: number, y: number}} cell
+   * @private
+   */
+  _queueMoveCommand(cell) {
+    const command = createMoveCommand(cell);
+    if (!command) return;
+    this.pendingCommand = command;
+    this.waitQueued = false;
+    this._refreshHud(true);
+    this.hud?.setStatus(
+      `Movimento para ${formatCell(cell)} guardado para o próximo turno.`,
+      { tone: "info", durationMs: 1800 },
+    );
+  }
+
+  /**
+   * Guarda um ataque para o início do próximo turno do herói (fase dos
+   * inimigos). Substitui uma espera agendada — há no máximo uma pendência.
+   * @param {object} enemy
+   * @private
+   */
+  _queueAttackCommand(enemy) {
+    const command = createAttackCommand(enemy.id);
+    if (!command) return;
+    this.pendingCommand = command;
+    this.waitQueued = false;
+    this._refreshHud(true);
+    this.hud?.setStatus(
+      `Ataque a ${enemy.definition.name} guardado para o próximo turno.`,
+      { tone: "info", durationMs: 1800 },
+    );
   }
 
   /**
@@ -1226,6 +1448,8 @@ export class DungeonScene extends Phaser.Scene {
 
     const queued = decision === WAIT_DECISIONS.QUEUE;
     this.waitQueued = queued;
+    // A espera é a única pendência do turno: descarta um comando guardado.
+    this.pendingCommand = null;
     // Esperar exige o herói parado: encerra a ordem de ataque e a fila da
     // rota; um passo já iniciado termina, mas um passo ainda no centro da
     // célula (progresso 0) é descartado sem deslocamento.
@@ -1250,7 +1474,7 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Registra uma ordem de ataque contra o inimigo clicado. Cada clique gera no
    * máximo uma tentativa de ataque após a aproximação automática.
-   * @param {{enemyId: string, cell: {x: number, y: number}}} target
+   * @param {{enemyId: string, cell?: {x: number, y: number}}} target
    * @private
    */
   _requestAttackOrder(target) {
@@ -1405,9 +1629,11 @@ export class DungeonScene extends Phaser.Scene {
     if (next && this.defeated) return;
     this.inventoryOpen = next;
     if (next) {
-      // Abrir o inventário pausa o mundo e cancela uma espera agendada: ao
-      // fechar a tela o jogador retoma a ordem anterior, sem uma espera extra.
+      // Abrir o inventário pausa o mundo e limpa as pendências do turno
+      // (espera agendada e comando guardado): ao fechar a tela o jogador
+      // retoma a ordem anterior, sem uma ação extra.
       this.waitQueued = false;
+      this.pendingCommand = null;
       this._hideCursor();
       this.hud?.openInventory(this.inventory);
     } else {
@@ -1534,24 +1760,44 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Cancela tanto a ordem de ataque pendente quanto a rota de movimento.
+   * Cancela imediatamente a ordem de ataque, a rota, a espera e o comando
+   * guardado durante o turno dos inimigos (Esc, botão direito ou botão
+   * **Cancelar ordem**).
    * @private
    */
   _cancelCurrentOrder() {
     const hadWait = Boolean(this.waitQueued);
+    const pending = this.pendingCommand;
+    const hadPending = Boolean(pending);
     this.waitQueued = false;
+    this.pendingCommand = null;
     const hadOrder = this.heroCombat?.cancel() ?? false;
     const hadRoute = this.navigator.cancel();
     this._syncRouteVisuals();
     this._refreshHud(true);
     const labels = [];
+    let hadPendingAttack = false;
+    let hadPendingMove = false;
     if (hadOrder) labels.push("ordem de ataque");
+    if (hadPending) {
+      if (pending.type === COMMAND_TYPES.ATTACK) {
+        hadPendingAttack = true;
+        labels.push("ordem de ataque agendada");
+      } else {
+        hadPendingMove = true;
+        labels.push("ordem de movimento agendada");
+      }
+    }
     if (hadRoute) labels.push("rota");
     if (hadWait) labels.push("espera");
     let message = "Nenhuma ordem ativa.";
     if (labels.length === 1) {
       if (hadRoute) message = "Rota cancelada — concluindo o passo atual.";
       else if (hadOrder) message = "Ordem de ataque cancelada.";
+      else if (hadPendingAttack)
+        message = "Ordem de ataque agendada cancelada.";
+      else if (hadPendingMove)
+        message = "Ordem de movimento agendada cancelada.";
       else message = "Espera cancelada.";
     } else if (labels.length > 1) {
       const last = labels.pop();
@@ -1559,7 +1805,7 @@ export class DungeonScene extends Phaser.Scene {
       message = `${list.charAt(0).toUpperCase()}${list.slice(1)} canceladas.`;
     }
     this.hud?.setStatus(message, {
-      tone: hadOrder || hadRoute || hadWait ? "info" : "warn",
+      tone: hadOrder || hadPending || hadRoute || hadWait ? "info" : "warn",
       durationMs: 1800,
     });
   }
@@ -1829,6 +2075,8 @@ export class DungeonScene extends Phaser.Scene {
     this.turnPhase = TURN_PHASES.HERO;
     this._worldTurnHoldMs = 0;
     this.waitQueued = false;
+    this.pendingCommand = null;
+    this._stepCompletedThisFrame = false;
     this.inventoryOpen = false;
     this.heroCombat?.cancel();
     this.hud?.closeInventory();

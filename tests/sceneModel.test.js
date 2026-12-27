@@ -57,11 +57,9 @@ test('modelo de cena cobre todos os tiles do mapa com profundidades coerentes', 
   assert.equal(table.originX, 40 / 112);
   assert.equal(table.originY, 59 / 95);
 
+  // O banco continua no catálogo/manifesto, mas não está colocado no mapa atual.
   const bench = model.props.find((prop) => prop.type === 'bench');
-  assert.equal(bench.texture, 'prop_bench');
-  assert.equal(bench.depth, cellDepth(3, 16, DEPTH_LAYERS.PROP) + 1);
-  assert.equal(bench.originX, 32 / 96);
-  assert.equal(bench.originY, 48 / 78);
+  assert.equal(bench, undefined);
 
   const kegRack = model.props.find((prop) => prop.type === 'keg_rack');
   assert.equal(kegRack.texture, 'prop_keg_rack');
@@ -89,10 +87,14 @@ test('trilhos, lanternas e props animados do pacote Gridwright', () => {
   assert.equal(railJunction.texture, 'prop_rail_11');
   assert.equal(railJunction.originY, 0.5);
 
-  const water = model.props.find((prop) => prop.type === 'cave_water');
-  assert.equal(water.texture, 'prop_cavewater');
-  assert.equal(water.animation, 'prop_cavewater_flow');
-  assert.equal(water.originY, 0.5);
+  // A água é decalque de piso animado (sprite `decal_cave_water` tocando
+  // `decal_cave_water_flow`), presente nas duas células `w` do mapa.
+  const waterDecals = model.decals.filter((decal) => decal.texture === 'decal_cave_water');
+  assert.equal(waterDecals.length, 2);
+  const water = waterDecals.find((decal) => decal.tileX === 4 && decal.tileY === 14);
+  assert.ok(water);
+  assert.equal(water.depth, DEPTH_LAYERS.DECAL);
+  assert.equal(model.props.some((prop) => prop.type === 'cave_water'), false);
 
   const leftLantern = model.lanterns.find((lantern) => lantern.tileX === 2 && lantern.tileY === 12);
   const leftCenter = gridToWorld(2, 12);
@@ -212,6 +214,9 @@ test('describeCell informa rótulos de parede, objeto, saída e piso', () => {
   assert.deepEqual(describeCell(map, 10, 8), { label: 'Mesa', walkable: false, inBounds: true });
   assert.deepEqual(describeCell(map, 3, 6), { label: 'Selo da saída', walkable: true, inBounds: true });
   assert.deepEqual(describeCell(map, 4, 15), { label: 'Piso livre', walkable: true, inBounds: true });
+  // Água é piso decorativo não transitável; cogumelos sobre a água rotulam o objeto.
+  assert.deepEqual(describeCell(map, 4, 14), { label: 'Água da caverna', walkable: false, inBounds: true });
+  assert.deepEqual(describeCell(map, 5, 14), { label: 'Cogumelos brilhantes', walkable: false, inBounds: true });
   assert.deepEqual(describeCell(map, -1, 0), { label: 'Fora do mapa', walkable: false, inBounds: false });
 });
 

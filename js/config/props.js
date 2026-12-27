@@ -194,14 +194,4 @@ export const PROP_TYPES = Object.freeze({
     pick: Object.freeze({ shape: 'rect', halfWidth: 15, top: 10, bottom: 24 }),
     label: 'Cogumelos brilhantes',
   }),
-  cave_water: Object.freeze({
-    texture: 'prop_cavewater',
-    animation: 'prop_cavewater_flow',
-    originX: 0.5,
-    originY: 0.5,
-    footprint: Object.freeze([Object.freeze({ dx: 0, dy: 0 })]),
-    depthOffset: 0,
-    pick: Object.freeze({ shape: 'rect', halfWidth: 30, top: 26, bottom: 30 }),
-    label: 'Água da caverna',
-  }),
 });

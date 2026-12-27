@@ -420,14 +420,21 @@ export class DungeonMap {
   }
 
   /**
-   * A célula pode ser ocupada pelo herói? (piso, dentro do mapa e sem objeto)
+   * A célula pode ser ocupada pelo herói? (piso transitável, dentro do mapa,
+   * sem objeto e respeitando o `walkable` do símbolo — a água, por exemplo, é
+   * piso decorativo não transitável)
    * @param {number} x Coluna.
    * @param {number} y Linha.
    * @returns {boolean}
    */
   isWalkable(x, y) {
     const tile = this.getTile(x, y);
-    return Boolean(tile && tile.type === 'floor' && !this._blocked.has(cellKey(x, y)));
+    return Boolean(
+      tile &&
+        tile.type === 'floor' &&
+        tile.walkable === true &&
+        !this._blocked.has(cellKey(x, y)),
+    );
   }
 
   /**

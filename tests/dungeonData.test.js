@@ -35,7 +35,24 @@ test('a Cripta do Portal é um mapa 25x19 válido', () => {
 
   const blockedByObjects = map.objects.reduce((total, object) => total + object.cells.length, 0);
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y)).length;
-  assert.equal(walkable, floorCount - blockedByObjects);
+  const walkableFloorTiles = map.tiles.filter((tile) => tile.type === 'floor' && tile.walkable);
+  const blockedWalkableFloors = walkableFloorTiles.filter((tile) => tile.blockedBy).length;
+  assert.equal(walkable, walkableFloorTiles.length - blockedWalkableFloors);
+  // A água é piso decorativo não transitável e também ocupa células (duas no mapa atual).
+  const waterTiles = map.tiles.filter((tile) => tile.decal === 'cave_water');
+  assert.equal(waterTiles.length, 2);
+  for (const tile of waterTiles) {
+    assert.equal(tile.type, 'floor');
+    assert.equal(tile.walkable, false);
+    assert.equal(map.isWalkable(tile.x, tile.y), false);
+  }
+  // Dois objetos do mapa atual ficam sobre células não transitáveis (cogumelos na água).
+  const blockedOnWalkableFloors = map.objects.reduce(
+    (total, object) =>
+      total + object.cells.filter((cell) => map.getTile(cell.x, cell.y).walkable).length,
+    0,
+  );
+  assert.equal(blockedByObjects - blockedOnWalkableFloors, 1);
 });
 
 test('todos os pisos livres são alcançáveis a partir do herói', () => {
@@ -43,43 +60,35 @@ test('todos os pisos livres são alcançáveis a partir do herói', () => {
   const reachable = countReachable(map, map.heroStart);
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y));
   assert.equal(reachable.size, walkable.length, 'nenhum piso livre deve ficar isolado');
-  assert.equal(reachable.size, 267);
-  assert.equal(map.objects.length, 26);
+  assert.equal(reachable.size, 270);
+  assert.equal(map.objects.length, 23);
   assert.equal(map.rails.length, 8);
   assert.equal(map.torches.length, 18);
   assert.equal(map.lanterns.length, 4);
 });
 
-test('objetos do pacote Village Tavern no mapa (barril, mesa, banco e suporte)', () => {
+test('objetos do pacote Village Tavern no mapa (barril, mesa e suporte)', () => {
   const map = new DungeonMap(DUNGEON_ONE);
 
-  // Banco de madeira ocupa (2,16) e (3,16) no Salão de Entrada.
-  for (const [x, y] of [
-    [2, 16],
-    [3, 16],
-  ]) {
-    assert.equal(map.isWalkable(x, y), false, `(${x}, ${y}) deve ficar bloqueado pelo banco`);
-    assert.equal(map.getTile(x, y).blockedBy, 'bench');
-  }
-
-  // Suporte de barris em (3,8) fica ao lado do barril em (2,8).
+  // O suporte de barris em (3,8) fica ao lado do barril em (2,8).
   assert.equal(map.isWalkable(3, 8), false);
   assert.equal(map.getTile(3, 8).blockedBy, 'keg_rack');
 
   assert.ok(map.objects.some((object) => object.type === 'barrel'));
   assert.ok(map.objects.some((object) => object.type === 'table'));
 
-  // O objeto se estende pelas duas células da mesa e do banco.
+  // O objeto se estende pelas duas células da mesa.
   const table = map.objects.find((object) => object.type === 'table');
   assert.deepEqual(table.cells, [
     { x: 10, y: 8 },
     { x: 11, y: 8 },
   ]);
-  const bench = map.objects.find((object) => object.type === 'bench');
-  assert.deepEqual(bench.cells, [
-    { x: 2, y: 16 },
-    { x: 3, y: 16 },
-  ]);
+
+  // O banco continua no catálogo e no manifesto, mas não está colocado no mapa
+  // atual (as células (2,16) e (3,16) ficaram livres no Salão de Entrada).
+  assert.equal(map.objects.some((object) => object.type === 'bench'), false);
+  assert.equal(map.isWalkable(2, 16), true);
+  assert.equal(map.isWalkable(3, 16), true);
 });
 
 test('objetos, trilhos e lanternas do pacote Gridwright no mapa', () => {
@@ -90,13 +99,29 @@ test('objetos, trilhos e lanternas do pacote Gridwright no mapa', () => {
     [2, 6, 'chest_wood'],
     [19, 12, 'stalagmite_large'],
     [5, 14, 'glowing_mushrooms'],
-    [3, 13, 'cave_water'],
-    [4, 13, 'cave_water'],
     [5, 13, 'crystals_violet'],
   ]) {
     assert.equal(map.isWalkable(x, y), false, `(${x}, ${y}) deve ficar bloqueado`);
     assert.equal(map.getTile(x, y).blockedBy, type, `tipo em (${x}, ${y})`);
   }
+
+  // A água virou decalque de piso animado não transitável (símbolo `w`) em
+  // (4,14) e (5,14); os cogumelos ficam sobre a célula de água em (5,14).
+  for (const [x, y] of [
+    [4, 14],
+    [5, 14],
+  ]) {
+    const tile = map.getTile(x, y);
+    assert.equal(tile.type, 'floor');
+    assert.equal(tile.decal, 'cave_water');
+    assert.equal(tile.walkable, false);
+    assert.equal(map.isWalkable(x, y), false);
+  }
+  assert.equal(map.getTile(4, 14).blockedBy, null);
+  assert.equal(map.getTile(5, 14).blockedBy, 'glowing_mushrooms');
+  // As antigas células da água como objeto voltaram a ser piso comum.
+  assert.equal(map.isWalkable(3, 13), true);
+  assert.equal(map.isWalkable(4, 13), true);
 
   // Trilhos não bloqueiam movimento nem alteram o bloqueio das células.
   const railByCell = new Map(map.rails.map((rail) => [`${rail.x},${rail.y}`, rail.joins]));
@@ -205,6 +230,7 @@ test('rótulos de interface cobrem os tipos usados no mapa', () => {
   usedTypes.add('portal');
   usedTypes.add('floor');
   usedTypes.add('exit');
+  usedTypes.add(map.getTile(4, 14).decal);
   for (const type of usedTypes) {
     assert.ok(TILE_LABELS[type], `rótulo ausente para ${type}`);
   }

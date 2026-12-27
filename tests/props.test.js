@@ -28,7 +28,6 @@ test('catálogo de props do Gridwright está congelado e usa texturas do manifes
     'stalagmite_large',
     'crystals_violet',
     'glowing_mushrooms',
-    'cave_water',
   ];
 
   for (const type of newTypes) {
@@ -42,13 +41,17 @@ test('catálogo de props do Gridwright está congelado e usa texturas do manifes
     assert.equal(TILE_LABELS[type], definition.label);
   }
 
-  assert.equal(PROP_TYPES.cave_water.animation, 'prop_cavewater_flow');
+  // A água da caverna virou decalque de piso animado (símbolo `w` em
+  // mapConfig/dungeon1), não um prop: o catálogo não guarda mais o tipo antigo.
+  assert.equal(PROP_TYPES.cave_water, undefined);
+  assert.ok(manifestKeys.has('decal_cave_water'));
+  assert.equal(TILE_LABELS.cave_water, 'Água da caverna');
+
   // Origens = âncora 2x do pacote / altura do quadro (64x64 centrado; estalagmite 64x96 com âncora em y=64).
   assert.equal(PROP_TYPES.minecart_gold.originY, 0.5);
   assert.equal(PROP_TYPES.chest_wood.originY, 0.5);
   assert.equal(PROP_TYPES.crystals_violet.originY, 0.5);
   assert.equal(PROP_TYPES.glowing_mushrooms.originY, 0.5);
-  assert.equal(PROP_TYPES.cave_water.originY, 0.5);
   assert.equal(PROP_TYPES.stalagmite_large.originY, 64 / 96);
 });
 

@@ -1,7 +1,8 @@
 /**
  * Semântica dos símbolos usados no mapa em texto (dados separados da lógica).
  *
- * - type 'floor': piso transitável; pode ter um decalque puramente visual.
+ * - type 'floor': piso; `walkable: false` marca piso decorativo não transitável
+ *   (ex.: a água animada `w`). Pode ter um decalque puramente visual.
  * - type 'wall': bloco de pedra que bloqueia movimento; pode ter uma feição
  *   especifica (grade de ferro ou portal).
  *
