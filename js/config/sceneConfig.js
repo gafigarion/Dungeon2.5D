@@ -51,8 +51,9 @@ export const WALL_PICK_BOX = Object.freeze({
  */
 export const FLOOR_CLICK_CENTER_RADIUS = 0.36;
 
+// Sombra dos nossos objetos
 export const PROP_SHADOWS = Object.freeze({
-  barrel: Object.freeze({ offsetY: 4, width: 34, height: 13, alpha: 0.36 }),
+  barrel: Object.freeze({ offsetY: 2, width: 17, height: 7, alpha: 0.34 }),
   crate: Object.freeze({ offsetY: 3, width: 40, height: 15, alpha: 0.34 }),
   pillar: Object.freeze({ offsetY: 3, width: 38, height: 15, alpha: 0.36 }),
   pillar_broken: Object.freeze({
@@ -61,12 +62,13 @@ export const PROP_SHADOWS = Object.freeze({
     height: 14,
     alpha: 0.32,
   }),
+  //Alterada Sombra da mesa
   table: Object.freeze({
-    offsetX: 16,
-    offsetY: 18,
-    width: 96,
-    height: 28,
-    alpha: 0.28,
+    offsetX: 8,
+    offsetY: 9,
+    width: 48,
+    height: 14,
+    alpha: 0.25,
   }),
   bench: Object.freeze({
     offsetX: 16,

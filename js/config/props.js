@@ -105,26 +105,25 @@ export const PROP_TYPES = Object.freeze({
   }),
   table: Object.freeze({
     texture: "prop_table",
+
+    // Tamanho visual da mesa
+    scale: 0.5,
+
     // Mesa de carvalho do pacote Village Tavern (112x95) centrada nas duas células.
+    // Ponto de ancoragem
     originX: 40 / 112,
     originY: 59 / 95,
+    //Espaço que ocupa a mesa
     footprint: Object.freeze([
       Object.freeze({ dx: 0, dy: 0 }),
-      Object.freeze({ dx: 1, dy: 0 }),
     ]),
     depthOffset: 1,
     // Polígono do tampo + pernas, em coordenadas do mundo relativas à âncora.
     pick: Object.freeze({
-      shape: "polygon",
-      points: Object.freeze([
-        Object.freeze({ x: -40, y: -25 }),
-        Object.freeze({ x: 6, y: -59 }),
-        Object.freeze({ x: 72, y: -28 }),
-        Object.freeze({ x: 72, y: 4 }),
-        Object.freeze({ x: 40, y: 36 }),
-        Object.freeze({ x: 18, y: 36 }),
-        Object.freeze({ x: -40, y: -8 }),
-      ]),
+      shape: "rect",
+      halfWidth: 28,
+      top: 30,
+      bottom: 18,
     }),
     label: "Mesa",
   }),

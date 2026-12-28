@@ -124,6 +124,7 @@ export const DUNGEON_ONE = Object.freeze({
     // Salão de Entrada
     Object.freeze({ type: "barrel", x: 2, y: 13 }),
     Object.freeze({ type: "crate", x: 7, y: 15 }),
+    Object.freeze({ type: "table", x: 3, y: 17 }),
     Object.freeze({ type: "crystals_violet", x: 5, y: 13 }),
     Object.freeze({ type: "glowing_mushrooms", x: 5, y: 14 }),
     // Câmara do Portal
