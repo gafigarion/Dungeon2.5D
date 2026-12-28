@@ -56,8 +56,8 @@ test('colisão: pisos livres são transitáveis; paredes, objetos e fora do mapa
   assert.equal(map.isWalkable(0, 0), false, 'parede');
   assert.equal(map.isWalkable(2, 2), false, 'parede interna');
   assert.equal(map.isWalkable(3, 1), false, 'barril');
-  assert.equal(map.isWalkable(1, 1), false, 'primeira célula da mesa');
-  assert.equal(map.isWalkable(2, 1), false, 'segunda célula da mesa');
+  assert.equal(map.isWalkable(1, 1), false, 'célula da mesa');
+  assert.equal(map.isWalkable(2, 1), true, 'célula vizinha livre (mesa ocupa 1 célula)');
   assert.equal(map.isWalkable(3, 3), true, 'piso ao lado do selo');
   assert.equal(map.isWalkable(-1, 0), false, 'fora do mapa');
   assert.equal(map.isWalkable(5, 5), false, 'fora do mapa');
@@ -68,8 +68,8 @@ test('colisão: pisos livres são transitáveis; paredes, objetos e fora do mapa
 
   assert.equal(map.objects.length, 2);
   const table = map.objects.find((object) => object.type === 'table');
-  assert.deepEqual(table.cells, [{ x: 1, y: 1 }, { x: 2, y: 1 }]);
-  assert.equal(map.getTile(2, 1).blockedBy, 'table');
+  assert.deepEqual(table.cells, [{ x: 1, y: 1 }]);
+  assert.equal(map.getTile(2, 1).blockedBy, null);
   assert.equal(map.getTile(3, 1).blockedBy, 'barrel');
   assert.equal(map.getTile(1, 3).blockedBy, null);
 });
@@ -196,7 +196,7 @@ test('erros de validação de objetos, tochas e início do herói', () => {
     /objetos sobrepostos/,
   );
   assert.throws(
-    () => new DungeonMap(makeData({ objects: [{ type: 'table', x: 1, y: 1 }, { type: 'barrel', x: 2, y: 1 }] })),
+    () => new DungeonMap(makeData({ objects: [{ type: 'table', x: 1, y: 1 }, { type: 'barrel', x: 1, y: 1 }] })),
     /objetos sobrepostos/,
   );
   assert.throws(

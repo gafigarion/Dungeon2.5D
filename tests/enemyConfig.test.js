@@ -40,6 +40,14 @@ test('configurações dos inimigos têm atributos, IA, animações e caixas vál
     assert.ok(stats.atk >= 0 && Number.isInteger(stats.atk), `${key}.atk`);
     assert.ok(stats.def >= 0 && Number.isInteger(stats.def), `${key}.def`);
     assert.ok(stats.eva >= 0 && stats.eva <= 100, `${key}.eva`);
+    assert.ok(
+      Number.isInteger(stats.acc) && stats.acc >= 0 && stats.acc <= 100,
+      `${key}.acc`,
+    );
+    assert.ok(
+      Number.isInteger(stats.crit) && stats.crit >= 0 && stats.crit <= 100,
+      `${key}.crit`,
+    );
 
     assert.ok(definition.tileDurationSeconds > 0, `${key}.tileDurationSeconds`);
     assert.ok(vision.range > 0, `${key}.vision.range`);
@@ -71,6 +79,36 @@ test('configurações dos inimigos têm atributos, IA, animações e caixas vál
     assert.equal(definition.hpBar.backgroundTexture, 'fx_enemy_bar_bg');
     assert.equal(definition.hpBar.fillTexture, 'fx_enemy_bar_fill');
   }
+});
+
+test('inimigos preservam PV/ATK/DEF/EVA e recebem ACC/CRIT moderados', () => {
+  assert.deepEqual(ENEMY_TYPES.skeleton.stats, {
+    maxHp: 60,
+    atk: 10,
+    def: 3,
+    eva: 5,
+    acc: 10,
+    crit: 3,
+  });
+  const expected = Object.freeze({
+    skeleton: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
+    goblin_scout: { maxHp: 35, atk: 8, def: 2, eva: 15, acc: 12, crit: 8 },
+    skeleton_guard: { maxHp: 75, atk: 12, def: 5, eva: 5, acc: 12, crit: 4 },
+    wandering_zombie: { maxHp: 80, atk: 11, def: 4, eva: 0, acc: 6, crit: 1 },
+    corrupted_forest_wolf: { maxHp: 50, atk: 12, def: 2, eva: 20, acc: 15, crit: 10 },
+    stonehide_ogre: { maxHp: 110, atk: 15, def: 6, eva: 0, acc: 8, crit: 6 },
+  });
+  for (const [key, stats] of Object.entries(expected)) {
+    assert.deepEqual(ENEMY_TYPES[key].stats, stats, `${key}.stats`);
+    assert.ok(stats.acc >= 5 && stats.acc <= 20, `${key}.acc moderado`);
+    assert.ok(stats.crit >= 0 && stats.crit <= 15, `${key}.crit moderado`);
+  }
+  // O lobo é o mais preciso e crítico; o zumbi é o menos preciso.
+  const accs = Object.values(ENEMY_TYPES).map((definition) => definition.stats.acc);
+  const crits = Object.values(ENEMY_TYPES).map((definition) => definition.stats.crit);
+  assert.equal(Math.max(...accs), ENEMY_TYPES.corrupted_forest_wolf.stats.acc);
+  assert.equal(Math.min(...accs), ENEMY_TYPES.wandering_zombie.stats.acc);
+  assert.equal(Math.max(...crits), ENEMY_TYPES.corrupted_forest_wolf.stats.crit);
 });
 
 test('novos inimigos têm porte, velocidade e atributos coerentes com o papel', () => {

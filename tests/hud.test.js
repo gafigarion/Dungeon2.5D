@@ -2,12 +2,65 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  Hud,
   describeWaitButton,
   formatCell,
   formatDirection,
   formatItemBonuses,
   formatItemSummary,
 } from '../js/ui/hud.js';
+
+/**
+ * Documento mínimo para exercitar o Hud sem navegador.
+ * @returns {{doc: object, elements: Map<string, object>}}
+ */
+function createStubDocument() {
+  const elements = new Map();
+  const makeElement = () => ({
+    textContent: '',
+    hidden: true,
+    dataset: {},
+    style: { setProperty(name, value) { this[name] = value; } },
+    classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute() {},
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+  });
+  const getElementById = (id) => {
+    if (!elements.has(id)) {
+      const element = makeElement();
+      if (id === 'hud-floaters') {
+        element.children = [];
+        element.appendChild = (node) => {
+          element.children.push(node);
+          return node;
+        };
+        element.removeChild = (node) => {
+          const index = element.children.indexOf(node);
+          if (index >= 0) element.children.splice(index, 1);
+          return node;
+        };
+        Object.defineProperty(element, 'firstChild', {
+          get() { return element.children[0] ?? null; },
+        });
+      }
+      elements.set(id, element);
+    }
+    return elements.get(id);
+  };
+  const doc = {
+    getElementById,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: () => makeElement(),
+    addEventListener() {},
+    removeEventListener() {},
+    activeElement: null,
+  };
+  return { doc, elements };
+}
 
 test('formatCell exibe coordenadas em base 1', () => {
   assert.equal(formatCell({ x: 0, y: 0 }), '(1, 1)');
@@ -33,11 +86,58 @@ test('formatItemBonuses e formatItemSummary exibem atributos em português', () 
   assert.equal(formatItemBonuses({ eva: 3 }), 'EVA +3%');
   assert.equal(formatItemBonuses({ def: Number.NaN }), 'Sem bônus');
   assert.equal(
+    formatItemBonuses({ atk: 1, def: 2, acc: 5, eva: -1, crit: 3 }),
+    'ATK +1 · DEF +2 · ACC +5% · EVA −1% · CRIT +3%',
+  );
+  assert.equal(formatItemBonuses({ acc: 4 }), 'ACC +4%');
+  assert.equal(formatItemBonuses({ crit: -2 }), 'CRIT −2%');
+  assert.equal(formatItemBonuses({ acc: 0, crit: 0 }), 'Sem bônus');
+  assert.equal(
     formatItemSummary({ name: 'Peitoral', bonuses: { atk: 0, def: 5, eva: -4 } }),
     'Peitoral — DEF +5 · EVA −4%',
   );
   assert.equal(formatItemSummary('Poção'), 'Poção');
   assert.equal(formatItemSummary(null), 'Item');
+});
+
+test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA e CRIT com percentuais', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+  hud.setHeroVitals({
+    maxHp: 100,
+    hp: 73,
+    atk: 18,
+    def: 6,
+    eva: 15,
+    acc: 25,
+    crit: 10,
+  });
+
+  assert.equal(elements.get('hud-hero-hp').textContent, '73/100');
+  assert.equal(elements.get('hud-hero-atk').textContent, '18');
+  assert.equal(elements.get('hud-hero-def').textContent, '6');
+  assert.equal(elements.get('hud-hero-acc').textContent, '25%');
+  assert.equal(elements.get('hud-hero-eva').textContent, '15%');
+  assert.equal(elements.get('hud-hero-crit').textContent, '10%');
+  assert.equal(elements.get('hud-hero-hp-fill').style.width, '73.0%');
+
+  hud.setHeroVitals({ maxHp: 100, hp: 100, atk: 15, def: 5, eva: 10 });
+  assert.equal(elements.get('hud-hero-acc').textContent, '0%');
+  assert.equal(elements.get('hud-hero-crit').textContent, '0%');
+});
+
+test('Hud.spawnFloatingText aceita o tom critical com "CRÍTICO!" e destaque', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+  hud.spawnFloatingText('CRÍTICO! −18', 120, 80, { tone: 'critical', durationMs: 500 });
+  const layer = elements.get('hud-floaters');
+  assert.equal(layer.children.length, 1);
+  assert.equal(layer.children[0].textContent, 'CRÍTICO! −18');
+  assert.equal(layer.children[0].className, 'float-text float-text--critical');
+  assert.equal(layer.children[0].style.left, '120px');
+  assert.equal(layer.children[0].style.top, '80px');
+  hud.clearFloatingTexts();
+  assert.equal(layer.children.length, 0);
 });
 
 test('describeWaitButton cobre fase do herói, turno dos inimigos, espera agendada e bloqueios', () => {

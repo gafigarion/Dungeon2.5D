@@ -14,7 +14,9 @@ feedback visual, HUD de vitais e tratamento mínimo de derrota com reinício.
 Esta versão também inclui o **inventário e equipamentos funcionais**: 10 espaços de
 equipamento e mochila de 20 espaços, com **60 itens** — 50 peças de armadura
 do pacote *Idylwild's Armory* e 10 armas do pacote *Weapons* (ícones 32×32),
-bônus de ATK/DEF/EVA e ações de equipar, trocar e desequipar por clique. Esta
+bônus de ATK/DEF/EVA (com suporte a ACC/CRIT em `bonuses`) e ações de equipar,
+trocar e desequipar por clique. O combate também usa **ACC (Precisão)** e
+**CRIT (Chance de crítico)** para herói e inimigos. Esta
 versão também inclui um **campo de visão visual** centrado no herói: uma
 vinheta radial dinâmica escurece progressivamente o cenário com a distância,
 acompanhando câmera, zoom e movimento (sem alterar regras de jogo). Por fim, o
@@ -204,7 +206,7 @@ python tools/import_tavern.py \
   mochila. Clicar em um espaço equipado guarda o item no primeiro espaço vazio;
   com a mochila cheia, a ação é bloqueada com aviso. Bônus e nomes aparecem ao
   passar o mouse e no painel de detalhes.
-- O HUD exibe posição em base 1, direção, estado, passos restantes, PV/ATK/DEF/EVA
+- O HUD exibe posição em base 1, direção, estado, passos restantes, PV/ATK/DEF/ACC/EVA/CRIT
   do herói, painel do inimigo em destaque (nome, PV e estado da IA — prioriza o
   alvo da ordem, depois o inimigo em alerta/perseguição/busca e por fim o vivo
   mais próximo), zoom e o que está sob o cursor.
@@ -219,7 +221,7 @@ python tools/import_tavern.py \
   progresso e mensagem de erro amigável, registro das animações.
 - **Dungeon isométrica** 25×19 células (tile 64×32) com 295 pisos (270
   transitáveis, incluindo 2 células de água não transitável), 180 paredes,
-  23 objetos de cenário (incluindo os 5 props do Gridwright e os móveis do
+  24 objetos de cenário (incluindo os 5 props do Gridwright e os móveis do
   pacote Village Tavern), 18 tochas animadas com brilho, 4 lanternas, 8 trilhos,
   portal com brilho pulsante e decalques (musgo, poça, rachadura, entulho,
   ossos, selo de saída e a água animada).
@@ -277,13 +279,23 @@ python tools/import_tavern.py \
   - Ser atacado por trás também alerta o esqueleto, que investiga a origem do
     golpe. Com o herói derrotado/ausente, o esqueleto volta à patrulha.
 - **Atributos e combate puros** (`stats.js`, `combat.js`):
-  - herói: 100 PV, 15 ATK, 5 DEF, 10% de evasão;
-  - esqueleto: 60 PV, 10 ATK, 3 DEF, 5% de evasão;
-  - os cinco novos tipos têm atributos, velocidade, visão e tempos de IA
-    próprios em `ENEMY_TYPES` (`js/config/enemyConfig.js`), resumidos na seção
-    abaixo;
-  - dano `max(1, ATK - DEF)`; chance de acerto `100% - EVA` do defensor;
-  - `stats`/`combat` são imutáveis e devolvem novos objetos a cada golpe.
+  - herói: 100 PV, 15 ATK, 5 DEF, 10% EVA, 15% ACC e 5% CRIT;
+  - esqueleto: 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC e 3% CRIT;
+  - os cinco novos tipos têm atributos (incluindo ACC/CRIT), velocidade, visão
+    e tempos de IA próprios em `ENEMY_TYPES` (`js/config/enemyConfig.js`),
+    resumidos na seção abaixo;
+  - dano base `max(1, ATK - DEF)`; chance de acerto
+    `80 + ACC do atacante − EVA do defensor`, limitada entre 5% e 95%
+    (`COMBAT_CONFIG.hitChanceBase`/`minHitChance`/`maxHitChance`);
+  - crítico só é sorteado depois de um acerto: chance igual ao CRIT do atacante
+    limitada entre 0% e 50% (`minCritChance`/`maxCritChance`), dano
+    `max(1, Math.round(danoBase × 1,5))` (`critMultiplier`, arredondamento
+    `Math.round`); erro nunca causa dano nem crítico;
+  - `stats`/`combat` são imutáveis e devolvem novos objetos a cada golpe;
+    `resolveAttack` devolve `outcome`, `hit`, `critical`, `roll`, `chance`,
+    `critRoll`, `critChance`, `damage`, `hpBefore`, `hpAfter`, `defeated` e
+    `defender` (um sorteio para acerto e, se houver acerto com CRIT > 0, um
+    segundo sorteio independente para crítico).
 - **Ordem de ataque do herói** (`HeroCombatController`): no máximo uma tentativa
   de ataque por clique, aproximação automática até célula adjacente livre com
   recálculo moderado, ataque nas 4 direções ortogonais, cooldown de 0,6 s;
@@ -296,9 +308,11 @@ python tools/import_tavern.py \
   paredes e objetos, e a área de clique acompanha a interpolação do sprite.
 - **Feedback de combate**: animação de ataque, clarão colorido ao levar dano
   (`setTint` + `TintModes.FILL`), faísca aditiva, números flutuantes em DOM
-  (`−dano`, `Esquiva!`), tremor leve de câmera quando o herói é atingido,
-  animação de morte com fade do corpo e remoção da barra/área de clique.
-- **HUD ampliado**: vitais do herói (barra de PV, ATK, DEF, EVA), painel do
+  (`−dano`, `Esquiva!` e, em críticos, `CRÍTICO! −dano` com destaque dourado),
+  tremor leve de câmera quando o herói é atingido, animação de morte com fade
+  do corpo e remoção da barra/área de clique.
+- **HUD ampliado**: vitais do herói (barra de PV, ATK, DEF, ACC, EVA e CRIT em
+  grade compacta de 5 colunas), painel do
   inimigo em destaque com nome, PV e estado da IA traduzido (“Patrulhando”,
   “Alerta”, “Perseguindo”, “Investigando”, “Retornando”, “Derrotado”), toast de
   combate e botão **Cancelar ordem**.
@@ -448,14 +462,14 @@ automata** (ver créditos e licença abaixo). Todos compartilham a mesma IA
 e cone de visão, tempos de patrulha/memória, animações e tamanho da área de
 clique, sombra e barra de vida.
 
-| Tipo | Nome | Onde começa | PV | ATK | DEF | EVA | Passo | Visão | Papel |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `skeleton` | Esqueleto | `(20, 14)` Cripta | 60 | 10 | 3 | 5% | 0,36 s | 8 / 120° | Guarda original da Cripta |
-| `goblin_scout` | Goblin Batedor | `(9, 2)` corredor superior | 35 | 8 | 2 | 15% | 0,26 s | 7 / 130° | Pequeno, rápido e frágil |
-| `skeleton_guard` | Guarda Esqueleto | `(22, 16)` Cripta | 75 | 12 | 5 | 5% | 0,40 s | 8 / 120° | Versão mais resistente |
-| `wandering_zombie` | Zumbi Errante | `(6, 9)` Câmara do Portal | 80 | 11 | 4 | 0% | 0,48 s | 6 / 100° | Lento, resistente e sem evasão |
-| `corrupted_forest_wolf` | Lobo Corrompido | `(13, 7)` Salão Principal | 50 | 12 | 2 | 20% | 0,24 s | 9 / 140° | Muito rápido, evasivo e de visão ampla |
-| `stonehide_ogre` | Ogro Pele-de-Pedra | `(20, 4)` Sala da Grade | 110 | 15 | 6 | 0% | 0,55 s | 7 / 110° | Grande e lento, com muita vida e ataque |
+| Tipo | Nome | Onde começa | PV | ATK | DEF | EVA | ACC | CRIT | Passo | Visão | Papel |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `skeleton` | Esqueleto | `(20, 14)` Cripta | 60 | 10 | 3 | 5% | 10% | 3% | 0,36 s | 8 / 120° | Guarda original da Cripta |
+| `goblin_scout` | Goblin Batedor | `(9, 2)` corredor superior | 35 | 8 | 2 | 15% | 12% | 8% | 0,26 s | 7 / 130° | Pequeno, rápido e frágil |
+| `skeleton_guard` | Guarda Esqueleto | `(22, 16)` Cripta | 75 | 12 | 5 | 5% | 12% | 4% | 0,40 s | 8 / 120° | Versão mais resistente |
+| `wandering_zombie` | Zumbi Errante | `(6, 9)` Câmara do Portal | 80 | 11 | 4 | 0% | 6% | 1% | 0,48 s | 6 / 100° | Lento, resistente e sem evasão |
+| `corrupted_forest_wolf` | Lobo Corrompido | `(13, 7)` Salão Principal | 50 | 12 | 2 | 20% | 15% | 10% | 0,24 s | 9 / 140° | Muito rápido, preciso e de visão ampla |
+| `stonehide_ogre` | Ogro Pele-de-Pedra | `(20, 4)` Sala da Grade | 110 | 15 | 6 | 0% | 8% | 6% | 0,55 s | 7 / 110° | Grande e lento, com muita vida e ataque |
 
 - Cada tipo tem patrulha própria em piso livre (validada por `DungeonMap` e
   `tests/dungeonData.test.js`); o HUD destaca o alvo da ordem de ataque, o
@@ -507,7 +521,7 @@ clique, sombra e barra de vida.
   nela mostra o bloqueio com o rótulo “Água da caverna” (o cogumelo brilhante
   fica sobre `(5, 14)` e prevalece no clique).
 - **Estado do mapa**: os 5 props do Gridwright e os móveis da taverna somam
-  23 objetos (24 células bloqueadas) e 295 pisos, dos quais 270 são transitáveis
+  24 objetos (24 células bloqueadas) e 295 pisos, dos quais 270 são transitáveis
   e alcançáveis a partir de `(4, 15)` (2 células de água não transitável); as
   patrulhas dos seis inimigos continuam válidas e o selo de saída segue
   transitável. Sombras elípticas em `PROP_SHADOWS`; todas as peças usam a âncora
@@ -527,10 +541,11 @@ clique, sombra e barra de vida.
   reduzidos com Lanczos e têm os pixels de alfa quase nulo limpos para manter as
   bordas nítidas. Créditos e licença em `assets/objects/CREDITS.md`.
 - **Substituições**: `prop_barrel` (42×56, origem `0,5, 50/56`) e `prop_table`
-  (112×95, origem `40/112, 59/95`) agora usam os sprites da taverna. O barril
-  continua com footprint 1×1 e mantém suas posições no mapa (por exemplo
-  `(2, 13)`, `(2, 8)` e `(15, 9)`); a mesa continua ocupando `(10, 8)` e
-  `(11, 8)` com `depthOffset = 1`.
+  (112×95, origem `40/112, 59/95`, escala `0,5`, footprint 1×1, pick
+  retangular) agora usam os sprites da taverna. O barril continua com footprint
+  1×1 e mantém suas posições no mapa (por exemplo `(2, 13)`, `(2, 8)` e
+  `(15, 9)`); a mesa tem duas instâncias de uma célula em `(3, 17)` e `(10, 8)`,
+  com `depthOffset = 1`.
 - **Props da taverna bloqueantes**: o **Suporte de barris** (`keg_rack`, 52×59,
   origem `0,5, 54/59`, rótulo **Suporte de barris**) tem footprint 1×1 em
   `(3, 8)`, ao lado do barril da Câmara do Portal, com área de clique
@@ -539,7 +554,7 @@ clique, sombra e barra de vida.
   área de clique poligonal) permanece no catálogo de props, no manifesto e nos
   testes, mas **não está posicionado no mapa atual** — as células `(2, 16)` e
   `(3, 16)` estão livres.
-- **Estado do mapa**: 23 objetos no total (24 células bloqueadas) e 295 pisos
+- **Estado do mapa**: 24 objetos no total (24 células bloqueadas) e 295 pisos
   (270 transitáveis, mais as 2 células de água não transitável da seção
   anterior), todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
   inimigos continuam válidas e o selo de saída segue transitável.
@@ -569,7 +584,7 @@ clique, sombra e barra de vida.
     EVA). As armas pesadas trocam evasão por dano; a arcana é a mais forte.
 - **Inventário inicial** (`STARTER_EQUIPMENT`/`STARTER_BACKPACK`): o herói começa
   com Armadura de couro, Sapatos, Anel de cobre e Clava de madeira equipados
-  (18 ATK, 6 DEF, 15% EVA) e 18 itens na mochila — 9 peças de armadura variadas
+  (18 ATK, 6 DEF, 15% EVA, 15% ACC, 5% CRIT) e 18 itens na mochila — 9 peças de armadura variadas
   e as outras 9 armas do catálogo —, deixando 2 espaços livres. Os 39 itens
   restantes do catálogo ficam disponíveis para loot futuro.
 - **Modelo puro imutável** (`js/systems/inventory.js`): `createInventory`/
@@ -579,9 +594,11 @@ clique, sombra e barra de vida.
   livre ou `UNEQUIP_RESULT.FULL`), `computeEquipmentBonuses` e contadores.
   Nenhuma regra conhece Phaser, DOM ou cenas.
 - **Efeito nos atributos** (`js/systems/stats.js` → `withStatBonuses`): soma os
-  bônus ao ATK/DEF/EVA base, preserva os PV atuais/máximos, mantém ATK/DEF ≥ 0
-  e limita EVA a 0..100. A cena recalcula `heroStats` ao equipar/desequipar, de
-  modo que combate e HUD refletem os itens na hora.
+  bônus ao ATK/DEF/EVA/ACC/CRIT base, preserva os PV atuais/máximos, mantém
+  ATK/DEF ≥ 0 e limita EVA e ACC a 0..100 e CRIT a 0..50. A cena recalcula
+  `heroStats` ao equipar/desequipar, de modo que combate e HUD refletem os
+  itens na hora; `computeEquipmentBonuses` aceita `acc`/`crit` em `bonuses`
+  quando presentes.
 - **Controles**: tecla `I` ou botão **Inventário** abrem; `I`, `Esc`, botão
   **Fechar** ou clique no fundo escuro fecham. Enquanto aberto, o mundo fica
   pausado e os atalhos de jogo (clique, zoom, centralizar, cancelar ordem) são
@@ -598,7 +615,7 @@ clique, sombra e barra de vida.
   nem esconde inimigos; evoluir para escuridão por células fica para depois.
 - O **portal** e a **grade de ferro** seguem apenas visuais.
 - O **inventário** tem catálogo, equipar/desequipar e bônus funcionais, mas
-  ainda não há loot/drops, uso de itens nem progressão; todas as armas não
+  ainda não há loot/drops, uso de itens nem progressão (XP/níveis); todas as armas não
   equipadas já vêm na mochila inicial para poderem ser testadas. Não há
   narrativa nem outras cenas além de `BootScene` e `DungeonScene`.
 - A arte de tiles, objetos, esqueleto e efeitos é original e gerada por código
@@ -695,7 +712,7 @@ tools/                      geradores Python/Pillow da arte
   `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída
   e `w` água da caverna (piso `walkable: false` com decalque animado).
 - Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
-  da Grade e Cripta ligados por corredores; 23 objetos (24 células bloqueadas),
+  da Grade e Cripta ligados por corredores; 24 objetos (24 células bloqueadas),
   295 pisos, dos quais 270 são transitáveis e alcançáveis a partir do início
   `(4, 15)` (as outras 2 células de piso são a água não transitável em
   `(4, 14)`/`(5, 14)`). Os seis inimigos ocupam seis células ao iniciar —
@@ -706,8 +723,8 @@ tools/                      geradores Python/Pillow da arte
 - Profundidade: piso (`-1000`), decalques (`-900`, incluindo a água) e trilhos
   (`-880`) em camadas fixas negativas; paredes, tochas/lanternas, objetos,
   inimigos (`4.8`), herói (`5`) e barras de vida usam `(x + y) * 10 + camada`;
-  a mesa soma `+1` pela célula mais à frente (o banco, fora do mapa atual,
-  também prevê `depthOffset = 1`).
+  objetos usam `max(x + y) * 10 + 4 + depthOffset` (mesa e banco com
+  `depthOffset = 1`; o banco fica fora do mapa atual).
 - Paredes: imagem 64×88 com origem vertical `72/88`, posicionada no centro da
   célula (topo 56 px acima do losango). Tochas: ponto da face esquerda/direita
   a ±16 px em x e −28,4 px em y, com suporte 16×24, chama 4 quadros 12×18 e

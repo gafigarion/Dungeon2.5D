@@ -52,10 +52,17 @@ const INVENTORY_HINT =
   'Clique em um item da mochila para equipar; clique em um equipado para guardar.';
 
 /**
- * Formata os bônus de um item para exibição (ex.: "ATK +1 · DEF +2 · EVA −3%").
- * Bônus zerados são omitidos; sem bônus retorna "Sem bônus".
+ * Formata os bônus de um item para exibição (ex.: "ATK +1 · DEF +2 · ACC +5%
+ * · EVA −3% · CRIT +2%"). Bônus zerados são omitidos; sem bônus retorna
+ * "Sem bônus".
  *
- * @param {{atk?: number, def?: number, eva?: number} | null | undefined} bonuses
+ * @param {{
+ *   atk?: number,
+ *   def?: number,
+ *   eva?: number,
+ *   acc?: number,
+ *   crit?: number,
+ * } | null | undefined} bonuses
  * @returns {string}
  */
 export function formatItemBonuses(bonuses) {
@@ -67,8 +74,14 @@ export function formatItemBonuses(bonuses) {
   };
   if (Number.isFinite(bonuses.atk) && bonuses.atk !== 0) parts.push(`ATK ${format(bonuses.atk)}`);
   if (Number.isFinite(bonuses.def) && bonuses.def !== 0) parts.push(`DEF ${format(bonuses.def)}`);
+  if (Number.isFinite(bonuses.acc) && bonuses.acc !== 0) {
+    parts.push(`ACC ${format(bonuses.acc, '%')}`);
+  }
   if (Number.isFinite(bonuses.eva) && bonuses.eva !== 0) {
     parts.push(`EVA ${format(bonuses.eva, '%')}`);
+  }
+  if (Number.isFinite(bonuses.crit) && bonuses.crit !== 0) {
+    parts.push(`CRIT ${format(bonuses.crit, '%')}`);
   }
   return parts.length > 0 ? parts.join(' · ') : 'Sem bônus';
 }
@@ -171,7 +184,9 @@ export class Hud {
       heroHpText: doc.getElementById('hud-hero-hp'),
       heroAtk: doc.getElementById('hud-hero-atk'),
       heroDef: doc.getElementById('hud-hero-def'),
+      heroAcc: doc.getElementById('hud-hero-acc'),
       heroEva: doc.getElementById('hud-hero-eva'),
+      heroCrit: doc.getElementById('hud-hero-crit'),
       enemyPanel: doc.getElementById('hud-enemy-panel'),
       enemyName: doc.getElementById('hud-enemy-name'),
       enemyState: doc.getElementById('hud-enemy-state'),
@@ -372,9 +387,18 @@ export class Hud {
   }
 
   /**
-   * Atualiza o painel de vitais do herói (PV e atributos).
+   * Atualiza o painel de vitais do herói (PV e atributos, incluindo ACC e
+   * CRIT em percentual).
    *
-   * @param {{maxHp: number, hp: number, atk: number, def: number, eva: number}} stats
+   * @param {{
+   *   maxHp: number,
+   *   hp: number,
+   *   atk: number,
+   *   def: number,
+   *   eva: number,
+   *   acc?: number,
+   *   crit?: number,
+   * }} stats
    */
   setHeroVitals(stats) {
     if (!stats) return;
@@ -390,7 +414,9 @@ export class Hud {
     }
     if (this.el.heroAtk) this.el.heroAtk.textContent = String(stats.atk);
     if (this.el.heroDef) this.el.heroDef.textContent = String(stats.def);
+    if (this.el.heroAcc) this.el.heroAcc.textContent = `${stats.acc ?? 0}%`;
     if (this.el.heroEva) this.el.heroEva.textContent = `${stats.eva}%`;
+    if (this.el.heroCrit) this.el.heroCrit.textContent = `${stats.crit ?? 0}%`;
   }
 
   /**
@@ -440,7 +466,7 @@ export class Hud {
    * @param {string} text Texto curto (ex.: "−12", "Esquiva!").
    * @param {number} screenX Posição x em pixels da tela.
    * @param {number} screenY Posição y em pixels da tela.
-   * @param {{tone?: 'damage'|'miss'|'defeat'|'info', durationMs?: number}} [options]
+   * @param {{tone?: 'damage'|'critical'|'miss'|'defeat'|'info', durationMs?: number}} [options]
    */
   spawnFloatingText(text, screenX, screenY, { tone = 'damage', durationMs = 850 } = {}) {
     const layer = this.el.floaters;

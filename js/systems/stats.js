@@ -1,13 +1,35 @@
 /**
- * Atributos de combate e regras puras de dano, evasão e pontos de vida.
+ * Atributos de combate e regras puras de dano, acerto, crítico, evasão e
+ * pontos de vida.
  *
  * Os objetos de atributos são imutáveis: cada ataque devolve um novo objeto
  * para o defensor, o que torna o combate determinístico e fácil de testar.
  * Nenhuma função aqui conhece Phaser, DOM ou cenas.
+ *
+ * Fórmulas:
+ * - chance de acerto = 80 + ACC do atacante - EVA do defensor (5%..95%);
+ * - chance de crítico = CRIT do atacante (0%..50%);
+ * - dano base = max(1, ATK - DEF);
+ * - dano crítico = max(1, Math.round(dano base × multiplicador crítico)).
  */
+
+import { COMBAT_CONFIG } from '../config/combatConfig.js';
 
 /** Campos obrigatórios de um conjunto de atributos. */
 const STAT_FIELDS = Object.freeze(['maxHp', 'atk', 'def', 'eva']);
+
+/**
+ * Campos percentuais opcionais (ausentes valem zero por compatibilidade).
+ */
+const OPTIONAL_PERCENT_FIELDS = Object.freeze(['acc', 'crit']);
+
+/**
+ * @param {number} value
+ * @returns {number} Valor limitado ao intervalo 0..100.
+ */
+function clampPercent(value) {
+  return Math.max(0, Math.min(100, value));
+}
 
 /**
  * Valida e cria um conjunto imutável de atributos de combate.
@@ -15,11 +37,28 @@ const STAT_FIELDS = Object.freeze(['maxHp', 'atk', 'def', 'eva']);
  * Regras:
  * - `maxHp` deve ser inteiro positivo;
  * - `atk` e `def` devem ser números finitos maiores ou iguais a zero;
- * - `eva` é percentual (0..100);
+ * - `eva`, `acc` e `crit` são percentuais (0..100); `acc` e `crit` ausentes
+ *   contam como zero;
  * - `hp` (opcional) começa em `maxHp` e deve ficar entre 0 e `maxHp`.
  *
- * @param {{maxHp: number, hp?: number, atk: number, def: number, eva: number}} base
- * @returns {Readonly<{maxHp: number, hp: number, atk: number, def: number, eva: number}>}
+ * @param {{
+ *   maxHp: number,
+ *   hp?: number,
+ *   atk: number,
+ *   def: number,
+ *   eva: number,
+ *   acc?: number,
+ *   crit?: number,
+ * }} base
+ * @returns {Readonly<{
+ *   maxHp: number,
+ *   hp: number,
+ *   atk: number,
+ *   def: number,
+ *   eva: number,
+ *   acc: number,
+ *   crit: number,
+ * }>}
  */
 export function createStats(base) {
   if (!base || typeof base !== 'object') {
@@ -27,6 +66,11 @@ export function createStats(base) {
   }
   for (const field of STAT_FIELDS) {
     if (!Number.isFinite(base[field])) {
+      throw new TypeError(`createStats: campo "${field}" inválido.`);
+    }
+  }
+  for (const field of OPTIONAL_PERCENT_FIELDS) {
+    if (base[field] !== undefined && !Number.isFinite(base[field])) {
       throw new TypeError(`createStats: campo "${field}" inválido.`);
     }
   }
@@ -40,6 +84,15 @@ export function createStats(base) {
     throw new RangeError('createStats: eva deve estar entre 0 e 100.');
   }
 
+  const acc = base.acc ?? 0;
+  const crit = base.crit ?? 0;
+  if (acc < 0 || acc > 100) {
+    throw new RangeError('createStats: acc deve estar entre 0 e 100.');
+  }
+  if (crit < 0 || crit > 100) {
+    throw new RangeError('createStats: crit deve estar entre 0 e 100.');
+  }
+
   const hp = base.hp ?? base.maxHp;
   if (!Number.isFinite(hp) || hp < 0 || hp > base.maxHp) {
     throw new RangeError('createStats: hp deve ficar entre 0 e maxHp.');
@@ -51,35 +104,61 @@ export function createStats(base) {
     atk: base.atk,
     def: base.def,
     eva: base.eva,
+    acc,
+    crit,
   });
 }
 
 /**
  * Aplica bônus de itens equipados a um conjunto de atributos, preservando os
- * PV atuais e o máximo. `atk`/`def` nunca ficam negativos e `eva` é limitada a
- * 0..100 (itens pesados podem ter bônus negativo de evasão). Campos ausentes ou
- * não finitos em `bonuses` contam como zero.
+ * PV atuais e o máximo. `atk`/`def` nunca ficam negativos; `eva` e `acc` são
+ * limitadas a 0..100; `crit` é limitado entre 0 e o máximo configurável
+ * (`COMBAT_CONFIG.maxCritChance`). Campos ausentes ou não finitos em `bonuses`
+ * contam como zero.
  *
- * @param {{maxHp: number, hp: number, atk: number, def: number, eva: number}} stats
- * @param {{atk?: number, def?: number, eva?: number}} [bonuses]
- * @returns {Readonly<{maxHp: number, hp: number, atk: number, def: number, eva: number}>} Novo estado.
+ * @param {{
+ *   maxHp: number,
+ *   hp: number,
+ *   atk: number,
+ *   def: number,
+ *   eva: number,
+ *   acc?: number,
+ *   crit?: number,
+ * }} stats
+ * @param {{atk?: number, def?: number, eva?: number, acc?: number, crit?: number}} [bonuses]
+ * @returns {Readonly<{
+ *   maxHp: number,
+ *   hp: number,
+ *   atk: number,
+ *   def: number,
+ *   eva: number,
+ *   acc: number,
+ *   crit: number,
+ * }>} Novo estado.
  */
 export function withStatBonuses(stats, bonuses = {}) {
   const base = createStats(stats);
   const bonusAtk = Number.isFinite(bonuses?.atk) ? bonuses.atk : 0;
   const bonusDef = Number.isFinite(bonuses?.def) ? bonuses.def : 0;
   const bonusEva = Number.isFinite(bonuses?.eva) ? bonuses.eva : 0;
+  const bonusAcc = Number.isFinite(bonuses?.acc) ? bonuses.acc : 0;
+  const bonusCrit = Number.isFinite(bonuses?.crit) ? bonuses.crit : 0;
   return createStats({
     maxHp: base.maxHp,
     hp: base.hp,
     atk: Math.max(0, base.atk + bonusAtk),
     def: Math.max(0, base.def + bonusDef),
-    eva: Math.max(0, Math.min(100, base.eva + bonusEva)),
+    eva: clampPercent(base.eva + bonusEva),
+    acc: clampPercent(base.acc + bonusAcc),
+    crit: Math.max(
+      COMBAT_CONFIG.minCritChance,
+      Math.min(COMBAT_CONFIG.maxCritChance, base.crit + bonusCrit),
+    ),
   });
 }
 
 /**
- * Dano físico corpo a corpo: sempre pelo menos 1 ponto.
+ * Dano físico corpo a corpo base: sempre pelo menos 1 ponto.
  *
  * @param {number} atk Ataque do atacante.
  * @param {number} def Defesa do defensor.
@@ -90,21 +169,85 @@ export function computeDamage(atk, def) {
 }
 
 /**
- * Chance de acerto em percentual: 100% menos a evasão do defensor.
+ * Chance de acerto em percentual: base configurável (80) mais ACC do
+ * atacante menos EVA do defensor, limitada entre o mínimo e o máximo
+ * configuráveis (5..95). Valores não finitos de ACC/EVA contam como zero.
  *
- * @param {number} eva Evasão do defensor (0..100).
- * @returns {number} Chance entre 0 e 100.
+ * @param {number} acc Precisão do atacante (pontos percentuais).
+ * @param {number} eva Evasão do defensor (pontos percentuais).
+ * @param {{hitChanceBase?: number, minHitChance?: number, maxHitChance?: number}} [rules]
+ *   Regras opcionais; campos ausentes usam `COMBAT_CONFIG`.
+ * @returns {number} Chance entre `minHitChance` e `maxHitChance`.
  */
-export function computeHitChance(eva) {
-  return Math.max(0, Math.min(100, 100 - eva));
+export function computeHitChance(acc, eva, rules = COMBAT_CONFIG) {
+  const base = Number.isFinite(rules?.hitChanceBase)
+    ? rules.hitChanceBase
+    : COMBAT_CONFIG.hitChanceBase;
+  const min = Number.isFinite(rules?.minHitChance)
+    ? rules.minHitChance
+    : COMBAT_CONFIG.minHitChance;
+  const max = Number.isFinite(rules?.maxHitChance)
+    ? rules.maxHitChance
+    : COMBAT_CONFIG.maxHitChance;
+  const accuracy = Number.isFinite(acc) ? acc : 0;
+  const evasion = Number.isFinite(eva) ? eva : 0;
+  return Math.max(min, Math.min(max, base + accuracy - evasion));
+}
+
+/**
+ * Chance de crítico em percentual, limitada entre o mínimo e o máximo
+ * configuráveis (0..50). Valores não finitos contam como zero.
+ *
+ * @param {number} crit Crítico do atacante (pontos percentuais).
+ * @param {{minCritChance?: number, maxCritChance?: number}} [rules]
+ *   Regras opcionais; campos ausentes usam `COMBAT_CONFIG`.
+ * @returns {number} Chance entre `minCritChance` e `maxCritChance`.
+ */
+export function computeCritChance(crit, rules = COMBAT_CONFIG) {
+  const min = Number.isFinite(rules?.minCritChance)
+    ? rules.minCritChance
+    : COMBAT_CONFIG.minCritChance;
+  const max = Number.isFinite(rules?.maxCritChance)
+    ? rules.maxCritChance
+    : COMBAT_CONFIG.maxCritChance;
+  const critical = Number.isFinite(crit) ? crit : 0;
+  return Math.max(min, Math.min(max, critical));
+}
+
+/**
+ * Dano crítico: arredonda `dano base × multiplicador` para o inteiro mais
+ * próximo (`Math.round`, meio para cima) e garante mínimo 1. Dano negativo ou
+ * multiplicador inválido nunca gera valor negativo.
+ *
+ * @param {number} baseDamage Dano base (normalmente já >= 1).
+ * @param {number} [multiplier=COMBAT_CONFIG.critMultiplier] Multiplicador crítico.
+ * @returns {number} Dano crítico inteiro, no mínimo 1.
+ */
+export function computeCriticalDamage(
+  baseDamage,
+  multiplier = COMBAT_CONFIG.critMultiplier,
+) {
+  const base = Number.isFinite(baseDamage) ? Math.max(0, baseDamage) : 0;
+  const factor = Number.isFinite(multiplier)
+    ? Math.max(0, multiplier)
+    : COMBAT_CONFIG.critMultiplier;
+  return Math.max(1, Math.round(base * factor));
 }
 
 /**
  * Aplica dano a um conjunto de atributos, sem deixar os PV abaixo de zero.
  *
- * @param {{maxHp: number, hp: number, atk: number, def: number, eva: number}} stats
+ * @param {{
+ *   maxHp: number,
+ *   hp: number,
+ *   atk: number,
+ *   def: number,
+ *   eva: number,
+ *   acc?: number,
+ *   crit?: number,
+ * }} stats
  * @param {number} amount Dano bruto (valores negativos contam como zero).
- * @returns {Readonly<{maxHp: number, hp: number, atk: number, def: number, eva: number}>} Novo estado.
+ * @returns {Readonly<typeof stats>} Novo estado.
  */
 export function applyDamage(stats, amount) {
   if (!stats || typeof stats !== 'object' || !Number.isFinite(stats.hp)) {

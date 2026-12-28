@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   applyDamage,
+  computeCritChance,
+  computeCriticalDamage,
   computeDamage,
   computeHitChance,
   createStats,
@@ -11,20 +13,52 @@ import {
   withStatBonuses,
 } from '../js/systems/stats.js';
 import { ENEMY_TYPES } from '../js/config/enemyConfig.js';
-import { HERO_COMBAT_STATS } from '../js/config/combatConfig.js';
+import {
+  COMBAT_CONFIG,
+  HERO_COMBAT_STATS,
+} from '../js/config/combatConfig.js';
 
 test('atributos do herói e do esqueleto seguem a especificação', () => {
   const hero = createStats(HERO_COMBAT_STATS);
-  assert.deepEqual(hero, { maxHp: 100, hp: 100, atk: 15, def: 5, eva: 10 });
+  assert.deepEqual(hero, {
+    maxHp: 100,
+    hp: 100,
+    atk: 15,
+    def: 5,
+    eva: 10,
+    acc: 15,
+    crit: 5,
+  });
   assert.equal(Object.isFrozen(hero), true);
 
   const skeleton = createStats(ENEMY_TYPES.skeleton.stats);
-  assert.deepEqual(skeleton, { maxHp: 60, hp: 60, atk: 10, def: 3, eva: 5 });
+  assert.deepEqual(skeleton, {
+    maxHp: 60,
+    hp: 60,
+    atk: 10,
+    def: 3,
+    eva: 5,
+    acc: 10,
+    crit: 3,
+  });
 });
 
-test('createStats aceita hp inicial e rejeita valores inválidos', () => {
+test('createStats aceita hp inicial, completa acc/crit ausentes com zero e rejeita valores inválidos', () => {
   const wounded = createStats({ maxHp: 50, hp: 12, atk: 4, def: 2, eva: 0 });
   assert.equal(wounded.hp, 12);
+  assert.equal(wounded.acc, 0);
+  assert.equal(wounded.crit, 0);
+
+  const extremes = createStats({
+    maxHp: 10,
+    atk: 1,
+    def: 1,
+    eva: 0,
+    acc: 100,
+    crit: 100,
+  });
+  assert.equal(extremes.acc, 100);
+  assert.equal(extremes.crit, 100);
 
   assert.throws(() => createStats(null), TypeError);
   assert.throws(() => createStats({ maxHp: 10, atk: 1, def: 1 }), TypeError);
@@ -33,6 +67,30 @@ test('createStats aceita hp inicial e rejeita valores inválidos', () => {
   assert.throws(() => createStats({ maxHp: 10, atk: 1, def: 1, eva: 101 }), RangeError);
   assert.throws(() => createStats({ maxHp: 10, hp: 11, atk: 1, def: 1, eva: 0 }), RangeError);
   assert.throws(() => createStats({ maxHp: 10, hp: -1, atk: 1, def: 1, eva: 0 }), RangeError);
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, acc: -1 }),
+    RangeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, acc: 101 }),
+    RangeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, crit: -1 }),
+    RangeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, crit: 101 }),
+    RangeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, acc: Number.NaN }),
+    TypeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, crit: '5' }),
+    TypeError,
+  );
 });
 
 test('dano é max(1, ATK - DEF)', () => {
@@ -42,19 +100,82 @@ test('dano é max(1, ATK - DEF)', () => {
   assert.equal(computeDamage(1, 20), 1, 'defesa alta não zera o dano');
 });
 
-test('chance de acerto é 100% menos a evasão, limitada entre 0 e 100', () => {
-  assert.equal(computeHitChance(5), 95);
-  assert.equal(computeHitChance(10), 90);
-  assert.equal(computeHitChance(0), 100);
-  assert.equal(computeHitChance(150), 0);
-  assert.equal(computeHitChance(-20), 100);
+test('chance de acerto é 80 + ACC - EVA, limitada entre 5% e 95%', () => {
+  assert.equal(computeHitChance(15, 5), 90);
+  assert.equal(computeHitChance(10, 10), 80);
+  assert.equal(computeHitChance(0, 0), 80);
+
+  // ACC aumenta o acerto; EVA reduz.
+  assert.ok(computeHitChance(20, 10) > computeHitChance(5, 10));
+  assert.ok(computeHitChance(15, 30) < computeHitChance(15, 5));
+
+  // Extremos válidos (0..100) e limites configuráveis (5..95).
+  assert.equal(computeHitChance(100, 0), 95, 'não passa de 95%');
+  assert.equal(computeHitChance(0, 100), 5, 'não cai abaixo de 5%');
+  assert.equal(computeHitChance(0, 95), 5);
+  assert.equal(computeHitChance(95, 0), 95);
+  assert.equal(computeHitChance(-50, 200), 5, 'extremos fora da faixa continuam limitados');
+  assert.equal(computeHitChance(Number.NaN, 20), 60, 'ACC inválido conta como zero');
+
+  // Limites configuráveis via parâmetro de regras.
+  assert.equal(
+    computeHitChance(0, 0, {
+      hitChanceBase: 100,
+      minHitChance: 0,
+      maxHitChance: 100,
+    }),
+    100,
+  );
+  assert.equal(
+    computeHitChance(0, 100, {
+      hitChanceBase: 100,
+      minHitChance: 10,
+      maxHitChance: 90,
+    }),
+    10,
+  );
+  assert.equal(COMBAT_CONFIG.hitChanceBase, 80);
+  assert.equal(COMBAT_CONFIG.minHitChance, 5);
+  assert.equal(COMBAT_CONFIG.maxHitChance, 95);
+});
+
+test('chance de crítico é o CRIT do atacante, limitada entre 0% e 50%', () => {
+  assert.equal(computeCritChance(0), 0);
+  assert.equal(computeCritChance(5), 5);
+  assert.equal(computeCritChance(50), 50);
+  assert.equal(computeCritChance(51), 50, 'não passa de 50%');
+  assert.equal(computeCritChance(100), 50);
+  assert.equal(computeCritChance(-10), 0, 'não fica negativa');
+  assert.equal(computeCritChance(Number.NaN), 0);
+
+  assert.equal(
+    computeCritChance(75, { minCritChance: 0, maxCritChance: 75 }),
+    75,
+    'limite máximo configurável',
+  );
+  assert.equal(COMBAT_CONFIG.minCritChance, 0);
+  assert.equal(COMBAT_CONFIG.maxCritChance, 50);
+  assert.equal(COMBAT_CONFIG.critMultiplier, 1.5);
+});
+
+test('dano crítico arredonda dano base × multiplicador e nunca fica abaixo de 1', () => {
+  assert.equal(computeCriticalDamage(12, 1.5), 18);
+  assert.equal(computeCriticalDamage(5, 1.5), 8, '7,5 arredonda para 8');
+  assert.equal(computeCriticalDamage(1, 1.5), 2);
+  assert.equal(computeCriticalDamage(12, 2), 24, 'multiplicador configurado');
+  assert.equal(computeCriticalDamage(12), 18, 'multiplicador padrão 1,5');
+  assert.equal(computeCriticalDamage(1, 0.1), 1, 'dano mínimo 1');
+  assert.equal(computeCriticalDamage(-10, 1.5), 1, 'dano negativo vira mínimo 1');
+  assert.equal(computeCriticalDamage(12, -2), 1, 'multiplicador negativo vira mínimo 1');
 });
 
 test('applyDamage devolve novo estado, não passa de zero e preserva o original', () => {
-  const stats = createStats({ maxHp: 60, atk: 10, def: 3, eva: 5 });
+  const stats = createStats({ maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 });
   const afterHit = applyDamage(stats, 12);
   assert.equal(stats.hp, 60, 'original imutável');
   assert.equal(afterHit.hp, 48);
+  assert.equal(afterHit.acc, 10, 'ACC preservado no novo estado');
+  assert.equal(afterHit.crit, 3, 'CRIT preservado no novo estado');
   assert.equal(Object.isFrozen(afterHit), true);
 
   const dead = applyDamage(stats, 999);
@@ -71,10 +192,24 @@ test('applyDamage devolve novo estado, não passa de zero e preserva o original'
   assert.throws(() => applyDamage(stats, Number.NaN), TypeError);
 });
 
-test('withStatBonuses soma bônus, preserva PV e limita defesa/evasão', () => {
-  const base = createStats({ maxHp: 100, hp: 73, atk: 15, def: 5, eva: 10 });
-  const armored = withStatBonuses(base, { atk: 1, def: 6, eva: -6 });
-  assert.deepEqual(armored, { maxHp: 100, hp: 73, atk: 16, def: 11, eva: 4 });
+test('withStatBonuses soma bônus, preserva PV e limita defesa/evasão/ACC/CRIT', () => {
+  const base = createStats({ maxHp: 100, hp: 73, atk: 15, def: 5, eva: 10, acc: 15, crit: 5 });
+  const armored = withStatBonuses(base, {
+    atk: 1,
+    def: 6,
+    eva: -6,
+    acc: 7,
+    crit: 3,
+  });
+  assert.deepEqual(armored, {
+    maxHp: 100,
+    hp: 73,
+    atk: 16,
+    def: 11,
+    eva: 4,
+    acc: 22,
+    crit: 8,
+  });
   assert.equal(Object.isFrozen(armored), true);
   assert.equal(base.atk, 15, 'original preservado');
 
@@ -82,8 +217,13 @@ test('withStatBonuses soma bônus, preserva PV e limita defesa/evasão', () => {
   assert.deepEqual(withStatBonuses(base, { atk: Number.NaN, def: 0, eva: 0 }), base);
   assert.equal(withStatBonuses(base, { eva: 200 }).eva, 100, 'evasão limitada a 100');
   assert.equal(withStatBonuses(base, { eva: -200 }).eva, 0, 'evasão limitada a 0');
+  assert.equal(withStatBonuses(base, { acc: 200 }).acc, 100, 'ACC limitado a 100');
+  assert.equal(withStatBonuses(base, { acc: -200 }).acc, 0, 'ACC limitado a 0');
+  assert.equal(withStatBonuses(base, { crit: 200 }).crit, 50, 'CRIT limitado a 50');
+  assert.equal(withStatBonuses(base, { crit: -200 }).crit, 0, 'CRIT limitado a 0');
   assert.equal(withStatBonuses(base, { atk: -50 }).atk, 0, 'ataque não fica negativo');
   assert.equal(withStatBonuses(base, { def: -50 }).def, 0, 'defesa não fica negativa');
   assert.throws(() => withStatBonuses(null, {}), TypeError);
   assert.deepEqual(withStatBonuses(base, { eva: Infinity }), base, 'bônus não finito é ignorado');
+  assert.deepEqual(withStatBonuses(base, { acc: Number.NaN, crit: Infinity }), base);
 });

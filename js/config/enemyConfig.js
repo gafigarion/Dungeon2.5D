@@ -1,9 +1,9 @@
 /**
  * Catálogo de inimigos e parâmetros de IA/visão (dados separados da lógica).
  *
- * Cada tipo descreve atributos, velocidade, campo de visão, comportamento de
- * patrulha/perseguição em turnos, animações, quadros por estado e dimensões
- * visuais. Os sistemas puros (`stats.js`, `combat.js`, `vision.js`,
+ * Cada tipo descreve atributos (PV, ATK, DEF, EVA, ACC e CRIT), velocidade,
+ * campo de visão, comportamento de patrulha/perseguição em turnos, animações,
+ * quadros por estado e dimensões visuais. Os sistemas puros (`stats.js`, `combat.js`, `vision.js`,
  * `skeletonAI.js`, `turns.js`) recebem estes dados por injeção, sem conhecer
  * Phaser nem DOM.
  *
@@ -100,8 +100,8 @@ export const ENEMY_TYPES = Object.freeze({
   skeleton: defineEnemyType({
     id: 'skeleton',
     name: 'Esqueleto',
-    /** 60 HP, 10 ATK, 3 DEF, 5% de evasão. */
-    stats: { maxHp: 60, atk: 10, def: 3, eva: 5 },
+    /** 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC, 3% CRIT. */
+    stats: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
     /** Duração visual de cada passo (mais lento que o herói: 0.36 s). */
     tileDurationSeconds: 0.36,
     /** Campo de visão em células lógicas (cone + alcance + linha de visão). */
@@ -126,8 +126,8 @@ export const ENEMY_TYPES = Object.freeze({
   goblin_scout: defineEnemyType({
     id: 'goblin_scout',
     name: 'Goblin Batedor',
-    /** Pequeno, rápido e frágil; boa primeira ameaça. */
-    stats: { maxHp: 35, atk: 8, def: 2, eva: 15 },
+    /** Pequeno, rápido e frágil; ágil e preciso (12% ACC, 8% CRIT). */
+    stats: { maxHp: 35, atk: 8, def: 2, eva: 15, acc: 12, crit: 8 },
     tileDurationSeconds: 0.26,
     vision: { range: 7, fovDegrees: 130 },
     ai: { patrolPauseTurns: 0, memoryTurns: 3 },
@@ -140,8 +140,8 @@ export const ENEMY_TYPES = Object.freeze({
   skeleton_guard: defineEnemyType({
     id: 'skeleton_guard',
     name: 'Guarda Esqueleto',
-    /** Versão mais resistente do esqueleto, com armadura e escudo. */
-    stats: { maxHp: 75, atk: 12, def: 5, eva: 5 },
+    /** Versão mais resistente do esqueleto, disciplinada (12% ACC, 4% CRIT). */
+    stats: { maxHp: 75, atk: 12, def: 5, eva: 5, acc: 12, crit: 4 },
     tileDurationSeconds: 0.4,
     vision: { range: 8, fovDegrees: 120 },
     ai: { memoryTurns: 4 },
@@ -160,8 +160,8 @@ export const ENEMY_TYPES = Object.freeze({
   wandering_zombie: defineEnemyType({
     id: 'wandering_zombie',
     name: 'Zumbi Errante',
-    /** Lento e resistente, sem evasão; enxerga menos e demora a desistir. */
-    stats: { maxHp: 80, atk: 11, def: 4, eva: 0 },
+    /** Lento, resistente e desajeitado (6% ACC, 1% CRIT); enxerga menos e demora a desistir. */
+    stats: { maxHp: 80, atk: 11, def: 4, eva: 0, acc: 6, crit: 1 },
     tileDurationSeconds: 0.48,
     vision: { range: 6, fovDegrees: 100 },
     ai: { patrolPauseTurns: 2, searchPauseTurns: 2, memoryTurns: 5 },
@@ -181,8 +181,8 @@ export const ENEMY_TYPES = Object.freeze({
   corrupted_forest_wolf: defineEnemyType({
     id: 'corrupted_forest_wolf',
     name: 'Lobo Corrompido',
-    /** Muito rápido, evasivo e de visão ampla; frágil em troca. */
-    stats: { maxHp: 50, atk: 12, def: 2, eva: 20 },
+    /** Muito rápido, preciso e de visão ampla (15% ACC, 10% CRIT); frágil em troca. */
+    stats: { maxHp: 50, atk: 12, def: 2, eva: 20, acc: 15, crit: 10 },
     tileDurationSeconds: 0.24,
     vision: { range: 9, fovDegrees: 140 },
     ai: { patrolPauseTurns: 0, memoryTurns: 5 },
@@ -202,8 +202,8 @@ export const ENEMY_TYPES = Object.freeze({
   stonehide_ogre: defineEnemyType({
     id: 'stonehide_ogre',
     name: 'Ogro Pele-de-Pedra',
-    /** Grande e lento: muita vida, ataque alto e defesa sólida, sem evasão. */
-    stats: { maxHp: 110, atk: 15, def: 6, eva: 0 },
+    /** Grande e lento: muita vida, ataque alto e defesa sólida (8% ACC, 6% CRIT). */
+    stats: { maxHp: 110, atk: 15, def: 6, eva: 0, acc: 8, crit: 6 },
     tileDurationSeconds: 0.55,
     vision: { range: 7, fovDegrees: 110 },
     ai: { patrolPauseTurns: 2, memoryTurns: 5 },

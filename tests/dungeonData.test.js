@@ -61,7 +61,7 @@ test('todos os pisos livres são alcançáveis a partir do herói', () => {
   const walkable = map.tiles.filter((tile) => map.isWalkable(tile.x, tile.y));
   assert.equal(reachable.size, walkable.length, 'nenhum piso livre deve ficar isolado');
   assert.equal(reachable.size, 270);
-  assert.equal(map.objects.length, 23);
+  assert.equal(map.objects.length, 24);
   assert.equal(map.rails.length, 8);
   assert.equal(map.torches.length, 18);
   assert.equal(map.lanterns.length, 4);
@@ -77,12 +77,15 @@ test('objetos do pacote Village Tavern no mapa (barril, mesa e suporte)', () => 
   assert.ok(map.objects.some((object) => object.type === 'barrel'));
   assert.ok(map.objects.some((object) => object.type === 'table'));
 
-  // O objeto se estende pelas duas células da mesa.
-  const table = map.objects.find((object) => object.type === 'table');
-  assert.deepEqual(table.cells, [
-    { x: 10, y: 8 },
-    { x: 11, y: 8 },
-  ]);
+  // A mesa atual ocupa uma única célula; há duas no mapa: Salão de Entrada
+  // (3,17) e Salão Principal (10,8).
+  const tables = map.objects.filter((object) => object.type === 'table');
+  assert.deepEqual(
+    tables.map((table) => table.cells),
+    [[{ x: 3, y: 17 }], [{ x: 10, y: 8 }]],
+  );
+  // A antiga segunda célula da mesa no Salão Principal ficou livre.
+  assert.equal(map.isWalkable(11, 8), true);
 
   // O banco continua no catálogo e no manifesto, mas não está colocado no mapa
   // atual (as células (2,16) e (3,16) ficaram livres no Salão de Entrada).
@@ -175,11 +178,14 @@ test('pontos-chave do mapa: início, corredores, portal, grade e saída', () => 
   assert.equal(gate.wallFeature, 'gate');
   assert.equal(map.isWalkable(17, 5), true);
 
-  // Mesa comprida no Salão Principal ocupa duas células.
+  // Mesa do Salão Principal ocupa apenas a célula (10,8) e a mesa do Salão de
+  // Entrada ocupa (3,17); as células vizinhas continuam livres.
   assert.equal(map.isWalkable(10, 8), false);
-  assert.equal(map.isWalkable(11, 8), false);
+  assert.equal(map.isWalkable(11, 8), true);
   assert.equal(map.getTile(10, 8).blockedBy, 'table');
-  assert.equal(map.getTile(11, 8).blockedBy, 'table');
+  assert.equal(map.getTile(11, 8).blockedBy, null);
+  assert.equal(map.isWalkable(3, 17), false);
+  assert.equal(map.getTile(3, 17).blockedBy, 'table');
 
   // Objetos bloqueiam, mas o piso ao redor continua livre.
   assert.equal(map.isWalkable(15, 9), false, 'barril');
@@ -262,12 +268,12 @@ test('inimigos da Cripta: seis tipos em pisos livres com patrulhas alcançáveis
   assert.equal(skeleton.definition.stats.maxHp, 60);
 
   const expectedStats = {
-    skeleton: { maxHp: 60, atk: 10, def: 3, eva: 5 },
-    goblin_scout: { maxHp: 35, atk: 8, def: 2, eva: 15 },
-    corrupted_forest_wolf: { maxHp: 50, atk: 12, def: 2, eva: 20 },
-    wandering_zombie: { maxHp: 80, atk: 11, def: 4, eva: 0 },
-    skeleton_guard: { maxHp: 75, atk: 12, def: 5, eva: 5 },
-    stonehide_ogre: { maxHp: 110, atk: 15, def: 6, eva: 0 },
+    skeleton: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
+    goblin_scout: { maxHp: 35, atk: 8, def: 2, eva: 15, acc: 12, crit: 8 },
+    corrupted_forest_wolf: { maxHp: 50, atk: 12, def: 2, eva: 20, acc: 15, crit: 10 },
+    wandering_zombie: { maxHp: 80, atk: 11, def: 4, eva: 0, acc: 6, crit: 1 },
+    skeleton_guard: { maxHp: 75, atk: 12, def: 5, eva: 5, acc: 12, crit: 4 },
+    stonehide_ogre: { maxHp: 110, atk: 15, def: 6, eva: 0, acc: 8, crit: 6 },
   };
 
   const starts = new Set();

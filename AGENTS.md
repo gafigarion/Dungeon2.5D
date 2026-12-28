@@ -68,12 +68,12 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | --- | --- |
 | `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade (inclui `FLOOR_OVERLAY = -880` e `LANTERN = 3.45`). |
 | `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição; `w` é piso com `walkable: false` e decalque `cave_water`), `TILE_LABELS` (inclui os props Gridwright, a água da caverna e os móveis da taverna), contagem de variações. |
-| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), com 23 objetos, incluindo o suporte de barris em `(3, 8)`; a água são duas células `w` em `(4, 14)` e `(5, 14)`. |
-| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; inclui mesa, banco, barril e suporte de barris da taverna — o banco fica no catálogo, fora do mapa atual; a água é decalque, não prop), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
+| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), com 24 objetos (duas mesas de 1 célula em `(3, 17)` e `(10, 8)`), incluindo o suporte de barris em `(3, 8)`; a água são duas células `w` em `(4, 14)` e `(5, 14)`. |
+| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; a mesa da taverna tem footprint 1×1, escala 0,5 e pick retangular; inclui mesa, banco, barril e suporte de barris — o banco fica no catálogo, fora do mapa atual; a água é decalque, não prop), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
 | `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright, `decal_cave_water` de `assets/tiles/cavewater.png` e os props da taverna). |
 | `js/config/animations.js` | Chaves, quadros e FPS das animações do herói (`idle`, `walk`, `attack`, `kneel`, `death`), de todos os inimigos e dos props/decalques animados (`decal_cave_water_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
-| `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA) e `COMBAT_CONFIG` (cooldowns, recálculo, tempos de feedback, tints). |
+| `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (100 PV, 15 ATK, 5 DEF, 10% EVA, 15% ACC, 5% CRIT) e `COMBAT_CONFIG` (fórmulas/limites: base de acerto 80%, acerto 5..95%, crítico 0..50%, multiplicador 1,5×; cooldowns, recálculo, tempos de feedback, tints). |
 | `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. |
 | `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
 | `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
@@ -85,8 +85,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/pathfinder.js` | A* ortogonal com heap binário e `findPathToAdjacent`; aceita qualquer objeto `{cols, rows, isWalkable}`. |
 | `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, `cancelPath({ dropUnstarted })` (descarta passo com `progress === 0`), `halt`, `isStepPending`, `advanceVisual` (avança só a interpolação, teto 1, sem concluir, devolve o excedente), `completePendingStep` (conclusão lógica adiada única) e `advanceStep` (um quadro da fase do herói, no máximo uma conclusão). `update` permanece compatível. |
 | `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), `cancel(options)` repassando `dropUnstarted`, chegada, sem rota; `MOVE_STATUS`. |
-| `js/systems/stats.js` | `createStats` imutável, `withStatBonuses` (bônus de itens preservando PV, clamp de EVA), `computeDamage`, `computeHitChance`, `applyDamage`, `isDefeated`, `hpFraction`. |
-| `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto, dano, PV antes/depois, derrota). |
+| `js/systems/stats.js` | `createStats` imutável (acc/crit opcionais com padrão 0), `withStatBonuses` (bônus de itens preservando PV, clamps de EVA/ACC/CRIT), `computeDamage`, `computeHitChance` (80 + ACC − EVA, 5..95), `computeCritChance` (CRIT, 0..50), `computeCriticalDamage` (`Math.round` × multiplicador, mínimo 1), `applyDamage`, `isDefeated`, `hpFraction`. |
+| `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto com ACC/EVA, dano base, crítico sorteado só após acerto, PV antes/depois, derrota; devolve `critical`, `critChance`, `critRoll`). |
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
 | `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
 | `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
@@ -131,7 +131,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   profundidade. Clicar em bloqueado mostra marcador e **não altera a rota**.
 - Profundidade: piso `-1000`, decalque `-900`; objetos com volume usam
   `(x + y) * 10 + camada` (parede 3, tocha 3.2–3.5, portal 3.6, objeto 4,
-  inimigo 4.8, herói 5, mesa soma +1 pela célula mais à frente). Barra de vida
+  inimigo 4.8, herói 5; objetos usam `max(x+y)*10 + 4 + depthOffset`, com
+  `depthOffset = 1` na mesa e no banco). Barra de vida
   do inimigo usa a camada do inimigo `+0.6`. Marcadores de rota usam a
   camada da célula; marcador de bloqueio fica acima de tudo (`100000`).
 - Paredes: imagem 64×88, origem `(0.5, 72/88)`, posicionada no centro da célula
@@ -155,13 +156,14 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `ENEMY_TYPES`, piso livre, sem sobreposição com objetos/herói e patrulha em
   piso livre.
 - **Catálogo `ENEMY_TYPES`** (`enemyConfig.js`, congelado): `skeleton` (`60 PV,
-  10 ATK, 3 DEF, 5% EVA`, passo 0,36 s, visão 8/120°); `goblin_scout` (`35 PV,
-  8 ATK, 2 DEF, 15% EVA`, passo 0,26 s, visão 7/130°); `skeleton_guard` (`75 PV,
-  12 ATK, 5 DEF, 5% EVA`, passo 0,40 s, visão 8/120°); `wandering_zombie` (`80
-  PV, 11 ATK, 4 DEF, 0% EVA`, passo 0,48 s, visão 6/100°);
-  `corrupted_forest_wolf` (`50 PV, 12 ATK, 2 DEF, 20% EVA`, passo 0,24 s, visão
-  9/140°); `stonehide_ogre` (`110 PV, 15 ATK, 6 DEF, 0% EVA`, passo 0,55 s,
-  visão 7/110°). `ai` traz padrões (`alertWaitTurns`, `patrolPauseTurns`,
+  10 ATK, 3 DEF, 5% EVA, 10% ACC, 3% CRIT`, passo 0,36 s, visão 8/120°);
+  `goblin_scout` (`35 PV, 8 ATK, 2 DEF, 15% EVA, 12% ACC, 8% CRIT`, passo
+  0,26 s, visão 7/130°); `skeleton_guard` (`75 PV, 12 ATK, 5 DEF, 5% EVA, 12%
+  ACC, 4% CRIT`, passo 0,40 s, visão 8/120°); `wandering_zombie` (`80 PV, 11
+  ATK, 4 DEF, 0% EVA, 6% ACC, 1% CRIT`, passo 0,48 s, visão 6/100°);
+  `corrupted_forest_wolf` (`50 PV, 12 ATK, 2 DEF, 20% EVA, 15% ACC, 10% CRIT`,
+  passo 0,24 s, visão 9/140°); `stonehide_ogre` (`110 PV, 15 ATK, 6 DEF, 0%
+  EVA, 8% ACC, 6% CRIT`, passo 0,55 s, visão 7/110°). `ai` traz padrões (`alertWaitTurns`, `patrolPauseTurns`,
   `searchPauseTurns`, `memoryTurns`, `patrolRetryTurns`, `attackRangeCells`),
   sobrescritos por tipo; a IA (`SkeletonAI`, nome histórico) é orientada a
   dados e não hardcoda tipo. `Enemy.js` é a entidade visual genérica única.
@@ -174,11 +176,16 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   pés (`lowest_pixel_y_by_direction` do pacote, pela metade), com `pick`,
   `shadow`, `hpBar.offsetY` e FPS próprios em `enemyConfig.js`.
 - **Atributos** (fonte: `combatConfig.js`/`enemyConfig.js`): herói `100 PV, 15
-  ATK, 5 DEF, 10% EVA`; inimigos conforme a tabela de `ENEMY_TYPES` acima.
-  Dano `max(1, ATK - DEF)`; acerto `100% - EVA` do defensor (percentuais
-  0..100). `stats`/`combat` são puros e imutáveis; `resolveAttack` devolve
-  `{outcome: 'miss'|'hit'|'defeated', hit, roll, chance, damage, hpBefore,
-  hpAfter, defeated, defender}`.
+  ATK, 5 DEF, 10% EVA, 15% ACC, 5% CRIT`; inimigos conforme a tabela de
+  `ENEMY_TYPES` acima. Dano base `max(1, ATK - DEF)`; acerto
+  `80 + ACC do atacante - EVA do defensor`, limitado a 5%..95%; crítico só
+  depois de acertar, chance = CRIT do atacante limitada a 0%..50%, dano
+  `max(1, Math.round(danoBase × 1,5))` (`critMultiplier` configurável,
+  arredondamento `Math.round`); erro nunca é crítico. `stats`/`combat` são
+  puros e imutáveis; `resolveAttack` devolve `{outcome: 'miss'|'hit'|'defeated',
+  hit, critical, roll, chance, critRoll, critChance, damage, hpBefore, hpAfter,
+  defeated, defender}` (um sorteio para acerto e, se acertar com CRIT > 0, um
+  segundo sorteio independente para crítico).
 - **Visão** (`vision.js`): alcance e cone vêm de `definition.vision` (limites
   atuais 6–9 células, 100°–140°; esqueleto 8 células/120°), linha de visão por
   Bresenham bloqueada por paredes/objetos. Em `chase`, um herói adjacente
@@ -247,7 +254,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   tamanho 32×32 e a escala de ATK das armas.
 - **Inventário inicial**: `STARTER_EQUIPMENT = { armor: 'leather_jacket',
   boots: 'cloth_shoes', accessory1: 'copper_ring', sword: 'wooden_club' }`
-  (herói começa 18 ATK, 6 DEF, 15% EVA) e `STARTER_BACKPACK` com 18 itens
+  (herói começa 18 ATK, 6 DEF, 15% EVA, 15% ACC e 5% CRIT) e `STARTER_BACKPACK` com 18 itens
   (9 armaduras variadas + as 9 demais armas, para todas serem testáveis),
   deixando 2 espaços livres; os 39 itens restantes ficam para loot futuro.
 - **Modelo puro** (`inventory.js`): estado congelado com `equipment` e `slots`.
@@ -259,10 +266,12 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `unequipSlot(inventory, slotId)` guarda no primeiro espaço vazio
   (`UNEQUIP_RESULT = { UNEQUIPPED, EMPTY, FULL }`; mochila cheia não altera o
   estado). `computeEquipmentBonuses(inventory)` soma bônus de itens equipados
-  (tolera itens sem `bonuses`/valores não finitos). Índice/espaço inválidos
+  em `{atk, def, eva, acc, crit}` (tolera itens sem `bonuses`/valores não
+  finitos; `acc`/`crit` ausentes valem zero). Índice/espaço inválidos
   lançam `RangeError`.
-- **Atributos**: `withStatBonuses(stats, bonuses)` em `stats.js` soma ATK/DEF/EVA,
-  preserva `hp`/`maxHp`, mantém ATK/DEF ≥ 0 e limita EVA a 0..100.
+- **Atributos**: `withStatBonuses(stats, bonuses)` em `stats.js` soma
+  ATK/DEF/EVA/ACC/CRIT, preserva `hp`/`maxHp`, mantém ATK/DEF ≥ 0 e limita EVA
+  e ACC a 0..100 e CRIT a 0..50 (`COMBAT_CONFIG.maxCritChance`).
   `DungeonScene` recalcula `heroStats` a cada equipar/desequipar
   (`_recomputeHeroStats`) e o combate/HUD usam o valor atualizado.
 - **UI** (`index.html`/`style.css`/`hud.js`): overlay modal em DOM puro com
@@ -283,8 +292,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   limpa uma espera agendada (seção 4.6). A derrota fecha a tela e bloqueia nova
   abertura; `SHUTDOWN` e reinício fecham a tela e restauram o inventário
   inicial.
-- **Escopo**: não há loot/drops, uso de itens, durabilidade nem efeitos além de
-  ATK/DEF/EVA. `tests/inventory.test.js`, `tests/items.test.js` e
+- **Escopo**: não há loot/drops, uso de itens, durabilidade, progressão (XP/níveis)
+  nem efeitos além de ATK/DEF/EVA/ACC/CRIT. `tests/inventory.test.js`, `tests/items.test.js` e
   `tests/stats.test.js` cobrem modelo, catálogo, ícones, inventário inicial,
   equipar/trocar/desequipar, mochila cheia e bônus.
 
@@ -366,7 +375,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   e exibem rótulo/hover; são imagens estáticas com sombra em `PROP_SHADOWS`. O
   baú e o carrinho são apenas visuais: **não** há loot, interação nem novas
   regras.
-- **Mapa atual**: 23 objetos (24 células bloqueadas), 295 tiles de piso (270
+- **Mapa atual**: 24 objetos (24 células bloqueadas), 295 tiles de piso (270
   transitáveis, todos alcançáveis a partir de `(4, 15)`), 2 deles de água não
   transitável em `(4, 14)`/`(5, 14)` (um com o cogumelo brilhante por cima);
   patrulhas dos 6 inimigos e saída continuam válidas (`tests/dungeonData.test.js`,
@@ -390,9 +399,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   Não editar esses PNGs à mão.
 - **Substituições de arte**: `prop_barrel` usa `barrel.png` (origem
   `(0.5, 50/56)`, pick retangular, rótulo **Barril**) e `prop_table` usa
-  `table.png` (origem `(40/112, 59/95)`, footprint 2×1 em `(10, 8)`/`(11, 8)`,
-  `depthOffset = 1`, pick poligonal, rótulo **Mesa**). Colisão, profundidade e
-  áreas de clique continuam compatíveis com o restante do mapa.
+  `table.png` (origem `(40/112, 59/95)`, escala `0,5`, footprint 1×1,
+  `depthOffset = 1`, pick retangular, rótulo **Mesa**), com duas instâncias no
+  mapa: `(3, 17)` no Salão de Entrada e `(10, 8)` no Salão Principal. Colisão,
+  profundidade e áreas de clique continuam compatíveis com o restante do mapa.
 - **Props da taverna no catálogo**: `bench` (96×78, origem `(32/96, 48/78)`,
   footprint 2×1, `depthOffset = 1`, pick poligonal, rótulo **Banco**, sombra em
   `PROP_SHADOWS`) permanece em `PROP_TYPES`, no manifesto (`prop_bench`) e nos
@@ -401,7 +411,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   1×1, pick retangular, rótulo **Suporte de barris**) permanece em `(3, 8)`, ao
   lado do barril em `(2, 8)`. Quando posicionados, ambos bloqueiam movimento,
   entram em `pickables` e têm sombra em `PROP_SHADOWS`.
-- **Mapa atual**: 23 objetos (24 células bloqueadas), 295 tiles de piso (270
+- **Mapa atual**: 24 objetos (24 células bloqueadas), 295 tiles de piso (270
   transitáveis, todos alcançáveis a partir de `(4, 15)`), mais as 2 células de
   água não transitável da seção 4.4; as patrulhas dos seis inimigos e o selo de
   saída continuam válidos. O banco nunca pode voltar para `(10, 7)`/`(11, 7)`
@@ -747,10 +757,11 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 **não** fazem parte das Etapas 1–3 (exigem nova autorização):
 
 - **Itens do inventário/equipamentos**: catálogo, equipar/desequipar e bônus já
-  existem (`items.js`/`inventory.js`/`withStatBonuses`), mas ainda não há
-  loot/drops, uso de itens, durabilidade, progressão nem efeitos além de
-  ATK/DEF/EVA. `assets/items/` contém os 60 ícones dos pacotes *Idylwild's
-  Armory* e *Weapons*; novos itens devem entrar em `items.js` e ter ícone em
+  existem (`items.js`/`inventory.js`/`withStatBonuses`), incluindo suporte a
+  `acc`/`crit` em `bonuses`, mas ainda não há loot/drops, uso de itens,
+  durabilidade, progressão (XP/níveis) nem efeitos além de ATK/DEF/EVA/ACC/CRIT.
+  `assets/items/` contém os 60 ícones dos pacotes *Idylwild's Armory* e
+  *Weapons*; novos itens devem entrar em `items.js` e ter ícone em
   `assets/items/` validado por `tests/items.test.js`.
 - **Saída/objetivos/narrativa/vitória**: o símbolo `S` já marca a saída no mapa
   e é transitável hoje; a regra de liberação após derrotar os inimigos, a
@@ -789,7 +800,7 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       inventário e fica desabilitada com inventário aberto ou derrota.
 - [ ] Inventário abre/fecha (`I`/botão/`Esc`/backdrop), exibe 10 slots de
       equipamento + 20 espaços de mochila, pausa/retoma o mundo, limpa espera
-      agendada, equipa/troca/desequipa por clique e atualiza ATK/DEF/EVA no HUD
+      agendada, equipa/troca/desequipa por clique e atualiza ATK/DEF/ACC/EVA/CRIT no HUD
       sem erros.
 - [ ] Interpolação contínua validada no navegador: rota longa em corredor
       vazio e com patrulhas sem `idle` forçado nem quadro morto, `walk`

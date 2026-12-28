@@ -693,12 +693,10 @@ export class DungeonScene extends Phaser.Scene {
         COMBAT_CONFIG.cameraShakeIntensity,
       );
       this._spawnHitSpark(heroWorld.x, heroWorld.y - HIT_SPARK_OFFSET_Y);
-      this._spawnFloatingText(`−${result.damage}`, heroWorld.x, heroWorld.y, {
-        tone: "damage",
-        durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
-      });
+      this._spawnDamageFeedback(heroWorld.x, heroWorld.y, result);
+      const criticalPrefix = result.critical ? "CRÍTICO! " : "";
       this.hud?.setStatus(
-        `O ${enemy.definition.name} acertou você: −${result.damage} PV (${result.hpAfter}/${result.defender.maxHp}).`,
+        `${criticalPrefix}O ${enemy.definition.name} acertou você: −${result.damage} PV (${result.hpAfter}/${result.defender.maxHp}).`,
         { tone: "warn", durationMs: 1700 },
       );
     } else {
@@ -767,10 +765,7 @@ export class DungeonScene extends Phaser.Scene {
     if (result.hit) {
       enemy.entity.flashHit();
       this._spawnHitSpark(anchorX, anchorY - HIT_SPARK_OFFSET_Y);
-      this._spawnFloatingText(`−${result.damage}`, anchorX, anchorY, {
-        tone: "damage",
-        durationMs: COMBAT_CONFIG.floatingTextLifetimeMs,
-      });
+      this._spawnDamageFeedback(anchorX, anchorY, result);
     } else {
       this._spawnFloatingText("Esquiva!", anchorX, anchorY, {
         tone: "miss",
@@ -781,15 +776,17 @@ export class DungeonScene extends Phaser.Scene {
     if (result.defeated) {
       enemy.ai.kill();
       enemy.entity.playDeath(event.direction);
-      this.hud?.setStatus(`${enemy.definition.name} derrotado!`, {
+      const criticalPrefix = result.critical ? "CRÍTICO! " : "";
+      this.hud?.setStatus(`${criticalPrefix}${enemy.definition.name} derrotado!`, {
         tone: "good",
         durationMs: 2400,
       });
     } else {
       enemy.ai.onAttacked(this._heroTurnCell());
+      const criticalPrefix = result.critical ? "CRÍTICO! " : "";
       this.hud?.setStatus(
         result.hit
-          ? `Você acertou no ${enemy.definition.name}: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
+          ? `${criticalPrefix}Você acertou no ${enemy.definition.name}: −${result.damage} PV (${enemy.stats.hp}/${enemy.stats.maxHp}).`
           : `${enemy.definition.name} desviou do ataque.`,
         { tone: result.hit ? "good" : "info", durationMs: 1700 },
       );
@@ -853,6 +850,30 @@ export class DungeonScene extends Phaser.Scene {
     const screenY =
       (worldY - COMBAT_CONFIG.floatingTextOffsetY - view.y) * camera.zoom;
     this.hud.spawnFloatingText(text, screenX, screenY, options);
+  }
+
+  /**
+   * Exibe o número de dano sobre o alvo; acertos críticos usam o texto
+   * "CRÍTICO! −N" e o tom destacado, sem alterar dano normal ou esquiva.
+   *
+   * @param {number} worldX
+   * @param {number} worldY
+   * @param {{damage: number, critical?: boolean}} result
+   * @private
+   */
+  _spawnDamageFeedback(worldX, worldY, result) {
+    const durationMs = COMBAT_CONFIG.floatingTextLifetimeMs;
+    if (result.critical) {
+      this._spawnFloatingText(`CRÍTICO! −${result.damage}`, worldX, worldY, {
+        tone: "critical",
+        durationMs,
+      });
+      return;
+    }
+    this._spawnFloatingText(`−${result.damage}`, worldX, worldY, {
+      tone: "damage",
+      durationMs,
+    });
   }
 
   /**
@@ -1897,7 +1918,7 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Equipa um item da mochila (clique no espaço): escolhe o espaço compatível
    * vazio ou troca com o primeiro compatível, preserva a imutabilidade e
-   * recalcula os atributos do herói (ATK/DEF/EVA) mantendo os PV atuais.
+   * recalcula os atributos do herói (ATK/DEF/EVA/ACC/CRIT) mantendo os PV atuais.
    * @param {number} index
    * @private
    */
@@ -1946,8 +1967,8 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Recalcula os atributos do herói a partir dos atributos-base e dos bônus dos
-   * itens equipados, preservando os PV atuais.
+   * Recalcula os atributos do herói (ATK/DEF/EVA/ACC/CRIT) a partir dos
+   * atributos-base e dos bônus dos itens equipados, preservando os PV atuais.
    * @private
    */
   _recomputeHeroStats() {
@@ -2266,7 +2287,9 @@ export class DungeonScene extends Phaser.Scene {
       this.heroStats?.hp ?? 0,
       this.heroStats?.atk ?? 0,
       this.heroStats?.def ?? 0,
+      this.heroStats?.acc ?? 0,
       this.heroStats?.eva ?? 0,
+      this.heroStats?.crit ?? 0,
       enemySummary,
       visibleEnemyKey,
     ].join("|");

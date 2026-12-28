@@ -65,7 +65,7 @@ test('props do pacote Village Tavern: mesa, banco, suporte e barril', () => {
       size: [112, 95],
       originX: 40 / 112,
       originY: 59 / 95,
-      cells: 2,
+      cells: 1,
       label: 'Mesa',
     },
     bench: {
@@ -114,8 +114,11 @@ test('props do pacote Village Tavern: mesa, banco, suporte e barril', () => {
     assert.deepEqual(pngSize(asset.url), config.size, `${type}: dimensões do PNG`);
   }
 
-  // Mesa e banco ocupam duas células e guardam o item atrás; barril e suporte, uma.
-  assert.deepEqual(PROP_TYPES.table.footprint[1], { dx: 1, dy: 0 });
+  // A mesa foi reduzida para uma célula (escala 0,5) e mantém o item atrás;
+  // o banco continua com duas células; barril e suporte ocupam uma.
+  assert.equal(PROP_TYPES.table.footprint.length, 1);
+  assert.equal(PROP_TYPES.table.scale, 0.5);
+  assert.equal(PROP_TYPES.table.pick.shape, 'rect');
   assert.deepEqual(PROP_TYPES.bench.footprint[1], { dx: 1, dy: 0 });
   assert.equal(PROP_TYPES.table.depthOffset, 1);
   assert.equal(PROP_TYPES.bench.depthOffset, 1);

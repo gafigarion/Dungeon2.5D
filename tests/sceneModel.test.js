@@ -51,11 +51,18 @@ test('modelo de cena cobre todos os tiles do mapa com profundidades coerentes', 
   }
 
   // Objetos com volume ficam acima do piso e ordenados pela célula mais à frente.
-  const table = model.props.find((prop) => prop.type === 'table');
-  assert.equal(table.texture, 'prop_table');
-  assert.equal(table.depth, cellDepth(11, 8, DEPTH_LAYERS.PROP) + 1);
-  assert.equal(table.originX, 40 / 112);
-  assert.equal(table.originY, 59 / 95);
+  const tables = model.props.filter((prop) => prop.type === 'table');
+  assert.equal(tables.length, 2);
+  const entryTable = tables.find((prop) => prop.tileX === 3 && prop.tileY === 17);
+  const hallTable = tables.find((prop) => prop.tileX === 10 && prop.tileY === 8);
+  assert.equal(entryTable.texture, 'prop_table');
+  assert.equal(entryTable.depth, cellDepth(3, 17, DEPTH_LAYERS.PROP) + 1);
+  assert.equal(entryTable.scale, 0.5);
+  assert.equal(entryTable.originX, 40 / 112);
+  assert.equal(entryTable.originY, 59 / 95);
+  assert.equal(hallTable.texture, 'prop_table');
+  assert.equal(hallTable.depth, cellDepth(10, 8, DEPTH_LAYERS.PROP) + 1);
+  assert.equal(hallTable.scale, 0.5);
 
   // O banco continua no catálogo/manifesto, mas não está colocado no mapa atual.
   const bench = model.props.find((prop) => prop.type === 'bench');
@@ -175,7 +182,7 @@ test('áreas de clique: paredes e objetos são detectados e ordenados da frente 
   assert.equal(barrel.label, 'Barril');
   assert.equal(barrel.objectId, 'barrel-0');
 
-  // Mesa em (10,8)-(11,8): polígono cobre o tampo.
+  // Mesa em (10,8): área de clique retangular cobre o tampo.
   const tableAnchor = gridToWorld(10, 8);
   const table = findPickableAt(tableAnchor.x + 20, tableAnchor.y + 5, pickables);
   assert.equal(table.kind, 'prop');
@@ -196,7 +203,7 @@ test('áreas de clique: paredes e objetos são detectados e ordenados da frente 
   assert.equal(blockedWall.kind, 'blocked');
   assert.equal(blockedWall.label, 'Parede de pedra');
 
-  const tablePoint = gridToWorld(11, 8);
+  const tablePoint = gridToWorld(10, 8);
   const blockedTable = resolvePointerTarget(map, tablePoint.x, tablePoint.y - 8, pickables);
   assert.equal(blockedTable.kind, 'blocked');
   assert.equal(blockedTable.label, 'Mesa');

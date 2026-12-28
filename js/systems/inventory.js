@@ -358,16 +358,19 @@ export function unequipSlot(inventory, slotId) {
 
 /**
  * Soma os bônus de todos os itens equipados. Itens sem `bonuses` contam como
- * zero; campos ausentes ou não finitos também são ignorados.
+ * zero; campos ausentes ou não finitos também são ignorados. Os campos `acc`
+ * e `crit` são opcionais no catálogo e entram na soma quando presentes.
  *
  * @param {object} inventory
- * @returns {Readonly<{atk: number, def: number, eva: number}>}
+ * @returns {Readonly<{atk: number, def: number, eva: number, acc: number, crit: number}>}
  */
 export function computeEquipmentBonuses(inventory) {
   assertInventory(inventory);
   let atk = 0;
   let def = 0;
   let eva = 0;
+  let acc = 0;
+  let crit = 0;
   for (const slotId of EQUIPMENT_SLOT_IDS) {
     const item = inventory.equipment[slotId];
     const itemBonuses = item?.bonuses;
@@ -375,8 +378,10 @@ export function computeEquipmentBonuses(inventory) {
     if (Number.isFinite(itemBonuses.atk)) atk += itemBonuses.atk;
     if (Number.isFinite(itemBonuses.def)) def += itemBonuses.def;
     if (Number.isFinite(itemBonuses.eva)) eva += itemBonuses.eva;
+    if (Number.isFinite(itemBonuses.acc)) acc += itemBonuses.acc;
+    if (Number.isFinite(itemBonuses.crit)) crit += itemBonuses.crit;
   }
-  return Object.freeze({ atk, def, eva });
+  return Object.freeze({ atk, def, eva, acc, crit });
 }
 
 /**
