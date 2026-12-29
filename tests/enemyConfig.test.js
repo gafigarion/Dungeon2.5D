@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ENEMY_ANIMATION_STATES, ENEMY_TYPES } from '../js/config/enemyConfig.js';
-import { SkeletonAI } from '../js/systems/skeletonAI.js';
+import { EnemyAI } from '../js/systems/enemyAI.js';
 
 const MAP = { cols: 5, rows: 5, isWalkable: () => true };
 
@@ -134,9 +134,9 @@ test('novos inimigos têm porte, velocidade e atributos coerentes com o papel', 
   assert.ok(wolf.stats.eva > goblin.stats.eva);
 });
 
-test('SkeletonAI aceita a configuração de todos os tipos de inimigo', () => {
+test('EnemyAI aceita a configuração de todos os tipos de inimigo', () => {
   for (const [key, definition] of Object.entries(ENEMY_TYPES)) {
-    const ai = new SkeletonAI({
+    const ai = new EnemyAI({
       id: `${key}-0`,
       x: 2,
       y: 2,

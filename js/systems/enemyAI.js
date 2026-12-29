@@ -1,18 +1,21 @@
 /**
- * Inteligência artificial pura do esqueleto em modelo de turnos.
+ * Inteligência artificial pura dos inimigos em modelo de turnos.
  *
- * O esqueleto não pensa nem se move sozinho: cada chamada a `takeTurn()` é uma
- * ação de IA/movimento concedida pelo turno do jogador (ao concluir um passo ou
- * ao atacar). Um turno decide visão/estado e, no máximo, inicia **um** passo
- * ortogonal; ataques só acontecem em `retaliate()`, quando o próprio esqueleto
- * é atacado pelo herói.
+ * O inimigo não age sozinho: cada chamada a `takeTurn()` recebe o turno
+ * concedido por uma ação válida do herói (passo concluído, tentativa de ataque
+ * ou espera). Em cada turno o inimigo decide visão/estado e executa no máximo
+ * uma ação principal: atacar (quando hostil, dentro de `attackRangeCells` e com
+ * linha de visão livre), iniciar **um** passo ortogonal ou aguardar/investigar.
+ * A decisão ofensiva fica centralizada aqui e é emitida como evento `attack`
+ * (a cena resolve dano e feedback pelo sistema central de combate).
  *
  * Estados:
  * - `patrol`: percorre os pontos de patrulha em ciclo, um passo por turno, com
  *   pausas em turnos ao chegar;
  * - `alert`: percebeu o herói (ou foi atacado) e gasta o turno de percepção;
  * - `chase`: persegue o herói enquanto o vê, aproximando-se até uma célula
- *   adjacente livre e encarando-o (não ataca em turnos de movimento);
+ *   adjacente livre e atacando quando o alvo entra no alcance com linha de
+ *   visão livre (sem mover no mesmo turno);
  * - `search`: sem ver o herói, caminha até a última posição conhecida, investiga
  *   por alguns turnos e desiste quando a memória em turnos expira;
  * - `return`: volta ao ponto de patrulha atual e retoma o ciclo;
@@ -30,7 +33,7 @@ import { findPath, findPathToAdjacent, manhattanDistance } from './pathfinder.js
 import { canSeeTarget, hasLineOfSight } from './vision.js';
 import { ENEMY_TYPES } from '../config/enemyConfig.js';
 
-/** Estados do esqueleto (também usados pelo HUD). */
+/** Estados da IA (também usados pelo HUD). */
 export const AI_STATES = Object.freeze({
   PATROL: 'patrol',
   ALERT: 'alert',
@@ -50,7 +53,7 @@ export const AI_STATE_LABELS = Object.freeze({
   [AI_STATES.DEAD]: 'Derrotado',
 });
 
-/** Tipos de evento emitidos por `retaliate()`. */
+/** Tipos de evento emitidos por `takeTurn()`. */
 export const AI_EVENTS = Object.freeze({
   ATTACK: 'attack',
 });
@@ -88,7 +91,7 @@ const TURN_FIELDS = Object.freeze([
   'patrolRetryTurns',
 ]);
 
-export class SkeletonAI {
+export class EnemyAI {
   /**
    * @param {{
    *   id?: string,
@@ -103,7 +106,7 @@ export class SkeletonAI {
    * }} options
    */
   constructor({
-    id = 'skeleton-0',
+    id = 'enemy-0',
     x,
     y,
     facing = 'nw',
@@ -114,35 +117,35 @@ export class SkeletonAI {
     adjacentPathfinder = findPathToAdjacent,
   }) {
     if (!Number.isInteger(x) || !Number.isInteger(y)) {
-      throw new TypeError('SkeletonAI: x e y devem ser inteiros.');
+      throw new TypeError('EnemyAI: x e y devem ser inteiros.');
     }
     if (!map || typeof map.isWalkable !== 'function') {
-      throw new TypeError('SkeletonAI: mapa inválido.');
+      throw new TypeError('EnemyAI: mapa inválido.');
     }
     if (!DIRECTION_DELTAS[facing]) {
-      throw new RangeError(`SkeletonAI: direção inicial inválida "${facing}".`);
+      throw new RangeError(`EnemyAI: direção inicial inválida "${facing}".`);
     }
     if (!config || !config.vision || !config.ai) {
-      throw new TypeError('SkeletonAI: configuração do inimigo inválida.');
+      throw new TypeError('EnemyAI: configuração do inimigo inválida.');
     }
     if (!Number.isFinite(config.tileDurationSeconds) || config.tileDurationSeconds <= 0) {
-      throw new RangeError('SkeletonAI: tileDurationSeconds deve ser positivo.');
+      throw new RangeError('EnemyAI: tileDurationSeconds deve ser positivo.');
     }
     for (const field of TURN_FIELDS) {
       const value = config.ai[field];
       if (!Number.isFinite(value) || value < 0) {
-        throw new RangeError(`SkeletonAI: ${field} deve ser um número não negativo.`);
+        throw new RangeError(`EnemyAI: ${field} deve ser um número não negativo.`);
       }
     }
     if (!Number.isInteger(config.ai.attackRangeCells) || config.ai.attackRangeCells < 1) {
-      throw new RangeError('SkeletonAI: attackRangeCells deve ser um inteiro positivo.');
+      throw new RangeError('EnemyAI: attackRangeCells deve ser um inteiro positivo.');
     }
     if (!Array.isArray(patrol)) {
-      throw new TypeError('SkeletonAI: patrol deve ser uma lista.');
+      throw new TypeError('EnemyAI: patrol deve ser uma lista.');
     }
     for (const point of patrol) {
       if (!isCell(point)) {
-        throw new TypeError('SkeletonAI: ponto de patrulha inválido.');
+        throw new TypeError('EnemyAI: ponto de patrulha inválido.');
       }
     }
 
@@ -181,19 +184,22 @@ export class SkeletonAI {
   }
 
   /**
-   * Executa **um** turno de IA/movimento do esqueleto (sem atacar).
+   * Executa **um** turno do inimigo (no máximo uma ação principal).
    *
    * Deve ser chamado quando o movimento anterior já terminou; se ainda houver
-   * um passo em andamento, o turno é ignorado. A decisão pode iniciar no máximo
-   * um passo (`movement.isMoving`); a cena anima esse passo e só então concede o
-   * próximo turno. Ataques nunca são emitidos aqui.
+   * um passo em andamento, o turno é ignorado. O inimigo pode emitir no máximo
+   * um evento `attack` (sem iniciar passo no mesmo turno) ou iniciar no máximo
+   * um passo (`movement.isMoving`); quando não ataca nem se move, apenas
+   * aguarda/investiga. A cena anima o passo/ataque e só então concede o
+   * próximo turno.
    *
    * @param {{
    *   hero?: ({x: number, y: number, alive?: boolean} | null),
    *   isCellBlocked?: ((x: number, y: number) => boolean) | null,
    * }} [context] `hero` é a célula atual do herói (e se está vivo);
    *   `isCellBlocked` bloqueia células adicionais no A* (ex.: outros inimigos).
-   * @returns {Array<object>} Lista vazia; eventos de ataque vêm de `retaliate()`.
+   * @returns {Array<{type: string, enemyId: string, direction: string, target: {x: number, y: number}}>}
+   *   Lista vazia ou com um único evento `attack` congelado.
    */
   takeTurn({ hero = null, isCellBlocked = null } = {}) {
     if (!this.alive || this.movement.isMoving) return [];
@@ -212,9 +218,9 @@ export class SkeletonAI {
     }
 
     /**
-     * Em perseguição, um herói adjacente dentro do alcance de ataque continua
-     * visível mesmo que o último passo o tenha deixado fora do cone: o esqueleto
-     * já o vinha seguindo e o passo pode tê-lo deixado ao lado.
+     * Em perseguição, um herói dentro do alcance de ataque com linha de visão
+     * livre continua visível mesmo que o último passo o tenha deixado fora do
+     * cone: o inimigo já o vinha seguindo e o passo pode tê-lo deixado ao lado.
      */
     const sees = Boolean(heroCell) && (
       canSeeTarget(this.map, current, this.movement.direction, heroCell, this.vision) ||
@@ -234,6 +240,8 @@ export class SkeletonAI {
         this.state === AI_STATES.SEARCH ||
         this.state === AI_STATES.RETURN
       ) {
+        // Entrar em alerta consome o turno de percepção; o ataque (se houver)
+        // acontece nos turnos seguintes, já em perseguição.
         this._enterState(AI_STATES.ALERT);
         this.waitTurns = Math.max(0, this.aiConfig.alertWaitTurns ?? 0);
         this._faceToward(current, heroCell);
@@ -245,61 +253,26 @@ export class SkeletonAI {
 
     switch (this.state) {
       case AI_STATES.PATROL:
-        this._decidePatrol(current, heroCell, isCellBlocked);
-        break;
+        return this._decidePatrol(current, heroCell, isCellBlocked);
       case AI_STATES.ALERT:
-        this._decideAlert(current, sees, heroCell, isCellBlocked);
-        break;
+        return this._decideAlert(current, sees, heroCell, isCellBlocked);
       case AI_STATES.CHASE:
-        this._decideChase(current, sees, heroCell, isCellBlocked);
-        break;
+        return this._decideChase(current, sees, heroCell, isCellBlocked);
       case AI_STATES.SEARCH:
-        this._decideSearch(current, heroCell, isCellBlocked);
-        break;
+        return this._decideSearch(current, heroCell, isCellBlocked);
       case AI_STATES.RETURN:
-        this._decideReturn(current, heroCell, isCellBlocked);
-        break;
+        return this._decideReturn(current, heroCell, isCellBlocked);
       default:
-        break;
+        return [];
     }
-    return [];
   }
 
   /**
-   * Tenta uma única retaliação corpo a corpo contra o herói. Chamada apenas no
-   * turno de ataque do jogador, quando este esqueleto foi o alvo e continua
-   * vivo e adjacente; não há recarga por tempo no modelo de turnos.
-   *
-   * @param {{hero?: ({x: number, y: number, alive?: boolean} | null)}} [context]
-   * @returns {Array<{type: string, enemyId: string, direction: string, target: {x: number, y: number}}>}
-   *   No máximo um evento `attack` congelado (ou lista vazia).
-   */
-  retaliate({ hero = null } = {}) {
-    const events = [];
-    if (!this.alive || this.movement.isMoving) return events;
-    const heroCell = this._validHeroCell(hero);
-    if (!heroCell) return events;
-
-    const current = this.movement.cell;
-    if (!this._inAttackRange(current, heroCell)) return events;
-    if (!hasLineOfSight(this.map, current, heroCell)) return events;
-
-    const direction = directionBetween(current, heroCell) ?? facingToward(current, heroCell) ?? this.movement.direction;
-    this.movement.direction = direction;
-    events.push(Object.freeze({
-      type: AI_EVENTS.ATTACK,
-      enemyId: this.id,
-      direction,
-      target: Object.freeze({ x: heroCell.x, y: heroCell.y }),
-    }));
-    return events;
-  }
-
-  /**
-   * Avisa que o esqueleto foi atacado (mesmo sem ter visto o agressor):
-   * registra a célula do atacante como última posição conhecida e entra em
-   * alerta (ou mantém a perseguição em andamento). No modelo de turnos, a
-   * tentativa de golpe de volta é feita por `retaliate()` no mesmo turno.
+   * Avisa que o inimigo foi atacado (mesmo sem ter visto o agressor):
+   * registra a célula do atacante como última posição conhecida, vira-se para
+   * o agressor e entra em alerta (ou mantém a perseguição em andamento). O
+   * contra-ataque acontece pelo turno normal de `takeTurn()`, respeitando
+   * estado, alcance e linha de visão.
    *
    * @param {{x: number, y: number}} attackerCell Célula do atacante.
    * @returns {void}
@@ -307,18 +280,19 @@ export class SkeletonAI {
   onAttacked(attackerCell) {
     if (!this.alive) return;
     if (!isCell(attackerCell)) {
-      throw new TypeError('SkeletonAI.onAttacked: célula inválida.');
+      throw new TypeError('EnemyAI.onAttacked: célula inválida.');
     }
     this.lastKnownHero = { x: attackerCell.x, y: attackerCell.y };
     this.turnsSinceSeen = 0;
     if (this.state === AI_STATES.CHASE) return;
     this.seesHero = false;
+    this._faceToward(this.movement.cell, attackerCell);
     this._enterState(AI_STATES.ALERT);
     this.waitTurns = Math.max(0, this.aiConfig.alertWaitTurns ?? 0);
   }
 
   /**
-   * Marca o esqueleto como morto: interrompe imediatamente a movimentação e
+   * Marca o inimigo como morto: interrompe imediatamente a movimentação e
    * descarta alvo/patrulha pendente. A animação de morte fica a cargo da cena.
    *
    * @returns {void}
@@ -336,7 +310,7 @@ export class SkeletonAI {
   }
 
   // ---------------------------------------------------------------------------
-  // Decisões por estado (um passo por turno)
+  // Decisões por estado (no máximo uma ação principal por turno)
   // ---------------------------------------------------------------------------
 
   /** @private */
@@ -386,6 +360,30 @@ export class SkeletonAI {
   }
 
   /**
+   * Decide o ataque corpo a corpo (respeita `attackRangeCells` e linha de
+   * visão). Quando ataca, encara o alvo e devolve o único evento do turno.
+   * @private
+   * @returns {object | null}
+   */
+  _attackEvent(current, heroCell) {
+    if (!heroCell || !this._inAttackRange(current, heroCell)) return null;
+    if (!hasLineOfSight(this.map, current, heroCell)) return null;
+
+    const direction =
+      directionBetween(current, heroCell) ??
+      facingToward(current, heroCell) ??
+      this.movement.direction;
+    this.movement.cancelPath();
+    this.movement.direction = direction;
+    return Object.freeze({
+      type: AI_EVENTS.ATTACK,
+      enemyId: this.id,
+      direction,
+      target: Object.freeze({ x: heroCell.x, y: heroCell.y }),
+    });
+  }
+
+  /**
    * Inicia somente o primeiro passo de um caminho completo (inclui a origem).
    * @private
    */
@@ -398,17 +396,17 @@ export class SkeletonAI {
 
   /** @private */
   _decidePatrol(current, heroCell, isCellBlocked) {
-    if (this.patrol.length === 0) return;
+    if (this.patrol.length === 0) return [];
     const target = this.patrol[this.patrolIndex];
 
     if (cellEquals(current, target)) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
       this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
-      return;
+      return [];
     }
     if (this.waitTurns > 0) {
       this.waitTurns -= 1;
-      return;
+      return [];
     }
 
     const grid = this._movementGrid(heroCell, isCellBlocked);
@@ -416,14 +414,15 @@ export class SkeletonAI {
     if (!path || path.length === 0) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
       this.waitTurns = Math.max(0, this.aiConfig.patrolRetryTurns ?? 0);
-      return;
+      return [];
     }
     if (path.length === 1) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
       this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
-      return;
+      return [];
     }
     this._startStep(path);
+    return [];
   }
 
   /** @private */
@@ -431,20 +430,18 @@ export class SkeletonAI {
     if (sees && heroCell) this._faceToward(current, heroCell);
     if (this.waitTurns > 0) {
       this.waitTurns -= 1;
-      return;
+      return [];
     }
     if (sees && heroCell) {
       this._enterState(AI_STATES.CHASE);
-      this._decideChase(current, true, heroCell, isCellBlocked);
-      return;
+      return this._decideChase(current, true, heroCell, isCellBlocked);
     }
     if (this.lastKnownHero) {
       this._enterState(AI_STATES.SEARCH);
-      this._decideSearch(current, heroCell, isCellBlocked);
-      return;
+      return this._decideSearch(current, heroCell, isCellBlocked);
     }
     this._enterState(AI_STATES.RETURN);
-    this._decideReturn(current, heroCell, isCellBlocked);
+    return this._decideReturn(current, heroCell, isCellBlocked);
   }
 
   /** @private */
@@ -452,35 +449,33 @@ export class SkeletonAI {
     if (!sees || !heroCell) {
       if (this.lastKnownHero) {
         this._enterState(AI_STATES.SEARCH);
-        this._decideSearch(current, heroCell, isCellBlocked);
-      } else {
-        this._enterState(AI_STATES.RETURN);
-        this._decideReturn(current, heroCell, isCellBlocked);
+        return this._decideSearch(current, heroCell, isCellBlocked);
       }
-      return;
+      this._enterState(AI_STATES.RETURN);
+      return this._decideReturn(current, heroCell, isCellBlocked);
     }
 
-    if (this._inAttackRange(current, heroCell)) {
-      // Em turno de movimento o esqueleto só para e encara o herói; o golpe
-      // acontece exclusivamente em `retaliate()`, no turno de ataque do herói.
-      this.movement.cancelPath();
-      this._faceToward(current, heroCell);
-      return;
-    }
+    // Atacar é a ação principal do turno: não inicia passo na mesma decisão.
+    const attack = this._attackEvent(current, heroCell);
+    if (attack) return [attack];
 
     const grid = this._movementGrid(heroCell, isCellBlocked);
     const path = this.adjacentPathfinder(grid, current, heroCell, this.pathfinder);
     if (path && path.length > 1) {
       this._startStep(path);
-      return;
+      return [];
     }
     if (path && path.length === 1) {
       this.movement.cancelPath();
       this._faceToward(current, heroCell);
-      return;
+      return [];
     }
-    if (this.lastKnownHero) this._enterState(AI_STATES.SEARCH);
-    else this._enterState(AI_STATES.RETURN);
+    if (this.lastKnownHero) {
+      this._enterState(AI_STATES.SEARCH);
+      return this._decideSearch(current, heroCell, isCellBlocked);
+    }
+    this._enterState(AI_STATES.RETURN);
+    return [];
   }
 
   /** @private */
@@ -488,66 +483,67 @@ export class SkeletonAI {
     if (this._searchWaiting) {
       if (this.waitTurns > 0) {
         this.waitTurns -= 1;
-        return;
+        return [];
       }
       this._searchWaiting = false;
       this.lastKnownHero = null;
       this._enterState(AI_STATES.RETURN);
-      return;
+      return [];
     }
     if (!this.lastKnownHero) {
       this._enterState(AI_STATES.RETURN);
-      return;
+      return [];
     }
     if (this.turnsSinceSeen > (this.aiConfig.memoryTurns ?? 0)) {
       this.lastKnownHero = null;
       this._enterState(AI_STATES.RETURN);
-      return;
+      return [];
     }
     if (cellEquals(current, this.lastKnownHero)) {
       this._searchWaiting = true;
       this.waitTurns = Math.max(0, this.aiConfig.searchPauseTurns ?? 0);
       this.movement.cancelPath();
-      return;
+      return [];
     }
 
     const grid = this._movementGrid(heroCell, isCellBlocked);
     // A última posição pode estar ocupada pelo próprio herói; nesse caso o
-    // esqueleto aproxima-se até um vizinho livre e investiga dali.
+    // inimigo aproxima-se até um vizinho livre e investiga dali.
     let path = this.pathfinder(grid, current, this.lastKnownHero);
     if (!path) {
       path = this.adjacentPathfinder(grid, current, this.lastKnownHero, this.pathfinder);
     }
     if (path && path.length > 1) {
       this._startStep(path);
-      return;
+      return [];
     }
     if (path && path.length === 1) {
       this._searchWaiting = true;
       this.waitTurns = Math.max(0, this.aiConfig.searchPauseTurns ?? 0);
       this.movement.cancelPath();
-      return;
+      return [];
     }
     this._searchWaiting = true;
     this.waitTurns = Math.max(0, this.aiConfig.searchPauseTurns ?? 0);
     this.movement.cancelPath();
+    return [];
   }
 
   /** @private */
   _decideReturn(current, heroCell, isCellBlocked) {
     if (this.patrol.length === 0) {
       this._enterState(AI_STATES.PATROL);
-      return;
+      return [];
     }
     const target = this.patrol[this.patrolIndex];
     if (cellEquals(current, target)) {
       this._enterState(AI_STATES.PATROL);
       this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
-      return;
+      return [];
     }
     if (this.waitTurns > 0) {
       this.waitTurns -= 1;
-      return;
+      return [];
     }
 
     const grid = this._movementGrid(heroCell, isCellBlocked);
@@ -555,13 +551,14 @@ export class SkeletonAI {
     if (!path || path.length === 0) {
       this.patrolIndex = (this.patrolIndex + 1) % this.patrol.length;
       this.waitTurns = Math.max(0, this.aiConfig.patrolRetryTurns ?? 0);
-      return;
+      return [];
     }
     if (path.length === 1) {
       this._enterState(AI_STATES.PATROL);
       this.waitTurns = Math.max(0, this.aiConfig.patrolPauseTurns ?? 0);
-      return;
+      return [];
     }
     this._startStep(path);
+    return [];
   }
 }

@@ -4,7 +4,7 @@
  *
  * Texturas, chaves de animação, origem, área de clique, sombra e barra de vida
  * vêm de `definition` (`ENEMY_TYPES[tipo]`). Toda a decisão (patrulha, visão,
- * perseguição) vive em `SkeletonAI`; aqui só há adaptação para o Phaser,
+ * perseguição e ataque) vive em `EnemyAI`; aqui só há adaptação para o Phaser,
  * espelhando o padrão de `Hero`.
  */
 
@@ -22,7 +22,7 @@ export class Enemy {
   /**
    * @param {Phaser.Scene} scene Cena onde o inimigo será desenhado.
    * @param {{
-   *   ai: import('../systems/skeletonAI.js').SkeletonAI,
+   *   ai: import('../systems/enemyAI.js').EnemyAI,
    *   definition: object,
    *   stats: {maxHp: number, hp: number, atk: number, def: number, eva: number},
    * }} options

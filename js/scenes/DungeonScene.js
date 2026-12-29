@@ -43,11 +43,11 @@ import {
   applyVisibilityToTarget,
 } from "../systems/roomVisibility.js";
 import {
-  SkeletonAI,
+  EnemyAI,
   AI_EVENTS,
   AI_STATES,
   AI_STATE_LABELS,
-} from "../systems/skeletonAI.js";
+} from "../systems/enemyAI.js";
 import {
   HeroCombatController,
   HERO_COMBAT_EVENTS,
@@ -453,7 +453,7 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Conclui o passo pendente no fim do turno dos inimigos: incrementa uma única
    * vez `completedSteps`, reavalia o combate no limite (pode replanejar ou
-   * atacar, abrindo a retaliação) e, se nada interveio, abre o turno de
+   * atacar, abrindo o turno dos inimigos) e, se nada interveio, abre o turno de
    * movimento da célula recém-concluída. O tempo excedente do quadro é aplicado
    * visualmente ao próximo passo, sem concluir outra célula.
    * @param {number} leftoverSeconds
@@ -517,12 +517,12 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Inicia o turno dos inimigos: no passo do herói todos recebem uma ação de
-   * IA/movimento; no ataque do herói o alvo vivo tenta retaliar e os demais
-   * andam; na espera o herói fica parado e todos recebem apenas um passo de
-   * IA/movimento (sem ataques). Os eventos de ataque são resolvidos
-   * imediatamente e os passos iniciados são animados durante a fase de
-   * inimigos.
+   * Inicia o turno dos inimigos: todo passo concluído, tentativa válida de
+   * ataque do herói ou espera concede a cada inimigo vivo uma ação normal da
+   * IA (atacar, mover ou aguardar), decidida em `EnemyAI.takeTurn`. Os eventos
+   * de ataque de qualquer turno são resolvidos por `_handleEnemyAttack` (dano,
+   * feedback e derrota) e os passos iniciados são animados durante a fase de
+   * inimigos, mantendo o hold máximo das animações de ataque.
    * @param {{attackTargetId?: string | null, wait?: boolean}} [options]
    * @private
    */
@@ -566,7 +566,8 @@ export class DungeonScene extends Phaser.Scene {
 
   /**
    * Consome a espera do herói: ele permanece parado e os inimigos executam um
-   * turno de movimento/IA (sem ataques, sem alterar `completedSteps`).
+   * turno normal de IA (podem atacar se estiverem hostis e ao alcance, ou
+   * mover/aguardar), sem alterar `completedSteps`.
    * @private
    */
   _startWaitTurn() {
@@ -600,12 +601,12 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Instancia a IA pura e a entidade visual de um inimigo declarado no mapa.
    * @param {object} data Registro de `map.enemies`.
-   * @returns {{id: string, type: string, definition: object, ai: SkeletonAI, entity: Enemy, stats: object}}
+   * @returns {{id: string, type: string, definition: object, ai: EnemyAI, entity: Enemy, stats: object}}
    * @private
    */
   _createEnemy(data) {
     const definition = data.definition;
-    const ai = new SkeletonAI({
+    const ai = new EnemyAI({
       id: data.id,
       x: data.x,
       y: data.y,
@@ -792,7 +793,8 @@ export class DungeonScene extends Phaser.Scene {
       );
     }
     this._refreshHud(true);
-    // O ataque do herói abre um turno: o alvo vivo revida e os demais andam.
+    // O ataque do herói abre um turno dos inimigos: cada um recebe sua ação
+    // normal da IA (o alvo vivo pode revidar pelo ataque emitido em takeTurn).
     this._startWorldTurn({ attackTargetId: enemy.id });
   }
 

@@ -2,18 +2,23 @@
  * Orquestração pura dos turnos dos inimigos.
  *
  * Modelo de turnos adotado:
- * - Cada passo concluído pelo herói abre um turno de movimento: todo inimigo
- *   vivo recebe uma ação de IA/movimento (no máximo um passo), sem atacar.
- * - Cada ataque do herói abre um turno de ataque: o alvo sobrevivente tenta
- *   retaliar (uma única tentativa corpo a corpo) e os demais inimigos vivos dão
- *   um passo de IA/movimento.
- * - Esperar um turno também abre um turno de movimento, com o herói parado:
- *   os inimigos recebem um passo de IA/movimento, sem ataques.
+ * - Cada passo concluído pelo herói, cada tentativa válida de ataque do herói
+ *   e cada espera (ampulheta) abrem um turno dos inimigos.
+ * - Em todo turno cada inimigo vivo recebe no máximo uma ação principal pelo
+ *   turno normal da IA (`EnemyAI.takeTurn`): atacar (quando hostil, dentro de
+ *   `attackRangeCells` e com linha de visão livre), iniciar no máximo um passo
+ *   ou aguardar/investigar. A decisão ofensiva é centralizada na IA; não há
+ *   retaliação separada.
+ * - A espera não reserva células da rota do herói (ele já foi parado); passos e
+ *   ataques do herói reservam `blockedCells` (próximos passos da rota).
  *
- * As funções apenas decidem/iniciam os passos lógicos via `SkeletonAI`; a cena
- * anima os deslocamentos, resolve dano e controla quando o turno termina.
- * Nada aqui conhece Phaser, DOM ou sprites.
+ * As funções apenas decidem/iniciam as ações lógicas via `EnemyAI` e devolvem
+ * os eventos (ex.: `attack`); a cena anima os deslocamentos/ataques, resolve
+ * dano e controla quando o turno termina. Nada aqui conhece Phaser, DOM ou
+ * sprites.
  */
+
+import { AI_EVENTS } from './enemyAI.js';
 
 /** Fases do turno na cena (herói age ou inimigos executam suas ações). */
 export const TURN_PHASES = Object.freeze({
@@ -21,10 +26,11 @@ export const TURN_PHASES = Object.freeze({
   ENEMIES: 'enemies',
 });
 
-/** Tipos de ação registrados nos resultados de cada turno. */
+/** Tipos de ação principal registrados nos resultados de cada turno. */
 export const TURN_ACTIONS = Object.freeze({
   MOVE: 'move',
-  RETALIATE: 'retaliate',
+  ATTACK: 'attack',
+  WAIT: 'wait',
 });
 
 /** Decisões possíveis para um pedido de espera (botão-ampulheta). */
@@ -38,8 +44,6 @@ export const WAIT_DECISIONS = Object.freeze({
   /** Pedido bloqueado (derrota ou inventário aberto). */
   IGNORE: 'ignore',
 });
-
-const EMPTY_EVENTS = Object.freeze([]);
 
 function idOf(enemy) {
   return enemy?.id ?? enemy?.ai?.id ?? null;
@@ -64,10 +68,50 @@ function blockerFor(enemies, self, blockedCells = null) {
 }
 
 /**
- * Turno de movimento: cada inimigo vivo recebe uma ação de IA/movimento.
+ * Executa o turno normal de cada inimigo vivo, uma única vez por turno.
+ * O inimigo decide sozinho entre atacar, mover ou aguardar/investigar; os
+ * eventos emitidos (`attack`) são repassados para a cena resolver.
  *
  * @param {{
- *   enemies?: Array<{id?: string, ai: import('./skeletonAI.js').SkeletonAI}>,
+ *   enemies?: Array<{id?: string, ai: import('./enemyAI.js').EnemyAI}>,
+ *   hero?: ({x: number, y: number, alive?: boolean} | null),
+ *   blockedCells?: Array<{x: number, y: number}> | null,
+ * }} [context]
+ * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
+ */
+function runEnemyActions({ enemies = [], hero = null, blockedCells = null } = {}) {
+  const results = [];
+  for (const enemy of enemies) {
+    if (!enemy?.ai?.alive) continue;
+    const ai = enemy.ai;
+    const rawEvents = ai.takeTurn({
+      hero,
+      isCellBlocked: blockerFor(enemies, enemy, blockedCells),
+    });
+    const events = Object.freeze(Array.isArray(rawEvents) ? rawEvents : []);
+    const attacked = events.some((event) => event?.type === AI_EVENTS.ATTACK);
+    const moved = !attacked && Boolean(ai.movement?.isMoving);
+    results.push(Object.freeze({
+      enemyId: idOf(enemy),
+      action: attacked
+        ? TURN_ACTIONS.ATTACK
+        : moved
+          ? TURN_ACTIONS.MOVE
+          : TURN_ACTIONS.WAIT,
+      events,
+      moved,
+    }));
+  }
+  return results;
+}
+
+/**
+ * Turno aberto por um passo concluído do herói: cada inimigo vivo recebe uma
+ * ação normal da IA (atacar, mover ou aguardar), respeitando as células
+ * reservadas pela rota do herói.
+ *
+ * @param {{
+ *   enemies?: Array<{id?: string, ai: import('./enemyAI.js').EnemyAI}>,
  *   hero?: ({x: number, y: number, alive?: boolean} | null),
  *   blockedCells?: Array<{x: number, y: number}>,
  * }} [context] `blockedCells` são células extras indisponíveis aos inimigos
@@ -75,38 +119,23 @@ function blockerFor(enemies, self, blockedCells = null) {
  * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
  */
 export function runEnemyMoveTurn({ enemies = [], hero = null, blockedCells = null } = {}) {
-  const results = [];
-  for (const enemy of enemies) {
-    if (!enemy?.ai?.alive) continue;
-    const ai = enemy.ai;
-    const events = ai.takeTurn({
-      hero,
-      isCellBlocked: blockerFor(enemies, enemy, blockedCells),
-    });
-    results.push(Object.freeze({
-      enemyId: idOf(enemy),
-      action: TURN_ACTIONS.MOVE,
-      events: Object.freeze(events ?? []),
-      moved: ai.movement.isMoving,
-    }));
-  }
-  return results;
+  return runEnemyActions({ enemies, hero, blockedCells });
 }
 
 /**
- * Turno de espera: o herói permanece parado e cada inimigo vivo recebe no
- * máximo uma ação de IA/movimento (mesma regra do turno aberto por um passo).
- * Não há ataques — retaliação só ocorre em `runHeroAttackTurn` — nem células
- * reservadas pelo herói, pois a rota dele já foi encerrada.
+ * Turno de espera: o herói permanece parado e cada inimigo vivo recebe uma
+ * ação normal da IA (inclusive atacar, se estiver hostil, no alcance e com
+ * linha de visão livre). Não há células reservadas pelo herói, pois a rota
+ * dele já foi encerrada.
  *
  * @param {{
- *   enemies?: Array<{id?: string, ai: import('./skeletonAI.js').SkeletonAI}>,
+ *   enemies?: Array<{id?: string, ai: import('./enemyAI.js').EnemyAI}>,
  *   hero?: ({x: number, y: number, alive?: boolean} | null),
  * }} [context]
  * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
  */
 export function runWaitTurn({ enemies = [], hero = null } = {}) {
-  return runEnemyMoveTurn({ enemies, hero });
+  return runEnemyActions({ enemies, hero });
 }
 
 /**
@@ -170,16 +199,19 @@ export function shouldConsumeQueuedWait({
 }
 
 /**
- * Turno de ataque do herói: o alvo (se ainda vivo) tenta retaliar e os demais
- * inimigos vivos dão um passo de IA/movimento. O alvo não se move neste turno.
+ * Turno aberto por uma tentativa válida de ataque do herói: todos os inimigos
+ * vivos recebem uma ação normal da IA. O alvo sobrevivente (que a cena acabou
+ * de notificar via `onAttacked`) pode revidar pelo ataque emitido em
+ * `takeTurn`, uma única vez por turno, sem mover no mesmo turno; os demais
+ * também podem atacar se estiverem hostis e ao alcance, ou então mover/aguardar.
  *
  * @param {{
- *   enemies?: Array<{id?: string, ai: import('./skeletonAI.js').SkeletonAI}>,
+ *   enemies?: Array<{id?: string, ai: import('./enemyAI.js').EnemyAI}>,
  *   hero?: ({x: number, y: number, alive?: boolean} | null),
  *   targetId?: string | null,
  *   blockedCells?: Array<{x: number, y: number}>,
- * }} [context] `blockedCells` são células extras indisponíveis aos inimigos
- *   que se movem neste turno (o alvo apenas revida).
+ * }} [context] `targetId` identifica o alvo atingido (informativo; a decisão
+ *   ofensiva é centralizada no turno normal da IA).
  * @returns {Array<{enemyId: string | null, action: string, events: Array<object>, moved: boolean}>}
  */
 export function runHeroAttackTurn({
@@ -188,31 +220,7 @@ export function runHeroAttackTurn({
   targetId = null,
   blockedCells = null,
 } = {}) {
-  const results = [];
-  for (const enemy of enemies) {
-    if (!enemy?.ai?.alive) continue;
-    const ai = enemy.ai;
-    const isTarget = targetId !== null && idOf(enemy) === targetId;
-    if (isTarget) {
-      const events = ai.retaliate({ hero });
-      results.push(Object.freeze({
-        enemyId: idOf(enemy),
-        action: TURN_ACTIONS.RETALIATE,
-        events: Object.freeze(events ?? []),
-        moved: false,
-      }));
-      continue;
-    }
-    const events = ai.takeTurn({
-      hero,
-      isCellBlocked: blockerFor(enemies, enemy, blockedCells),
-    });
-    results.push(Object.freeze({
-      enemyId: idOf(enemy),
-      action: TURN_ACTIONS.MOVE,
-      events: Object.freeze(events ?? EMPTY_EVENTS),
-      moved: ai.movement.isMoving,
-    }));
-  }
-  return results;
+  // O alvo recebe o mesmo turno normal da IA; não há retaliação separada.
+  void targetId;
+  return runEnemyActions({ enemies, hero, blockedCells });
 }

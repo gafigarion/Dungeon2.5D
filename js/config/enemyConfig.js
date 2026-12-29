@@ -4,7 +4,7 @@
  * Cada tipo descreve atributos (PV, ATK, DEF, EVA, ACC e CRIT), velocidade,
  * campo de visão, comportamento de patrulha/perseguição em turnos, animações,
  * quadros por estado e dimensões visuais. Os sistemas puros (`stats.js`, `combat.js`, `vision.js`,
- * `skeletonAI.js`, `turns.js`) recebem estes dados por injeção, sem conhecer
+ * `enemyAI.js`, `turns.js`) recebem estes dados por injeção, sem conhecer
  * Phaser nem DOM.
  *
  * Os cinco tipos além do esqueleto usam sprites derivados dos pacotes gratuitos

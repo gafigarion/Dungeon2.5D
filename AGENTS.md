@@ -54,8 +54,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 
 - `js/systems/isoMath.js`, `directions.js`, `dungeonMap.js`, `pathfinder.js`,
   `movement.js`, `navigator.js`, `sceneModel.js`, `stats.js`, `combat.js`,
-  `vision.js`, `visionOverlay.js`, `skeletonAI.js`, `heroCombat.js` e
-  `inventory.js` **não podem** importar `'phaser'` nem acessar
+  `vision.js`, `visionOverlay.js`, `enemyAI.js`, `turns.js`, `turnFlow.js`,
+  `heroCombat.js` e `inventory.js` **não podem** importar `'phaser'` nem acessar
   `document`/`window`.
 - `js/config/*` também não importa `'phaser'`; `animations.js` recebe a cena
   como parâmetro em `registerAnimations(scene)`.
@@ -89,8 +89,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto com ACC/EVA, dano base, crítico sorteado só após acerto, PV antes/depois, derrota; devolve `critical`, `critChance`, `critRoll`). |
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
 | `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
-| `js/systems/skeletonAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `SkeletonAI` (patrulha, alerta, perseguição, busca, retorno, morte). |
-| `js/systems/turns.js` | `TURN_PHASES`, `TURN_ACTIONS`, `WAIT_DECISIONS`, `runEnemyMoveTurn`, `runWaitTurn`, `runHeroAttackTurn`, `resolveWaitRequest` e `shouldConsumeQueuedWait`: orquestração pura dos turnos e das decisões da ampulheta. |
+| `js/systems/enemyAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `EnemyAI` (um turno por chamada com no máximo uma ação principal: ataque por iniciativa em `CHASE` dentro de `attackRangeCells` com LOS, passo, investigação/espera; patrulha, alerta, perseguição, busca, retorno, morte; `onAttacked` vira para o agressor e alerta; sem `retaliate` separado). |
+| `js/systems/turns.js` | `TURN_PHASES`, `TURN_ACTIONS` (`MOVE`/`ATTACK`/`WAIT`), `WAIT_DECISIONS`, `runEnemyMoveTurn`, `runWaitTurn`, `runHeroAttackTurn`, `resolveWaitRequest` e `shouldConsumeQueuedWait`: orquestração pura dos turnos e das decisões da ampulheta; todos os turnos executam o turno normal da IA (`EnemyAI.takeTurn`) uma única vez por inimigo vivo. |
 | `js/systems/turnFlow.js` | Fluxo puro de transição de fases e buffer de comandos: `COMMAND_TYPES`, `COMMAND_REQUEST_DECISIONS`, `createMoveCommand`, `createAttackCommand`, `isValidCommand`, `resolveCommandRequest`, `shouldApplyBufferedCommand`, `getEnemyTurnRemainingSeconds`, `resolveEnemyPhaseTiming` (tempo restante da fase `enemies` = máximo entre passos animados e hold de ataque, com excedente do quadro). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
@@ -99,7 +99,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
 | `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta e inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; a cena avança o `HeroMovement` e o `Hero` sincroniza sprite/sombra e animação pelo movimento real (`movement.isMoving`, `walk` contínuo inclusive no avanço visual da fase `enemies`; ataque e morte prioritários); ataque, clarão de dano e derrota com animação de queda (`hero_death`). |
-| `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `SkeletonAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
+| `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `EnemyAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
 | `js/ui/hud.js` | `Hud`: textos do HUD, vitais, painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botão-ampulheta (`describeWaitButton`/`setTurnState`), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
@@ -165,8 +165,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   passo 0,24 s, visão 9/140°); `stonehide_ogre` (`110 PV, 15 ATK, 6 DEF, 0%
   EVA, 8% ACC, 6% CRIT`, passo 0,55 s, visão 7/110°). `ai` traz padrões (`alertWaitTurns`, `patrolPauseTurns`,
   `searchPauseTurns`, `memoryTurns`, `patrolRetryTurns`, `attackRangeCells`),
-  sobrescritos por tipo; a IA (`SkeletonAI`, nome histórico) é orientada a
-  dados e não hardcoda tipo. `Enemy.js` é a entidade visual genérica única.
+  sobrescritos por tipo; a IA (`EnemyAI`) é orientada a dados e não hardcoda
+  tipo. `Enemy.js` é a entidade visual genérica única.
 - **Frames e chaves**: todos os spritesheets de inimigo têm 4 linhas
   (`SE, SW, NE, NW`); chaves `<tipo>_<estado>_<direção>`
   (`enemyAnimationKey`/`enemyTextureKey`) e texturas `<tipo>_<estado>`
@@ -191,16 +191,28 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   Bresenham bloqueada por paredes/objetos. Em `chase`, um herói adjacente
   dentro de `attackRangeCells` com linha de visão livre continua visível mesmo
   fora do cone.
-- **IA** (`skeletonAI.js`, parâmetros padrão do esqueleto): estados `patrol`,
+- **IA** (`enemyAI.js`, parâmetros padrão do esqueleto): estados `patrol`,
   `alert`, `chase`, `search`, `return`, `dead`; `alertSeconds = 0.26`; passo
   `0.36 s` (sobrescrito por `definition.tileDurationSeconds`); pausa de
   patrulha `1.0 s`; recarga de ataque `1.05 s`; memória `2.6 s`; pausa de busca
   `0.7 s`; recálculo `0.4 s` (pausas em turnos vêm de `definition.ai`). Ao parar
   um passo em `chase`, o inimigo encara o herói. Ser atacado (`onAttacked`)
-  alerta e registra a célula do atacante como última posição conhecida. Herói
-  morto/ausente (`alive: false`) faz o inimigo voltar à patrulha sem atacar. A
-  grade de pathfinding bloqueia a célula do herói e `findPathToAdjacent`
-  resolve a aproximação.
+  alerta, vira o inimigo para o agressor e registra a célula do atacante como
+  última posição conhecida. **Ataque por iniciativa**: `takeTurn()` emite no
+  máximo um evento `AI_EVENTS.ATTACK` congelado (com `enemyId`, `direction`,
+  `target`), sem iniciar passo no mesmo turno, quando o estado é `chase`, o
+  herói está vivo, a distância Manhattan está entre 1 e
+  `definition.ai.attackRangeCells` e há linha de visão livre (`hasLineOfSight`);
+  em `alert` com `waitTurns` esgotado e herói visível, muda para `chase` e
+  decide no mesmo turno. `TURN_ACTIONS` (`turns.js`) mapeia o evento para
+  `ATTACK`, o passo iniciado para `MOVE` e o resto para `WAIT`; cada inimigo
+  recebe uma única chamada por turno (se `movement.isMoving`, a chamada é
+  ignorada). Herói morto/ausente (`alive: false`) faz o inimigo voltar à
+  patrulha sem atacar; `dead` não age nem emite eventos. A grade de pathfinding
+  bloqueia a célula do herói e `findPathToAdjacent` resolve a aproximação.
+  `retaliate()` foi removido: o alvo de um ataque do herói revida pelo mesmo
+  caminho (`onAttacked` → `alertWaitTurns` → `chase` → ataque no turno normal),
+  sem segunda retaliação e sem mover no turno em que ataca.
 - **Ordem de ataque do herói** (`heroCombat.js`): cada clique em um inimigo
   chama `requestAttack(id)` e gera no máximo **uma** tentativa de ataque quando
   o herói está adjacente e sem recarga (`heroAttackCooldownSeconds = 0.6`,
@@ -423,19 +435,27 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 ## 4.6 Turnos, indicador de turno e espera (ampulheta — não quebrar)
 
 - **Modelo de turnos** (`js/systems/turns.js`, puro): fases `TURN_PHASES.HERO`
-  (`'hero'`) e `TURN_PHASES.ENEMIES` (`'enemies'`). Cada passo concluído pelo
-  herói abre um turno de movimento (`runEnemyMoveTurn`): cada inimigo vivo
-  recebe no máximo uma ação de IA/movimento, **sem atacar**, respeitando
-  `blockedCells` (próximos passos da rota do herói, vindos de
-  `movement.remainingCells`). Cada ataque do herói abre um turno de retaliação
-  (`runHeroAttackTurn`): o alvo sobrevivente tenta revidar uma única vez
-  (`retaliate`) e os demais inimigos vivos dão um passo. A cena só volta à fase
-  do herói quando nenhum inimigo está se movendo e o hold das animações de
-  ataque/retaliação (`_worldTurnHoldMs`) terminou — não encurtar essas
-  animações.
-- **Espera**: `runWaitTurn` delega a `runEnemyMoveTurn` **sem** `blockedCells`
-  (a rota do herói já foi encerrada), então a espera abre um turno de
-  movimento/IA sem nenhum ataque e não altera `completedSteps`. Decisões em
+  (`'hero'`) e `TURN_PHASES.ENEMIES` (`'enemies'`). São turnos válidos: cada
+  passo concluído pelo herói (`runEnemyMoveTurn`), cada tentativa válida de
+  ataque do herói (`runHeroAttackTurn`) e cada espera (`runWaitTurn`). Em todos
+  eles cada inimigo vivo recebe **uma** chamada a `EnemyAI.takeTurn`, com no
+  máximo uma ação principal: `ATTACK` (evento `AI_EVENTS.ATTACK`), `MOVE` (passo
+  iniciado, `moved: true`) ou `WAIT` (investigar/aguardar/blocked). Inimigos
+  hostis atacam por iniciativa própria quando estão em `chase`, dentro de
+  `attackRangeCells` e com LOS, sem precisar ser atacados antes. `blockedCells`
+  (próximos passos da rota do herói, vindos de `movement.remainingCells`) é
+  repassado a `runEnemyMoveTurn` e `runHeroAttackTurn`; no ataque do herói o
+  alvo recebe `onAttacked` na cena antes do turno e revida pelo mesmo caminho,
+  sem retaliação separada. `runHeroAttackTurn` aceita `targetId` por
+  compatibilidade (a decisão ofensiva é do turno normal da IA). A cena resolve
+  cada evento `ATTACK` por `_handleEnemyAttack`, calcula
+  `_worldTurnHoldMs` como o máximo das animações de ataque do turno e só volta à
+  fase do herói quando nenhum inimigo está se movendo e o hold terminou — não
+  encurtar essas animações.
+- **Espera**: `runWaitTurn` executa o turno normal da IA **sem** `blockedCells`
+  (a rota do herói já foi encerrada), então os inimigos podem atacar por
+  iniciativa se estiverem hostis e ao alcance, ou mover/aguardar; a espera não
+  altera `completedSteps`. Decisões em
   `WAIT_DECISIONS`: `START` (parado na fase do herói — consome a espera na
   hora), `QUEUE` (herói em passo ou fase `enemies` — agenda para o próximo
   turno do herói), `ALREADY_QUEUED` (já existe espera agendada; no máximo uma)
@@ -473,9 +493,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - **Testes**: `tests/turns.test.js` (turnos, espera, decisões e consumo),
   `tests/movement.test.js`/`tests/navigator.test.js` (`dropUnstarted`) e
   `tests/hud.test.js` (`describeWaitButton`, `setTurnState` e evento `wait`).
-- **Não fazer**: encurtar animações de ataque/retaliação, duplicar/perder
-  turnos, fazer inimigos atacarem durante a espera, adicionar tecla de atalho
-  nova para esperar ou permitir mais de uma espera agendada.
+- **Não fazer**: encurtar animações de ataque, duplicar/perder turnos, deixar
+  um inimigo atacar mais de uma vez no mesmo turno ou mover e atacar no mesmo
+  turno, reintroduzir `retaliate()`/turno de retaliação separado, adicionar
+  tecla de atalho nova para esperar ou permitir mais de uma espera agendada.
 
 ## 4.7 Interpolação e continuidade visual (Etapa 2 Revengate — não quebrar)
 
@@ -509,7 +530,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
     se movendo e o hold chegou a zero; então `turnPhase = HERO`,
     `movement.completePendingStep()` e, se concluiu, `_evaluateHeroCombat(0)`
     (replaneja o combate no limite sem tick duplo; um ataque pode abrir o turno
-    de retaliação via `_handleHeroAttack`), senão `_startWorldTurn()` abre o
+    dos inimigos via `_handleHeroAttack`), senão `_startWorldTurn()` abre o
     turno de movimento. Se a fase voltar a `enemies`, o excedente é aplicado
     visualmente ao próximo passo e `hero.refresh()` sincroniza o sprite — sem
     quadro morto.
@@ -517,7 +538,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
     dentro da fase `enemies` (a transição de fase acontece antes de
     `completePendingStep`); no máximo uma conclusão por quadro; exatamente um
     turno inimigo por célula concluída (no limite, se o herói atacar assim que
-    o passo pendente conclui, o ataque abre o turno de retaliação no lugar do
+    o passo pendente conclui, o ataque abre o turno dos inimigos no lugar do
     turno de movimento, sem turno extra); o excedente além de `progress = 1` é
     descartado; `_heroTurnCell()` usa `movement.position` arredondado.
 - **Herói** (`Hero`): `_sync` escolhe a animação por `movement.isMoving`
@@ -544,7 +565,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - **Não fazer**: concluir passo ou incrementar `completedSteps` na fase
   `enemies`; concluir mais de uma célula por quadro; abrir turno duplicado ou
   descartar célula; forçar `idle`/reiniciar `walk` no meio da rota; encurtar
-  animações de ataque/retaliação; fazer `advanceVisual` iniciar a fila ou
+  animações de ataque; fazer `advanceVisual` iniciar a fila ou
   consumir mais de um passo.
 
 ## 4.8 Ritmo, transições e comandos durante animações (Etapa 3 — não quebrar)
@@ -570,10 +591,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   excedente enche o próximo passo (`progress = 1` pendente) e o turno inimigo
   seguinte é vazio. `_completePendingStepAtTransition` conclui o passo pendente
   já com `turnPhase = hero`, reavalia o combate no limite
-  (`_evaluateHeroCombat(0)`) e abre exatamente um turno (movimento ou
-  retaliação).
+  (`_evaluateHeroCombat(0)`) e abre exatamente um turno (movimento ou ataque
+  do herói).
 - **Pausas só em combate**: `_worldTurnHoldMs` continua sendo o **máximo** das
-  animações de ataque/retaliação do turno (não soma), corre em paralelo aos
+  animações de ataque dos inimigos no turno (não soma), corre em paralelo aos
   passos dos inimigos (via `resolveEnemyPhaseTiming`) e não é criado para passos
   comuns nem para a espera. Os tempos de `COMBAT_CONFIG`/`ENEMY_TYPES` não são
   encurtados.
@@ -608,7 +629,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   vazio e teto de uma conclusão por quadro).
 - **Não fazer**: mutar rota/ordem durante a fase `enemies`; permitir mais de uma
   pendência (espera + comando); criar hold para passos comuns; encurtar
-  animações de ataque/retaliação; duplicar/perder turnos ou concluir duas
+  animações de ataque; duplicar/perder turnos ou concluir duas
   células no mesmo quadro; adicionar atalhos novos ou fila de comandos além da
   pendência única.
 
@@ -661,7 +682,8 @@ usar APIs novas. Regras específicas já validadas:
    ataque único), cancelamento, dano/HP, morte do inimigo, derrota + reinício
    (`R`/botão), ampulheta (espera com o herói parado, durante um passo e na
    fase dos inimigos; rótulo “agendada”; cancelamento por nova ordem/`Esc`;
-   inventário e derrota bloqueando; inimigos se movendo sem atacar) e
+   inventário e derrota bloqueando; inimigos atacando por iniciativa quando
+   hostis e ao alcance, uma única ação por turno, sem ataques duplicados) e
    inventário (abrir/fechar por `I`/botão/`Esc`/backdrop, 10 slots + 20
    espaços, pausa e retomada do mundo, limpeza da espera agendada) e
    continuidade visual (rota longa em corredor vazio e com patrulhas sem
@@ -671,8 +693,8 @@ usar APIs novas. Regras específicas já validadas:
    guardado durante `enemies` e aplicado no início de `hero` sem salto/direção
    fantasma, `Esc`/botão direito cancelando pendência+rota na hora, pendência
    única entre espera e comando, inventário/derrota/reinício limpando o buffer,
-   HUD/ampulheta refletindo a fase ao fim do quadro e hold de ataque/retaliação
-   preservado em paralelo aos passos inimigos).
+   HUD/ampulheta refletindo a fase ao fim do quadro e hold de ataque dos
+   inimigos preservado em paralelo aos passos deles).
 6. Atualize `README.md`/`AGENTS.md` quando mudar comportamento, estrutura ou
    controles.
 
@@ -698,9 +720,10 @@ usar APIs novas. Regras específicas já validadas:
 - Toda textura nova deve entrar em `js/config/assets.js` **e** ser usada por uma
   chave existente; `tests/animations.test.js` valida o manifesto.
 - Movimento dos inimigos, IA, visão e combate em `js/systems/` com testes
-  (herói: `combatConfig.js`/`stats.js`/`combat.js`/`vision.js`/`skeletonAI.js`/
-  `heroCombat.js`; entidade visual genérica em `js/entities/Enemy.js`; dados por
-  tipo em `enemyConfig.js`, cobertos por `tests/enemyConfig.test.js`).
+  (herói: `combatConfig.js`/`stats.js`/`combat.js`/`vision.js`/`enemyAI.js`/
+  `turns.js`/`heroCombat.js`; entidade visual genérica em `js/entities/Enemy.js`;
+  dados por tipo em `enemyConfig.js`, cobertos por `tests/enemyConfig.test.js`,
+  `tests/enemyAI.test.js` e `tests/turns.test.js`).
 - **Herói** (`assets/characters/hero_*`): spritesheets do cavaleiro fornecidas
   pelo usuário e normalizadas por `python tools/import_hero.py --source
   <pasta>`: `hero_idle` 4 quadros, `hero_walk` 6, `hero_attack` 4,
@@ -768,7 +791,7 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
   introdução narrativa e a tela de vitória entram nas etapas correspondentes.
   A derrota do herói já tem tratamento mínimo (estado “Derrotado”, bloqueio de
   ordens, overlay e reinício por `R`/botão), sem narrativa.
-- **Novos inimigos/habilidades**: `ENEMY_TYPES`, `Enemy` e `SkeletonAI` são
+- **Novos inimigos/habilidades**: `ENEMY_TYPES`, `Enemy` e `EnemyAI` são
   pontos de extensão; adicionar um monstro dos pacotes exige incluir o tipo em
   `tools/import_enemies.py` (e rodar o script), `enemyConfig.js`,
   `dungeon1.js` e nos testes. Os demais monstros dos pacotes (corpse-walker,
@@ -796,8 +819,14 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       validados no navegador.
 - [ ] Ampulheta validada no navegador: consome a espera com o herói parado,
       agenda (no máximo uma) durante passo/fase dos inimigos, mantém o herói
-      parado, move os inimigos sem ataques, limpa ao ordenar/cancelar/abrir
+      parado, os inimigos executam uma ação normal de IA (atacam por iniciativa
+      se hostis e ao alcance, ou movem/aguardam), limpa ao ordenar/cancelar/abrir
       inventário e fica desabilitada com inventário aberto ou derrota.
+- [ ] Ataque por iniciativa validado no navegador: inimigo hostil em `CHASE`
+      dentro de `attackRangeCells` com LOS ataca em turno de passo, de ataque do
+      herói e de espera; no máximo uma ação por inimigo por turno; sem ataque
+      duplicado em transições de fase; alvo de ataque do herói revida pelo turno
+      normal sem retaliação separada; `dead` e herói derrotado não atacam.
 - [ ] Inventário abre/fecha (`I`/botão/`Esc`/backdrop), exibe 10 slots de
       equipamento + 20 espaços de mochila, pausa/retoma o mundo, limpa espera
       agendada, equipa/troca/desequipa por clique e atualiza ATK/DEF/ACC/EVA/CRIT no HUD
@@ -824,8 +853,8 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       rota na hora, pendência única entre espera e comando (uma substitui a
       outra), inventário/derrota/reinício limpando o buffer, cliques bloqueados
       preservando rota/pendência, HUD/ampulheta refletindo a fase vigente ao fim
-      do quadro e hold de ataque/retaliação mantido (máximo, em paralelo aos
-      passos inimigos).
+      do quadro e hold de ataque dos inimigos mantido (máximo, em paralelo aos
+      passos deles).
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

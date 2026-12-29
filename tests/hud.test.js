@@ -145,7 +145,7 @@ test('describeWaitButton cobre fase do herói, turno dos inimigos, espera agenda
     state: 'hero',
     pending: false,
     tag: '1 turno',
-    title: 'Esperar um turno (inimigos se movem, sem ataques)',
+    title: 'Esperar um turno (os inimigos agem)',
   });
 
   assert.deepEqual(describeWaitButton({ phase: 'enemies' }), {

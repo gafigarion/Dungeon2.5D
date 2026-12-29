@@ -8,7 +8,7 @@
  *   aplicados no início da fase do herói. `Esc`/botão direito continuam
  *   limpando tudo imediatamente na cena.
  * - O turno dos inimigos termina quando todos os passos animados acabam e o
- *   hold de ataque/retaliação zera; o tempo restante do quadro é devolvido para
+ *   hold de ataque dos inimigos zera; o tempo restante do quadro é devolvido para
  *   a fase do herói começar no mesmo quadro, sem quadro morto.
  *
  * Nada aqui conhece Phaser, DOM, sprites ou cenas.

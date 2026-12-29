@@ -32,8 +32,11 @@ posicionado no mapa).
 
 O HUD também traz um **indicador de turno em forma de ampulheta**: ele mostra se
 é a vez do herói ou o turno dos inimigos e permite **esperar um turno** — o
-herói fica parado e cada inimigo vivo recebe no máximo um passo de IA/movimento,
-sem ataques. Clicar na ampulheta durante um passo ou o turno dos inimigos agenda
+herói fica parado e cada inimigo vivo recebe sua ação normal de IA (atacar se
+estiver hostil, no alcance e com linha de visão livre, ou mover/aguardar).
+Inimigos hostis atacam por iniciativa própria, sem precisar ser atacados antes,
+em qualquer turno válido (passo concluído, ataque do herói ou espera). Clicar na
+ampulheta durante um passo ou o turno dos inimigos agenda
 a espera para o próximo turno do herói. O avanço do herói é interpolado de
 forma contínua também durante o turno dos inimigos: a animação de caminhada não
 é interrompida por `idle`, a conclusão lógica de cada célula é adiada até o fim
@@ -49,9 +52,9 @@ fase para a seguinte (`enemies` → `hero` → `enemies`) no mesmo quadro, sempr
 no máximo uma conclusão de célula por quadro. Cliques de movimento/ataque durante
 o turno dos inimigos viram uma **próxima intenção guardada** e são aplicados no
 início da fase do herói (sem direção fantasma nem salto); a espera da ampulheta
-compartilha a mesma pendência única. O hold de ataque/retaliação continua sendo o
-máximo das animações do turno, em paralelo aos passos inimigos, e o HUD e a
-ampulheta refletem a fase vigente ao fim de cada quadro.
+compartilha a mesma pendência única. O hold de ataque dos inimigos continua
+sendo o máximo das animações do turno, em paralelo aos passos inimigos, e o HUD
+e a ampulheta refletem a fase vigente ao fim de cada quadro.
 
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados.
@@ -82,7 +85,7 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **191 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
+São **233 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
 seis inimigos e suas patrulhas, trilhos e lanternas), A* (inclusive
 `findPathToAdjacent`), movimento (incluindo avanço visual sem conclusão,
 conclusão adiada e preservação do tempo excedente),
@@ -97,7 +100,9 @@ visão visual, HUD (incluindo o estado do botão-ampulheta), catálogo de itens
 (60 itens, armas, bônus e ícones em
 `assets/items/`), inventário/equipamentos (configuração dos espaços, estado
 imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
-inicial), atributos, combate, visão, IA dos inimigos, turnos, controlador de
+inicial), atributos, combate, visão, IA dos inimigos (`EnemyAI`, incluindo
+ataque por iniciativa com alcance/LOS/estado), turnos (um ataque por inimigo,
+múltiplos inimigos, alvo morto/herói morto, combate central), controlador de
 ataque do herói e catálogo/origens de props (`tests/props.test.js`, incluindo
 os quatro props do pacote Village Tavern e seus PNGs). Toda a lógica testada
 roda sem Phaser e sem navegador.
@@ -265,19 +270,24 @@ python tools/import_tavern.py \
 - **Campo de visão puro** (`vision.js`): alcance de 8 células, cone de 120°
   centrado na direção encarada e linha de visão por Bresenham (paredes e
   objetos bloqueiam).
-- **IA em máquina de estados** (`SkeletonAI`):
+- **IA em máquina de estados** (`EnemyAI` em `js/systems/enemyAI.js`):
   - `patrol`: percorre waypoints com pausas;
-  - `alert`: para brevemente (0,26 s) ao ver o herói ou ao ser atacado;
-  - `chase`: persegue até uma célula ortogonal adjacente livre, encara o herói e
-    ataca a cada 1,05 s; recalcula rota a cada 0,4 s ou quando o alvo muda de
-    célula; um herói adjacente dentro do alcance continua visível mesmo que o
-    último passo o tenha deixado fora do cone;
+  - `alert`: para brevemente ao ver o herói ou ao ser atacado (`alertWaitTurns`);
+  - `chase`: persegue até uma célula ortogonal adjacente livre; quando o herói
+    está dentro de `attackRangeCells` com linha de visão livre, **ataca por
+    iniciativa própria** (um único evento `attack` no turno, sem mover no mesmo
+    turno) e se vira para o alvo; recalcula rota a cada 0,4 s ou quando o alvo
+    muda de célula; um herói dentro do alcance com linha de visão livre
+    continua visível mesmo que o último passo o tenha deixado fora do cone;
   - `search`: se perde o herói de vista, caminha até a última posição conhecida,
     procura por 0,7 s e desiste após 2,6 s de memória;
   - `return`: volta ao ponto de patrulha atual e retoma o ciclo;
   - `dead`: após ser derrotado, não pensa nem emite eventos.
-  - Ser atacado por trás também alerta o esqueleto, que investiga a origem do
-    golpe. Com o herói derrotado/ausente, o esqueleto volta à patrulha.
+  - Ser atacado por trás alerta o inimigo, que se vira para o agressor e
+    investiga a origem do golpe; o contra-ataque, se possível, acontece pelo
+    turno normal da IA. Com o herói derrotado/ausente, o inimigo volta à
+    patrulha. Cada inimigo executa no máximo uma ação principal por turno
+    (atacar, mover, investigar ou aguardar).
 - **Atributos e combate puros** (`stats.js`, `combat.js`):
   - herói: 100 PV, 15 ATK, 5 DEF, 10% EVA, 15% ACC e 5% CRIT;
   - esqueleto: 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC e 3% CRIT;
@@ -326,17 +336,20 @@ python tools/import_tavern.py \
 
 - **Fases** (`TURN_PHASES` em `js/systems/turns.js`): `hero` (o herói age) e
   `enemies` (os inimigos executam suas ações). Cada passo concluído pelo herói
-  abre um turno de movimento (`runEnemyMoveTurn`): todo inimigo vivo recebe no
-  máximo uma ação de IA/movimento, **sem atacar**. Cada ataque do herói abre um
-  turno de retaliação (`runHeroAttackTurn`): o alvo sobrevivente tenta revidar
-  uma vez e os demais inimigos vivos dão um passo. O turno só retorna ao herói
-  quando nenhum inimigo está se movendo, respeitando a duração das animações de
-  ataque/retaliação.
+  (`runEnemyMoveTurn`), cada tentativa válida de ataque do herói
+  (`runHeroAttackTurn`) e cada espera (`runWaitTurn`) abre um turno dos
+  inimigos: todo inimigo vivo recebe **uma** ação normal da IA (`EnemyAI.takeTurn`),
+  escolhida entre atacar (quando hostil, dentro de `attackRangeCells` e com
+  linha de visão livre), mover um passo ou aguardar/investigar — nunca mover e
+  atacar no mesmo turno. O alvo de um ataque do herói recebe `onAttacked` antes
+  do turno e pode revidar pelo mesmo caminho, sem retaliação separada. O turno
+  só retorna ao herói quando nenhum inimigo está se movendo, respeitando a
+  duração das animações de ataque (`_worldTurnHoldMs`, máximo do turno).
 - **Espera** (`WAIT_DECISIONS`, `runWaitTurn`, `resolveWaitRequest` e
-  `shouldConsumeQueuedWait` em `turns.js`, tudo puro): `runWaitTurn` delega a
-  `runEnemyMoveTurn` sem células reservadas (a rota do herói já foi encerrada),
-  então a espera **não** faz inimigos atacarem e não incrementa
-  `completedSteps`. Parado na fase do herói, o botão consome a espera na hora
+  `shouldConsumeQueuedWait` em `turns.js`, tudo puro): `runWaitTurn` executa o
+  turno normal da IA sem células reservadas (a rota do herói já foi encerrada),
+  então os inimigos podem atacar por iniciativa se estiverem hostis e ao
+  alcance; a espera não incrementa `completedSteps`. Parado na fase do herói, o botão consome a espera na hora
   (`START`); durante um passo ou a fase `enemies`, agenda uma espera para o
   próximo turno do herói (`QUEUE`, no máximo uma; repetir retorna
   `ALREADY_QUEUED`). Com derrota ou inventário aberto o pedido é ignorado
@@ -382,8 +395,8 @@ python tools/import_tavern.py \
   (`_advanceHeroVisual`, sem concluir), anima os inimigos e decrementa o hold;
   quando nenhum inimigo se move e o hold termina, volta para `hero`, conclui o
   passo pendente (`completePendingStep`) e reavalia o combate no limite
-  (`_evaluateHeroCombat(0)`): pode replanejar ou atacar (abrindo o turno de
-  retaliação) ou, se nada interveio, abrir o turno de movimento. O excedente do
+  (`_evaluateHeroCombat(0)`): pode replanejar ou atacar (abrindo o turno dos
+  inimigos) ou, se nada interveio, abrir o turno de movimento. O excedente do
   quadro é aplicado visualmente ao próximo passo sem concluir outra célula —
   não há quadro morto nem duas células por quadro, e a conclusão lógica nunca
   acontece enquanto a fase é `enemies`.
@@ -422,11 +435,11 @@ python tools/import_tavern.py \
   quadro**, mesmo quando o excedente enche o próximo passo e o turno inimigo
   seguinte é vazio; `_completePendingStepAtTransition` conclui o passo já com a
   fase `hero`, reavalia o combate no limite e abre exatamente um turno
-  (movimento ou retaliação).
+  (movimento ou ataque do herói).
 - **Pausas só em combate**: `_worldTurnHoldMs` continua sendo o máximo das
-  animações de ataque/retaliação do turno, corre em paralelo aos passos dos
-  inimigos (`resolveEnemyPhaseTiming`) e não é criado para passos comuns nem
-  para a espera; os tempos de `COMBAT_CONFIG`/`ENEMY_TYPES` não são encurtados.
+  animações de ataque dos inimigos no turno, corre em paralelo aos passos deles
+  (`resolveEnemyPhaseTiming`) e não é criado para passos comuns nem para a
+  espera; os tempos de `COMBAT_CONFIG`/`ENEMY_TYPES` não são encurtados.
 - **Comando guardado**: cliques de movimento/ataque na fase `enemies` não
   alteram rota/ordem no meio da fase; são guardados em `pendingCommand`
   (`_queueMoveCommand`/`_queueAttackCommand`) e aplicados por
@@ -457,7 +470,7 @@ python tools/import_tavern.py \
 A primeira leva de inimigos usa sprites derivados dos pacotes gratuitos
 *Free Crypt & Cavern Monster Pack* e *Free Forest Monster Pack*, de **elie
 automata** (ver créditos e licença abaixo). Todos compartilham a mesma IA
-(`SkeletonAI`), a entidade visual `Enemy` e o catálogo `ENEMY_TYPES`
+(`EnemyAI`), a entidade visual `Enemy` e o catálogo `ENEMY_TYPES`
 (`js/config/enemyConfig.js`), variando atributos, velocidade de passo, alcance
 e cone de visão, tempos de patrulha/memória, animações e tamanho da área de
 clique, sombra e barra de vida.
@@ -661,8 +674,8 @@ js/
     combat.js               resolução de ataques (acerto, dano, derrota)
     vision.js               cone, alcance e linha de visão
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
-    skeletonAI.js           máquina de estados pura dos inimigos (dirigida por configuração)
-    turns.js                fases do turno, turnos de movimento/retaliação/espera e decisões da ampulheta
+    enemyAI.js              máquina de estados pura dos inimigos (ataque por iniciativa, patrulha, visão e perseguição)
+    turns.js                fases do turno, turnos normais da IA (passo/ataque/espera) e decisões da ampulheta
     turnFlow.js             fluxo de fases com tempo remanescente e buffer de comandos durante `enemies`
     heroCombat.js           ordem de ataque/aproximação do herói
     inventory.js            modelo imutável, equipar/desequipar, bônus e starter
@@ -676,7 +689,7 @@ js/
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay e estado do botão-ampulheta
-tests/                      testes com node --test (191 testes)
+tests/                      testes com node --test (233 testes)
 assets/
   tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);

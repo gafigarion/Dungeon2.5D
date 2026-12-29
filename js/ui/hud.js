@@ -141,7 +141,7 @@ export function describeWaitButton({
   const waiting = Boolean(pending) && !locked;
   const visualState = locked ? 'disabled' : enemies ? 'enemies' : 'hero';
   let tag = '1 turno';
-  let title = 'Esperar um turno (inimigos se movem, sem ataques)';
+  let title = 'Esperar um turno (os inimigos agem)';
   if (locked) {
     tag = '—';
     title = 'Esperar indisponível durante o inventário ou após a derrota';
