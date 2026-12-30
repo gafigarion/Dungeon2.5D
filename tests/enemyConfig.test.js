@@ -49,6 +49,10 @@ test('configurações dos inimigos têm atributos, IA, animações e caixas vál
       `${key}.crit`,
     );
 
+    assert.ok(
+      Number.isInteger(definition.xpReward) && definition.xpReward > 0,
+      `${key}.xpReward`,
+    );
     assert.ok(definition.tileDurationSeconds > 0, `${key}.tileDurationSeconds`);
     assert.ok(vision.range > 0, `${key}.vision.range`);
     assert.ok(vision.fovDegrees > 0 && vision.fovDegrees <= 360, `${key}.vision.fovDegrees`);

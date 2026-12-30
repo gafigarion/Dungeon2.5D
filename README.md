@@ -1,4 +1,4 @@
-# Cripta do Portal — RPG isométrico 2D (Etapa 3 · Combate + Inventário + Ritmo de turnos)
+# Cripta do Portal — RPG isométrico 2D (Etapa 3 · Combate + Inventário + Ritmo de turnos + Progressão)
 
 RPG isométrico 2D em pixel art construído com **Phaser 4.3.0**, HTML5, CSS3 e
 JavaScript moderno (módulos ES6), sem etapa de build e sem dependências npm em
@@ -14,9 +14,10 @@ feedback visual, HUD de vitais e tratamento mínimo de derrota com reinício.
 Esta versão também inclui o **inventário e equipamentos funcionais**: 10 espaços de
 equipamento e mochila de 20 espaços, com **60 itens** — 50 peças de armadura
 do pacote *Idylwild's Armory* e 10 armas do pacote *Weapons* (ícones 32×32),
-bônus de ATK/DEF/EVA (com suporte a ACC/CRIT em `bonuses`) e ações de equipar,
-trocar e desequipar por clique. O combate também usa **ACC (Precisão)** e
-**CRIT (Chance de crítico)** para herói e inimigos. Esta
+bônus de ATK/DEF/EVA (com suporte a ACC/CRIT e, no modelo, a PV máximo/INT/MDEF
+em `bonuses`) e ações de equipar, trocar e desequipar por clique. O combate
+também usa **ACC (Precisão)** e **CRIT (Chance de crítico)** para herói e
+inimigos. Esta
 versão também inclui um **campo de visão visual** centrado no herói: uma
 vinheta radial dinâmica escurece progressivamente o cenário com a distância,
 acompanhando câmera, zoom e movimento (sem alterar regras de jogo). Por fim, o
@@ -56,8 +57,23 @@ compartilha a mesma pendência única. O hold de ataque dos inimigos continua
 sendo o máximo das animações do turno, em paralelo aos passos inimigos, e o HUD
 e a ampulheta refletem a fase vigente ao fim de cada quadro.
 
+A **progressão do herói** foi integrada: XP acumulada, níveis de **1 a 99** e
+evolução automática pelos valores exatos da tabela do herói de Secret of Mana
+(arquivo `js/config/progressionConfig.js`). Os atributos-base passam a incluir
+**INT** e **MDEF**, o HP máximo cresce pela tabela (o HP atual recebe apenas o
+acréscimo do novo máximo, sem cura total), **CRIT** permanece independente
+(base 5% + equipamentos) e os equipamentos continuam somando seus bônus sem
+serem duplicados ou perdidos. Cada inimigo derrotado concede `xpReward` uma
+única vez; o HUD exibe nível, XP acumulada, requisito seguinte (ou “NÍVEL
+MÁXIMO” no 99), barra de XP, PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF, e um
+aviso discreto anuncia a evolução (um único aviso mesmo ao ganhar vários níveis
+de uma vez).
+
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
-drops continuam **fora do escopo** e não foram implementados.
+drops continuam **fora do escopo** e não foram implementados. Escolha de bônus,
+distribuição de pontos, classes, magias, mana e dano mágico também ficam para
+etapas futuras (INT/MDEF já crescem e aceitam bônus, mas ainda não alteram o
+combate).
 
 ## Como executar
 
@@ -85,7 +101,7 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **240 testes** cobrindo matemática isométrica (centros, bordas, cantos,
+São **257 testes** cobrindo matemática isométrica (centros, bordas, cantos,
 células adjacentes, negativas, limites e hexágono de parede), direções, mapa
 (incluindo os seis inimigos e suas patrulhas, trilhos e lanternas), A*
 (inclusive `findPathToAdjacent`), movimento (incluindo avanço visual sem
@@ -102,7 +118,11 @@ visão visual, HUD (incluindo o estado do botão-ampulheta), catálogo de itens
 (60 itens, armas, bônus e ícones em
 `assets/items/`), inventário/equipamentos (configuração dos espaços, estado
 imutável, equipar/trocar/desequipar, mochila cheia, bônus e inventário
-inicial), atributos, combate, visão, IA dos inimigos (`EnemyAI`, incluindo
+inicial), progressão (tabela completa de 99 níveis com checksums e valores
+exatos, mapeamento de atributos, INT/MDEF, CRIT independente, XP inicial/
+insuficiente/excedente/múltiplos níveis/nível máximo sem nível 100,
+equipamentos sem duplicação, HP parcial e premiação de inimigos uma única vez),
+atributos, combate, visão, IA dos inimigos (`EnemyAI`, incluindo
 ataque por iniciativa com alcance/LOS/estado), turnos (um ataque por inimigo,
 múltiplos inimigos, alvo morto/herói morto, combate central), controlador de
 ataque do herói e catálogo/origens de props (`tests/props.test.js`, incluindo
@@ -224,10 +244,14 @@ python tools/import_tavern.py \
   mochila. Clicar em um espaço equipado guarda o item no primeiro espaço vazio;
   com a mochila cheia, a ação é bloqueada com aviso. Bônus e nomes aparecem ao
   passar o mouse e no painel de detalhes.
-- O HUD exibe posição em base 1, direção, estado, passos restantes, PV/ATK/DEF/ACC/EVA/CRIT
-  do herói, painel do inimigo em destaque (nome, PV e estado da IA — prioriza o
-  alvo da ordem, depois o inimigo em alerta/perseguição/busca e por fim o vivo
-  mais próximo), zoom e o que está sob o cursor.
+- O HUD exibe posição em base 1, direção, estado, passos restantes, nível,
+  XP acumulada/requisito seguinte (ou “NÍVEL MÁXIMO”), barra de XP e
+  PV/ATK/DEF/ACC/EVA/CRIT/INT/MDEF do herói, painel do inimigo em destaque
+  (nome, PV e estado da IA — prioriza o alvo da ordem, depois o inimigo em
+  alerta/perseguição/busca e por fim o vivo mais próximo), zoom e o que está
+  sob o cursor. Ao subir de nível, um aviso discreto no topo central anuncia o
+  novo nível (e os atributos aumentados, quando aplicável) sem bloquear os
+  controles.
 
 ## O que foi implementado
 
@@ -302,7 +326,8 @@ python tools/import_tavern.py \
     patrulha. Cada inimigo executa no máximo uma ação principal por turno
     (atacar, mover, investigar ou aguardar).
 - **Atributos e combate puros** (`stats.js`, `combat.js`):
-  - herói: 100 PV, 15 ATK, 5 DEF, 10% EVA, 15% ACC e 5% CRIT;
+  - herói no nível 1: 50 PV, 15 ATK, 13 DEF, 3% EVA, 15% ACC, 5 INT, 5 MDEF e
+    5% CRIT (CRIT é independente da tabela de níveis; ver seção de progressão);
   - esqueleto: 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC e 3% CRIT;
   - os cinco novos tipos têm atributos (incluindo ACC/CRIT), velocidade, visão
     e tempos de IA próprios em `ENEMY_TYPES` (`js/config/enemyConfig.js`),
@@ -334,8 +359,8 @@ python tools/import_tavern.py \
   (`−dano`, `Esquiva!` e, em críticos, `CRÍTICO! −dano` com destaque dourado),
   tremor leve de câmera quando o herói é atingido, animação de morte com fade
   do corpo e remoção da barra/área de clique.
-- **HUD ampliado**: vitais do herói (barra de PV, ATK, DEF, ACC, EVA e CRIT em
-  grade compacta de 5 colunas), painel do
+- **HUD ampliado**: vitais do herói (barra de PV, nível/XP/barra de XP e
+  ATK, DEF, ACC, EVA, CRIT, INT e MDEF em grade compacta), painel do
   inimigo em destaque com nome, PV e estado da IA traduzido (“Patrulhando”,
   “Alerta”, “Perseguindo”, “Investigando”, “Retornando”, “Derrotado”), toast de
   combate e botão **Cancelar ordem**.
@@ -500,6 +525,9 @@ clique, sombra e barra de vida.
 - Cada tipo tem patrulha própria em piso livre (validada por `DungeonMap` e
   `tests/dungeonData.test.js`); o HUD destaca o alvo da ordem de ataque, o
   inimigo engajado ou o vivo mais próximo.
+- **Recompensa de XP** (`xpReward`, valor provisório em `ENEMY_TYPES`): esqueleto
+  18, goblin 12, guarda 24, zumbi 26, lobo 16 e ogro 40; concedida uma única vez
+  na derrota confirmada, sem alterar atributos ou IA do inimigo.
 - **Animações**: spritesheets `<tipo>_{idle,walk,attack,death}.png` com quatro
   linhas (`SE, SW, NE, NW`) em `assets/characters/`. Os cinco novos tipos usam
   quadros 128×128 (metade dos quadros 256×256 dos pacotes), com 6/6/8/6
@@ -615,8 +643,9 @@ clique, sombra e barra de vida.
     −2% EVA), Espada solar (+10 ATK, −1% EVA) e Espada arcana (+12 ATK, +1%
     EVA). As armas pesadas trocam evasão por dano; a arcana é a mais forte.
 - **Inventário inicial** (`STARTER_EQUIPMENT`/`STARTER_BACKPACK`): o herói começa
-  com Armadura de couro, Sapatos, Anel de cobre e Clava de madeira equipados
-  (18 ATK, 6 DEF, 15% EVA, 15% ACC, 5% CRIT) e 18 itens na mochila — 9 peças de armadura variadas
+  no nível 1 com 50 PV e Armadura de couro, Sapatos, Anel de cobre e Clava de
+  madeira equipados (18 ATK, 14 DEF, 8% EVA, 15% ACC, 5% CRIT, 5 INT, 5 MDEF) e
+  18 itens na mochila — 9 peças de armadura variadas
   e as outras 9 armas do catálogo —, deixando 2 espaços livres. Os 39 itens
   restantes do catálogo ficam disponíveis para loot futuro.
 - **Modelo puro imutável** (`js/systems/inventory.js`): `createInventory`/
@@ -626,17 +655,65 @@ clique, sombra e barra de vida.
   livre ou `UNEQUIP_RESULT.FULL`), `computeEquipmentBonuses` e contadores.
   Nenhuma regra conhece Phaser, DOM ou cenas.
 - **Efeito nos atributos** (`js/systems/stats.js` → `withStatBonuses`): soma os
-  bônus ao ATK/DEF/EVA/ACC/CRIT base, preserva os PV atuais/máximos, mantém
-  ATK/DEF ≥ 0 e limita EVA e ACC a 0..100 e CRIT a 0..50. A cena recalcula
-  `heroStats` ao equipar/desequipar, de modo que combate e HUD refletem os
-  itens na hora; `computeEquipmentBonuses` aceita `acc`/`crit` em `bonuses`
-  quando presentes.
+  bônus ao ATK/DEF/EVA/ACC/CRIT/INT/MDEF base e também aceita bônus de PV
+  máximo (`maxHp`/`hp`), preserva os PV atuais limitados ao novo máximo, mantém
+  ATK/DEF/INT/MDEF ≥ 0 e limita EVA e ACC a 0..100 e CRIT a 0..50. A cena
+  recalcula `heroStats` ao equipar/desequipar, de modo que combate e HUD
+  refletem os itens na hora; `computeEquipmentBonuses` aceita
+  `maxHp`/`hp`/`acc`/`crit`/`int`/`mdef` em `bonuses` quando presentes (o
+  catálogo atual usa atk/def/eva; os demais campos ficam prontos para itens
+  futuros, sem criar itens novos).
 - **Controles**: tecla `I` ou botão **Inventário** abrem; `I`, `Esc`, botão
   **Fechar** ou clique no fundo escuro fecham. Enquanto aberto, o mundo fica
   pausado e os atalhos de jogo (clique, zoom, centralizar, cancelar ordem) são
   ignorados; a derrota fecha a tela e bloqueia nova abertura. Equipar/desequipar
   é por clique nos espaços; passar o mouse mostra nome e bônus no painel de
   detalhes.
+
+### Progressão, XP, níveis e INT/MDEF
+
+- **Tabela oficial** (`js/config/progressionConfig.js`): `HERO_LEVEL_TABLE` com
+  **99 níveis** (1..99) transcritos exatamente da tabela do herói de Secret of
+  Mana (`Level, Exp, HP, Str, Agl, Con, Int, Wis, Hit, Def, Eva, MDef`). O
+  mapeamento para o jogo é `Exp→xp`, `HP→maxHp`, `Str→atk`, `Agl→acc`, `Def→def`,
+  `Eva→eva`, `Int→int` e `MDef→mdef`; `Con`, `Wis` e `Hit` ficam preservados
+  como referência, sem efeito nas regras atuais. Os valores são exatos — não há
+  fórmulas, arredondamento ou interpolação. Valores de referência:
+  - nível 1: 0 XP, 50 PV, 15 ATK, 15 ACC, 13 DEF, 3 EVA, 5 INT, 5 MDEF;
+  - nível 10: 2049 XP, 137 PV, 22 ATK, 22 ACC, 22 DEF, 5 EVA, 10 INT, 12 MDEF;
+  - nível 20: 25115 XP, 234 PV, 31 ATK, 31 ACC, 31 DEF, 7 EVA, 14 INT, 19 MDEF;
+  - nível 50: 763494 XP, 524 PV, 56 ATK, 56 ACC, 56 DEF, 14 EVA, 28 INT, 40 MDEF;
+  - nível 99: 9999682 XP, 999 PV, 99 ATK, 99 ACC, 99 DEF, 24 EVA, 50 INT, 75 MDEF.
+- **CRIT independente**: não existe na tabela; permanece com base de 5%
+  (`HERO_BASE_CRIT`) acrescida apenas por equipamentos, com chance limitada a
+  0..50% e dano crítico `Math.round(danoBase × 1,5)`. `HERO_COMBAT_STATS` deriva
+  do nível 1 da tabela e mantém `crit: 5`.
+- **Regras de XP** (`js/systems/progression.js`): o herói começa no nível 1 com
+  0 XP; a XP é acumulada permanentemente (o nível é o maior limiar atingido na
+  tabela). Uma recompensa pode subir **vários níveis de uma vez**, preservando o
+  excedente; XP insuficiente não evolui; no nível 99 a XP continua acumulando,
+  mas não existe nível 100. `getXpProgress` fornece o preenchimento da barra e,
+  no nível máximo, sinaliza `isMaxLevel` sem inventar requisito seguinte.
+- **Evolução na cena** (`DungeonScene`): ao subir de nível, os atributos-base são
+  relidos da tabela, os bônus dos equipamentos são reaplicados do zero (sem
+  duplicar nem perder itens) e o HP atual recebe **apenas** o aumento positivo
+  do novo PV máximo, sem cura total (ex.: 30/50 → 39/59; o máximo inclui bônus
+  de itens). Um único aviso discreto (“NÍVEL N ALCANÇADO!”, com os atributos
+  aumentados e “Nível máximo” no 99) é exibido no topo central, sem bloquear
+  cliques nem pausar o jogo.
+- **Inimigos e XP**: cada tipo em `ENEMY_TYPES` tem `xpReward` inteiro positivo
+  (valores provisórios: esqueleto 18, goblin 12, guarda 24, zumbi 26, lobo 16,
+  ogro 40), sem alterar atributos ou IA. A XP só é concedida no ramo de derrota
+  confirmada do golpe do herói, com marcação `xpAwarded` por inimigo: inimigo
+  vivo não paga e um inimigo já derrotado não paga de novo. O toast de derrota
+  mostra “+N XP”.
+- **INT e MDEF**: crescem pela tabela, aceitam bônus de equipamentos e são
+  exibidos no HUD; ainda não têm efeito em combate físico ou mágico (não há
+  magias, mana ou dano mágico nesta etapa).
+- **HUD**: além dos vitais já existentes, o painel mostra nível, XP acumulada e
+  requisito seguinte (ou “NÍVEL MÁXIMO”), barra de XP e os atributos INT e MDEF.
+  O inventário continua abrindo/fechando e recalculando os atributos pelo nível
+  atual.
 
 ### Limitações e escopo
 
@@ -647,9 +724,12 @@ clique, sombra e barra de vida.
   nem esconde inimigos; evoluir para escuridão por células fica para depois.
 - O **portal** e a **grade de ferro** seguem apenas visuais.
 - O **inventário** tem catálogo, equipar/desequipar e bônus funcionais, mas
-  ainda não há loot/drops, uso de itens nem progressão (XP/níveis); todas as armas não
-  equipadas já vêm na mochila inicial para poderem ser testadas. Não há
-  narrativa nem outras cenas além de `BootScene` e `DungeonScene`.
+  ainda não há loot/drops nem uso de itens; todas as armas não equipadas já vêm
+  na mochila inicial para poderem ser testadas. A **progressão** cobre XP,
+  níveis 1–99 e INT/MDEF, mas não há escolha de bônus, distribuição de pontos,
+  classes, magias, mana, dano mágico, resistências, progressão de inimigos nem
+  save; INT/MDEF ainda não alteram o combate. Não há narrativa nem outras cenas
+  além de `BootScene` e `DungeonScene`.
 - A arte de tiles, objetos, esqueleto e efeitos é original e gerada por código
   em `tools/art/`; as spritesheets do herói (cavaleiro) foram fornecidas pelo
   usuário e normalizadas por `tools/import_hero.py`; os sprites dos cinco novos
@@ -672,9 +752,10 @@ js/
     assets.js               manifesto de texturas/spritesheets (inclui trilhos, Gridwright e taverna)
     animations.js           definições e registro das animações (herói/inimigos/props)
     cameraConfig.js         parâmetros de câmera, zoom e limites
-    combatConfig.js         atributos do herói, cooldowns e efeitos de combate
+    combatConfig.js         atributos do herói (nível 1 derivado da tabela), cooldowns e efeitos de combate
+    progressionConfig.js    tabela oficial de 99 níveis (XP/atributos exatos), MAX_LEVEL e MIN_XP
     dungeon1.js             mapa 25×19 + objetos + trilhos + tochas + lanternas + início + inimigos
-    enemyConfig.js          catálogo dos 6 tipos de inimigo (stats, visão, IA, frames, pick, sombra)
+    enemyConfig.js          catálogo dos 6 tipos de inimigo (stats, xpReward, visão, IA, frames, pick, sombra)
     gridConfig.js           dimensões do tile, origens e camadas de profundidade
     inventoryConfig.js      espaços de equipamento (10) e mochila (20)
     items.js                catálogo dos 60 itens (armaduras e armas), bônus e starter
@@ -689,7 +770,8 @@ js/
     pathfinder.js           A* em grade com heap binário e `findPathToAdjacent`
     movement.js             fila de passos, interpolação, avanço visual sem conclusão, conclusão adiada, cancelamento e `halt`
     navigator.js            orquestra clique → A* → movimento (células ocupadas)
-    stats.js                atributos imutáveis, dano e bônus de itens
+    stats.js                atributos imutáveis (inclui INT/MDEF), dano, bônus de itens e HP parcial na evolução
+    progression.js          XP acumulada, níveis 1–99, barra/próximo nível, deltas e premiação de derrota
     combat.js               resolução de ataques (acerto, dano, derrota)
     vision.js               cone, alcance e linha de visão
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
@@ -697,18 +779,18 @@ js/
     turns.js                fases do turno, turnos normais da IA (passo/ataque/espera) e decisões da ampulheta
     turnFlow.js             fluxo de fases com tempo remanescente e buffer de comandos durante `enemies`
     heroCombat.js           ordem de ataque/aproximação do herói
-    inventory.js            modelo imutável, equipar/desequipar, bônus e starter
+    inventory.js            modelo imutável, equipar/desequipar, bônus e starter (inclui campos futuros maxHp/int/mdef)
     sceneModel.js           listas de desenho (piso/decalque/trilho/parede/tocha/lanterna/prop), áreas de clique
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
     BootScene.js            carregamento e registro de animações
-    DungeonScene.js         cenário (decalque de água animado, trilhos/lanternas/props), IA, turnos e espera (ampulheta), fluxo de fases com excedente e comando guardado, interpolação contínua, combate, entrada, loop, campo de visão e HUD
+    DungeonScene.js         cenário (decalque de água animado, trilhos/lanternas/props), IA, progressão/level-up e XP por derrota, turnos e espera (ampulheta), fluxo de fases com excedente e comando guardado, interpolação contínua, combate, entrada, loop, campo de visão e HUD
   entities/
     Hero.js                 sprite, sombra, animações, ataque e derrota
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
-    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay e estado do botão-ampulheta
-tests/                      testes com node --test (240 testes)
+    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay, estado do botão-ampulheta, nível/XP/barra e aviso de evolução
+tests/                      testes com node --test (257 testes)
 assets/
   tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);

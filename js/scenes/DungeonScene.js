@@ -15,6 +15,7 @@ import { CAMERA_CONFIG } from "../config/cameraConfig.js";
 import { DEPTH_LAYERS, WALL_ORIGIN_Y } from "../config/gridConfig.js";
 import { MOVEMENT_CONFIG } from "../config/movementConfig.js";
 import { COMBAT_CONFIG, HERO_COMBAT_STATS } from "../config/combatConfig.js";
+import { MAX_LEVEL } from "../config/progressionConfig.js";
 import {
   AMBIENCE_CONFIG,
   CELL_OCCLUSION,
@@ -71,7 +72,18 @@ import {
   shouldApplyBufferedCommand,
 } from "../systems/turnFlow.js";
 import { resolveAttack } from "../systems/combat.js";
-import { createStats, withStatBonuses } from "../systems/stats.js";
+import {
+  carryHpOnMaxHpIncrease,
+  createStats,
+  withStatBonuses,
+} from "../systems/stats.js";
+import {
+  awardDefeatExperience,
+  createProgression,
+  getLevelEntry,
+  getLevelStatDeltas,
+  getXpProgress,
+} from "../systems/progression.js";
 import {
   EQUIP_RESULT,
   UNEQUIP_RESULT,
@@ -108,6 +120,8 @@ export class DungeonScene extends Phaser.Scene {
     this._wasMoving = false;
     this._unbindHud = null;
     this.heroStats = null;
+    /** Progressão imutável do herói: `{ level, xp }` (nível 1..99). */
+    this.progression = null;
     this.heroCombat = null;
     this.inventory = null;
     /** true enquanto a tela de inventário estiver aberta (mundo pausado). */
@@ -162,13 +176,12 @@ export class DungeonScene extends Phaser.Scene {
     this.hud?.closeInventory();
     this.hud?.setInventory(this.inventory);
     this.hud?.clearFloatingTexts();
+    this.hud?.clearLevelUp();
 
     // --- Modelos puros -----------------------------------------------------
     this.map = new DungeonMap(DUNGEON_ONE);
-    this.heroStats = withStatBonuses(
-      createStats(HERO_COMBAT_STATS),
-      computeEquipmentBonuses(this.inventory),
-    );
+    this.progression = createProgression();
+    this.heroStats = this._computeHeroStats(this.progression.level);
     this.movement = new HeroMovement({
       x: this.map.heroStart.x,
       y: this.map.heroStart.y,
@@ -601,7 +614,7 @@ export class DungeonScene extends Phaser.Scene {
   /**
    * Instancia a IA pura e a entidade visual de um inimigo declarado no mapa.
    * @param {object} data Registro de `map.enemies`.
-   * @returns {{id: string, type: string, definition: object, ai: EnemyAI, entity: Enemy, stats: object}}
+   * @returns {{id: string, type: string, definition: object, ai: EnemyAI, entity: Enemy, stats: object, xpAwarded: boolean}}
    * @private
    */
   _createEnemy(data) {
@@ -617,7 +630,15 @@ export class DungeonScene extends Phaser.Scene {
     });
     const stats = createStats(definition.stats);
     const entity = new Enemy(this, { ai, definition, stats });
-    return { id: data.id, type: data.type, definition, ai, entity, stats };
+    return {
+      id: data.id,
+      type: data.type,
+      definition,
+      ai,
+      entity,
+      stats,
+      xpAwarded: false,
+    };
   }
 
   /**
@@ -777,11 +798,16 @@ export class DungeonScene extends Phaser.Scene {
     if (result.defeated) {
       enemy.ai.kill();
       enemy.entity.playDeath(event.direction);
+      const award = this._awardEnemyXp(enemy);
+      const xpText = award?.awarded ? ` +${award.xpGained} XP.` : "";
       const criticalPrefix = result.critical ? "CRÍTICO! " : "";
-      this.hud?.setStatus(`${criticalPrefix}${enemy.definition.name} derrotado!`, {
-        tone: "good",
-        durationMs: 2400,
-      });
+      this.hud?.setStatus(
+        `${criticalPrefix}${enemy.definition.name} derrotado!${xpText}`,
+        {
+          tone: "good",
+          durationMs: award?.outcome?.levelsGained > 0 ? 3200 : 2400,
+        },
+      );
     } else {
       enemy.ai.onAttacked(this._heroTurnCell());
       const criticalPrefix = result.critical ? "CRÍTICO! " : "";
@@ -796,6 +822,96 @@ export class DungeonScene extends Phaser.Scene {
     // O ataque do herói abre um turno dos inimigos: cada um recebe sua ação
     // normal da IA (o alvo vivo pode revidar pelo ataque emitido em takeTurn).
     this._startWorldTurn({ attackTargetId: enemy.id });
+  }
+
+  /**
+   * Concede a XP do inimigo derrotado uma única vez, aplica a evolução de
+   * nível (atributos-base, equipamentos, HP parcial e feedback) e devolve o
+   * resultado puro. Inimigos vivos ou já premiados não recebem XP de novo.
+   * @param {object} enemy
+   * @returns {object | null}
+   * @private
+   */
+  _awardEnemyXp(enemy) {
+    if (!enemy || enemy.xpAwarded) return null;
+    const award = awardDefeatExperience(this.progression, enemy.definition, {
+      defeated: true,
+      alreadyAwarded: enemy.xpAwarded,
+    });
+    if (!award.awarded) return award;
+    enemy.xpAwarded = true;
+    this.progression = award.progression;
+    const outcome = award.outcome;
+    if (outcome.levelsGained > 0) {
+      this._applyLevelUp(outcome.previousLevel, outcome.level, outcome.levelsGained);
+    }
+    return award;
+  }
+
+  /**
+   * Aplica a evolução de nível: recalcula os atributos-base pela tabela,
+   * reaplica os bônus dos equipamentos (sem duplicar), acrescenta aos PV
+   * atuais apenas o aumento positivo do PV máximo (sem cura total) e dispara
+   * um único aviso discreto, mesmo quando vários níveis são ganhos de uma vez.
+   * @param {number} previousLevel
+   * @param {number} newLevel
+   * @param {number} levelsGained
+   * @private
+   */
+  _applyLevelUp(previousLevel, newLevel, levelsGained) {
+    const previousStats = this.heroStats;
+    const next = this._computeHeroStats(newLevel);
+    this.heroStats = carryHpOnMaxHpIncrease(previousStats, next);
+    this.hud?.showLevelUp({
+      previousLevel,
+      level: newLevel,
+      levelsGained,
+      gains: getLevelStatDeltas(previousLevel, newLevel),
+      isMaxLevel: newLevel >= MAX_LEVEL,
+    });
+  }
+
+  /**
+   * Monta os atributos-base do herói para um nível da tabela, mantendo CRIT
+   * independente da progressão (`HERO_COMBAT_STATS.crit`).
+   * @param {number} level Nível entre 1 e 99.
+   * @returns {Readonly<object>}
+   * @private
+   */
+  _buildHeroBaseStats(level) {
+    const entry = getLevelEntry(level);
+    return createStats({
+      maxHp: entry.maxHp,
+      atk: entry.atk,
+      def: entry.def,
+      eva: entry.eva,
+      acc: entry.acc,
+      int: entry.int,
+      mdef: entry.mdef,
+      crit: HERO_COMBAT_STATS.crit,
+    });
+  }
+
+  /**
+   * Calcula os atributos finais do herói para um nível e os bônus atuais dos
+   * equipamentos. Sem `currentHp`, os PV ficam cheios; com `currentHp`, os PV
+   * atuais são preservados e limitados ao novo máximo.
+   * @param {number} level
+   * @param {number} [currentHp]
+   * @returns {Readonly<object>}
+   * @private
+   */
+  _computeHeroStats(level, currentHp) {
+    const base = this._buildHeroBaseStats(level);
+    const bonused = withStatBonuses(
+      base,
+      computeEquipmentBonuses(this.inventory),
+    );
+    if (!Number.isFinite(currentHp)) {
+      return createStats({ ...bonused, hp: bonused.maxHp });
+    }
+    const hp = Math.max(0, Math.min(bonused.maxHp, currentHp));
+    return createStats({ ...bonused, hp });
   }
 
   /**
@@ -814,6 +930,7 @@ export class DungeonScene extends Phaser.Scene {
     this._hideCursor();
     this._setTargetMarker(null);
     this._resetRouteVisuals();
+    this.hud?.clearLevelUp();
     this._refreshHud(true);
     this.hud?.showDefeat();
     this.hud?.setStatus("Você foi derrotado. Pressione R para reiniciar.", {
@@ -2002,17 +2119,15 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
-   * Recalcula os atributos do herói (ATK/DEF/EVA/ACC/CRIT) a partir dos
-   * atributos-base e dos bônus dos itens equipados, preservando os PV atuais.
+   * Recalcula os atributos do herói a partir do nível atual e dos bônus dos
+   * itens equipados, preservando os PV atuais (limitados ao novo máximo). Os
+   * bônus são sempre recalculados do zero, sem duplicação.
    * @private
    */
   _recomputeHeroStats() {
-    const hp = this.heroStats?.hp ?? HERO_COMBAT_STATS.maxHp;
-    const base = createStats({ ...HERO_COMBAT_STATS, hp });
-    this.heroStats = withStatBonuses(
-      base,
-      computeEquipmentBonuses(this.inventory),
-    );
+    const level = this.progression?.level ?? 1;
+    const hp = this.heroStats?.hp;
+    this.heroStats = this._computeHeroStats(level, hp);
   }
 
   /**
@@ -2319,12 +2434,17 @@ export class DungeonScene extends Phaser.Scene {
       this.turnPhase,
       waitPending ? 1 : 0,
       waitDisabled ? 1 : 0,
+      this.progression?.level ?? 1,
+      this.progression?.xp ?? 0,
+      this.heroStats?.maxHp ?? 0,
       this.heroStats?.hp ?? 0,
       this.heroStats?.atk ?? 0,
       this.heroStats?.def ?? 0,
       this.heroStats?.acc ?? 0,
       this.heroStats?.eva ?? 0,
       this.heroStats?.crit ?? 0,
+      this.heroStats?.int ?? 0,
+      this.heroStats?.mdef ?? 0,
       enemySummary,
       visibleEnemyKey,
     ].join("|");
@@ -2345,6 +2465,7 @@ export class DungeonScene extends Phaser.Scene {
             : "—",
         );
         this.hud.setHeroVitals(this.heroStats);
+        this.hud.setProgression(getXpProgress(this.progression));
         const featured = this._featuredEnemy();
         if (featured) {
           this.hud.setEnemyStatus({
@@ -2422,6 +2543,7 @@ export class DungeonScene extends Phaser.Scene {
     this.heroCombat?.cancel();
     this.hud?.closeInventory();
     this.hud?.clearFloatingTexts();
+    this.hud?.clearLevelUp();
     this.hud?.hideDefeat();
   }
 }

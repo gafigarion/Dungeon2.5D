@@ -1,9 +1,10 @@
 /**
  * Catálogo de inimigos e parâmetros de IA/visão (dados separados da lógica).
  *
- * Cada tipo descreve atributos (PV, ATK, DEF, EVA, ACC e CRIT), velocidade,
- * campo de visão, comportamento de patrulha/perseguição em turnos, animações,
- * quadros por estado e dimensões visuais. Os sistemas puros (`stats.js`, `combat.js`, `vision.js`,
+ * Cada tipo descreve atributos (PV, ATK, DEF, EVA, ACC e CRIT), recompensa de
+ * XP (`xpReward`, valores provisórios), velocidade, campo de visão,
+ * comportamento de patrulha/perseguição em turnos, animações, quadros por
+ * estado e dimensões visuais. Os sistemas puros (`stats.js`, `progression.js`, `combat.js`, `vision.js`,
  * `enemyAI.js`, `turns.js`) recebem estes dados por injeção, sem conhecer
  * Phaser nem DOM.
  *
@@ -62,6 +63,7 @@ function defineEnemyType({
   id,
   name,
   stats,
+  xpReward,
   tileDurationSeconds,
   vision,
   ai = {},
@@ -75,10 +77,14 @@ function defineEnemyType({
   frameHeight = 128,
   originY,
 }) {
+  if (!Number.isInteger(xpReward) || xpReward <= 0) {
+    throw new RangeError(`xpReward inválido para o inimigo "${id}": use um inteiro positivo.`);
+  }
   return Object.freeze({
     id,
     name,
     stats: Object.freeze({ ...stats }),
+    xpReward,
     tileDurationSeconds,
     vision: Object.freeze({ ...vision }),
     ai: Object.freeze({ ...AI_DEFAULTS, ...ai }),
@@ -102,6 +108,8 @@ export const ENEMY_TYPES = Object.freeze({
     name: 'Esqueleto',
     /** 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC, 3% CRIT. */
     stats: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
+    /** Recompensa provisória de XP ao ser derrotado. */
+    xpReward: 18,
     /** Duração visual de cada passo (mais lento que o herói: 0.36 s). */
     tileDurationSeconds: 0.36,
     /** Campo de visão em células lógicas (cone + alcance + linha de visão). */
@@ -128,6 +136,8 @@ export const ENEMY_TYPES = Object.freeze({
     name: 'Goblin Batedor',
     /** Pequeno, rápido e frágil; ágil e preciso (12% ACC, 8% CRIT). */
     stats: { maxHp: 35, atk: 8, def: 2, eva: 15, acc: 12, crit: 8 },
+    /** Recompensa provisória de XP ao ser derrotado. */
+    xpReward: 12,
     tileDurationSeconds: 0.26,
     vision: { range: 7, fovDegrees: 130 },
     ai: { patrolPauseTurns: 0, memoryTurns: 3 },
@@ -142,6 +152,8 @@ export const ENEMY_TYPES = Object.freeze({
     name: 'Guarda Esqueleto',
     /** Versão mais resistente do esqueleto, disciplinada (12% ACC, 4% CRIT). */
     stats: { maxHp: 75, atk: 12, def: 5, eva: 5, acc: 12, crit: 4 },
+    /** Recompensa provisória de XP ao ser derrotado. */
+    xpReward: 24,
     tileDurationSeconds: 0.4,
     vision: { range: 8, fovDegrees: 120 },
     ai: { memoryTurns: 4 },
@@ -162,6 +174,8 @@ export const ENEMY_TYPES = Object.freeze({
     name: 'Zumbi Errante',
     /** Lento, resistente e desajeitado (6% ACC, 1% CRIT); enxerga menos e demora a desistir. */
     stats: { maxHp: 80, atk: 11, def: 4, eva: 0, acc: 6, crit: 1 },
+    /** Recompensa provisória de XP ao ser derrotado. */
+    xpReward: 26,
     tileDurationSeconds: 0.48,
     vision: { range: 6, fovDegrees: 100 },
     ai: { patrolPauseTurns: 2, searchPauseTurns: 2, memoryTurns: 5 },
@@ -183,6 +197,8 @@ export const ENEMY_TYPES = Object.freeze({
     name: 'Lobo Corrompido',
     /** Muito rápido, preciso e de visão ampla (15% ACC, 10% CRIT); frágil em troca. */
     stats: { maxHp: 50, atk: 12, def: 2, eva: 20, acc: 15, crit: 10 },
+    /** Recompensa provisória de XP ao ser derrotado. */
+    xpReward: 16,
     tileDurationSeconds: 0.24,
     vision: { range: 9, fovDegrees: 140 },
     ai: { patrolPauseTurns: 0, memoryTurns: 5 },
@@ -204,6 +220,8 @@ export const ENEMY_TYPES = Object.freeze({
     name: 'Ogro Pele-de-Pedra',
     /** Grande e lento: muita vida, ataque alto e defesa sólida (8% ACC, 6% CRIT). */
     stats: { maxHp: 110, atk: 15, def: 6, eva: 0, acc: 8, crit: 6 },
+    /** Recompensa provisória de XP ao ser derrotado. */
+    xpReward: 40,
     tileDurationSeconds: 0.55,
     vision: { range: 7, fovDegrees: 110 },
     ai: { patrolPauseTurns: 2, memoryTurns: 5 },

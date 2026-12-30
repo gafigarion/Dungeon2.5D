@@ -53,15 +53,19 @@ const INVENTORY_HINT =
 
 /**
  * Formata os bônus de um item para exibição (ex.: "ATK +1 · DEF +2 · ACC +5%
- * · EVA −3% · CRIT +2%"). Bônus zerados são omitidos; sem bônus retorna
- * "Sem bônus".
+ * · EVA −3% · CRIT +2%", ou ainda PV/INT/MDEF em itens futuros). Bônus
+ * zerados são omitidos; sem bônus retorna "Sem bônus".
  *
  * @param {{
+ *   maxHp?: number,
+ *   hp?: number,
  *   atk?: number,
  *   def?: number,
  *   eva?: number,
  *   acc?: number,
  *   crit?: number,
+ *   int?: number,
+ *   mdef?: number,
  * } | null | undefined} bonuses
  * @returns {string}
  */
@@ -72,6 +76,10 @@ export function formatItemBonuses(bonuses) {
     const sign = value > 0 ? '+' : '−';
     return `${sign}${Math.abs(value)}${suffix}`;
   };
+  const bonusMaxHp =
+    (Number.isFinite(bonuses.maxHp) ? bonuses.maxHp : 0) +
+    (Number.isFinite(bonuses.hp) ? bonuses.hp : 0);
+  if (bonusMaxHp !== 0) parts.push(`PV ${format(bonusMaxHp)}`);
   if (Number.isFinite(bonuses.atk) && bonuses.atk !== 0) parts.push(`ATK ${format(bonuses.atk)}`);
   if (Number.isFinite(bonuses.def) && bonuses.def !== 0) parts.push(`DEF ${format(bonuses.def)}`);
   if (Number.isFinite(bonuses.acc) && bonuses.acc !== 0) {
@@ -83,7 +91,89 @@ export function formatItemBonuses(bonuses) {
   if (Number.isFinite(bonuses.crit) && bonuses.crit !== 0) {
     parts.push(`CRIT ${format(bonuses.crit, '%')}`);
   }
+  if (Number.isFinite(bonuses.int) && bonuses.int !== 0) {
+    parts.push(`INT ${format(bonuses.int)}`);
+  }
+  if (Number.isFinite(bonuses.mdef) && bonuses.mdef !== 0) {
+    parts.push(`MDEF ${format(bonuses.mdef)}`);
+  }
   return parts.length > 0 ? parts.join(' · ') : 'Sem bônus';
+}
+
+/** Rótulos curtos dos atributos exibidos no feedback de evolução. */
+const LEVEL_STAT_LABELS = Object.freeze({
+  maxHp: 'PV',
+  atk: 'ATK',
+  def: 'DEF',
+  acc: 'ACC',
+  eva: 'EVA',
+  int: 'INT',
+  mdef: 'MDEF',
+});
+
+/**
+ * Texto do feedback discreto de evolução de nível. Vários níveis ganhos de
+ * uma vez continuam gerando um único aviso, com o nível final e a quantidade
+ * de níveis.
+ *
+ * @param {{
+ *   previousLevel?: number,
+ *   level: number,
+ *   levelsGained?: number,
+ *   gains?: Record<string, number> | null,
+ *   isMaxLevel?: boolean,
+ * }} info
+ * @returns {{ title: string, detail: string } | null}
+ */
+export function describeLevelUp({
+  previousLevel,
+  level,
+  levelsGained,
+  gains = null,
+  isMaxLevel = false,
+} = {}) {
+  if (!Number.isInteger(level) || level < 1) return null;
+  const from = Number.isInteger(previousLevel) ? previousLevel : level - 1;
+  const count =
+    Number.isInteger(levelsGained) && levelsGained > 0
+      ? levelsGained
+      : Math.max(1, level - from);
+  const title =
+    count > 1
+      ? `NÍVEL ${level} ALCANÇADO! (+${count} níveis)`
+      : `NÍVEL ${level} ALCANÇADO!`;
+  const gainParts = [];
+  if (gains && typeof gains === 'object') {
+    for (const [field, label] of Object.entries(LEVEL_STAT_LABELS)) {
+      const value = gains[field];
+      if (!Number.isFinite(value) || value <= 0) continue;
+      gainParts.push(`${label} +${value}`);
+    }
+  }
+  const gainText = gainParts.join(' · ');
+  const maxText = isMaxLevel ? 'Nível máximo' : '';
+  const detail = [maxText, gainText].filter(Boolean).join(' · ');
+  return { title, detail };
+}
+
+/**
+ * Texto de XP/nível exibido no painel do herói. No nível máximo não há
+ * requisito seguinte: mostra a XP acumulada e o indicador de nível máximo.
+ *
+ * @param {{
+ *   level?: number,
+ *   xp?: number,
+ *   xpForNext?: number | null,
+ *   isMaxLevel?: boolean,
+ * } | null | undefined} progress
+ * @returns {string}
+ */
+export function formatProgressionText(progress) {
+  if (!progress || typeof progress !== 'object') return 'XP 0/0';
+  const xp = Number.isFinite(progress.xp) ? progress.xp : 0;
+  if (progress.isMaxLevel) return `XP ${xp} · NÍVEL MÁXIMO`;
+  const next = Number.isFinite(progress.xpForNext) ? progress.xpForNext : 0;
+  return `XP ${xp}/${next}`;
 }
 
 /**
@@ -187,6 +277,16 @@ export class Hud {
       heroAcc: doc.getElementById('hud-hero-acc'),
       heroEva: doc.getElementById('hud-hero-eva'),
       heroCrit: doc.getElementById('hud-hero-crit'),
+      heroInt: doc.getElementById('hud-hero-int'),
+      heroMdef: doc.getElementById('hud-hero-mdef'),
+      progression: doc.querySelector('#hud .hud-progression'),
+      heroLevel: doc.getElementById('hud-hero-level'),
+      heroXpText: doc.getElementById('hud-hero-xp'),
+      heroXpBar: doc.getElementById('hud-hero-xp-bar'),
+      heroXpFill: doc.getElementById('hud-hero-xp-fill'),
+      levelUp: doc.getElementById('hud-levelup'),
+      levelUpTitle: doc.getElementById('hud-levelup-title'),
+      levelUpDetail: doc.getElementById('hud-levelup-detail'),
       enemyPanel: doc.getElementById('hud-enemy-panel'),
       enemyName: doc.getElementById('hud-enemy-name'),
       enemyState: doc.getElementById('hud-enemy-state'),
@@ -206,6 +306,7 @@ export class Hud {
       buttons: Array.from(doc.querySelectorAll('#hud [data-action]')),
     };
     this._toastTimer = null;
+    this._levelUpTimer = null;
     this._floaterTimers = new Set();
     this._inventory = null;
   }
@@ -388,7 +489,7 @@ export class Hud {
 
   /**
    * Atualiza o painel de vitais do herói (PV e atributos, incluindo ACC e
-   * CRIT em percentual).
+   * CRIT em percentual, além de INT e MDEF).
    *
    * @param {{
    *   maxHp: number,
@@ -398,6 +499,8 @@ export class Hud {
    *   eva: number,
    *   acc?: number,
    *   crit?: number,
+   *   int?: number,
+   *   mdef?: number,
    * }} stats
    */
   setHeroVitals(stats) {
@@ -417,6 +520,88 @@ export class Hud {
     if (this.el.heroAcc) this.el.heroAcc.textContent = `${stats.acc ?? 0}%`;
     if (this.el.heroEva) this.el.heroEva.textContent = `${stats.eva}%`;
     if (this.el.heroCrit) this.el.heroCrit.textContent = `${stats.crit ?? 0}%`;
+    if (this.el.heroInt) this.el.heroInt.textContent = String(stats.int ?? 0);
+    if (this.el.heroMdef) this.el.heroMdef.textContent = String(stats.mdef ?? 0);
+  }
+
+  /**
+   * Atualiza nível, XP acumulada e barra de XP a partir do resultado puro de
+   * `getXpProgress`. No nível máximo a barra fica cheia e o texto indica
+   * "NÍVEL MÁXIMO", sem próximo requisito.
+   *
+   * @param {{
+   *   level: number,
+   *   xp: number,
+   *   xpInLevel?: number,
+   *   xpSpan?: number,
+   *   xpForNext?: number | null,
+   *   fraction?: number,
+   *   isMaxLevel?: boolean,
+   * } | null} progress
+   */
+  setProgression(progress) {
+    if (!progress) return;
+    const isMaxLevel = Boolean(progress.isMaxLevel);
+    const fraction = Number.isFinite(progress.fraction)
+      ? Math.max(0, Math.min(1, progress.fraction))
+      : 0;
+    if (this.el.heroLevel) this.el.heroLevel.textContent = String(progress.level);
+    if (this.el.heroXpText) this.el.heroXpText.textContent = formatProgressionText(progress);
+    if (this.el.heroXpFill) {
+      this.el.heroXpFill.style.width = `${(fraction * 100).toFixed(1)}%`;
+    }
+    if (this.el.heroXpBar) {
+      const max = isMaxLevel
+        ? 100
+        : Math.max(0, Number.isFinite(progress.xpSpan) ? progress.xpSpan : 0);
+      const now = isMaxLevel
+        ? 100
+        : Math.max(0, Number.isFinite(progress.xpInLevel) ? progress.xpInLevel : 0);
+      this.el.heroXpBar.setAttribute('aria-valuemax', String(max));
+      this.el.heroXpBar.setAttribute('aria-valuenow', String(now));
+    }
+    if (this.el.progression) {
+      this.el.progression.dataset.maxLevel = isMaxLevel ? 'true' : 'false';
+    }
+  }
+
+  /**
+   * Exibe o aviso discreto de evolução de nível (não bloqueia cliques nem
+   * pausa o jogo) e o oculta automaticamente após `durationMs`.
+   *
+   * @param {{
+   *   previousLevel?: number,
+   *   level: number,
+   *   levelsGained?: number,
+   *   gains?: Record<string, number> | null,
+   *   isMaxLevel?: boolean,
+   * }} info
+   * @param {{durationMs?: number}} [options]
+   */
+  showLevelUp(info, { durationMs = 3200 } = {}) {
+    const banner = this.el.levelUp;
+    if (!banner) return;
+    const description = describeLevelUp(info);
+    if (!description) return;
+    if (this.el.levelUpTitle) this.el.levelUpTitle.textContent = description.title;
+    if (this.el.levelUpDetail) this.el.levelUpDetail.textContent = description.detail;
+    banner.hidden = false;
+    if (this._levelUpTimer) clearTimeout(this._levelUpTimer);
+    const duration = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 3200;
+    this._levelUpTimer = setTimeout(() => {
+      this._levelUpTimer = null;
+      const node = this.el.levelUp;
+      if (node) node.hidden = true;
+    }, duration);
+  }
+
+  /** Oculta e limpa o aviso de evolução de nível. */
+  clearLevelUp() {
+    if (this._levelUpTimer) clearTimeout(this._levelUpTimer);
+    this._levelUpTimer = null;
+    if (this.el.levelUp) this.el.levelUp.hidden = true;
+    if (this.el.levelUpTitle) this.el.levelUpTitle.textContent = '';
+    if (this.el.levelUpDetail) this.el.levelUpDetail.textContent = '';
   }
 
   /**
@@ -821,6 +1006,7 @@ export class Hud {
   destroy() {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = null;
+    this.clearLevelUp();
     this.clearFloatingTexts();
   }
 }

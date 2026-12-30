@@ -358,30 +358,48 @@ export function unequipSlot(inventory, slotId) {
 
 /**
  * Soma os bônus de todos os itens equipados. Itens sem `bonuses` contam como
- * zero; campos ausentes ou não finitos também são ignorados. Os campos `acc`
- * e `crit` são opcionais no catálogo e entram na soma quando presentes.
+ * zero; campos ausentes ou não finitos também são ignorados. Os campos `acc`,
+ * `crit`, `maxHp` (com alias `hp`), `int` e `mdef` são opcionais no catálogo e
+ * entram na soma quando presentes; o catálogo atual não usa os três últimos,
+ * mas o modelo já os preserva para itens futuros.
  *
  * @param {object} inventory
- * @returns {Readonly<{atk: number, def: number, eva: number, acc: number, crit: number}>}
+ * @returns {Readonly<{
+ *   maxHp: number,
+ *   atk: number,
+ *   def: number,
+ *   eva: number,
+ *   acc: number,
+ *   crit: number,
+ *   int: number,
+ *   mdef: number,
+ * }>}
  */
 export function computeEquipmentBonuses(inventory) {
   assertInventory(inventory);
+  let maxHp = 0;
   let atk = 0;
   let def = 0;
   let eva = 0;
   let acc = 0;
   let crit = 0;
+  let int = 0;
+  let mdef = 0;
   for (const slotId of EQUIPMENT_SLOT_IDS) {
     const item = inventory.equipment[slotId];
     const itemBonuses = item?.bonuses;
     if (!itemBonuses || typeof itemBonuses !== 'object') continue;
+    if (Number.isFinite(itemBonuses.maxHp)) maxHp += itemBonuses.maxHp;
+    if (Number.isFinite(itemBonuses.hp)) maxHp += itemBonuses.hp;
     if (Number.isFinite(itemBonuses.atk)) atk += itemBonuses.atk;
     if (Number.isFinite(itemBonuses.def)) def += itemBonuses.def;
     if (Number.isFinite(itemBonuses.eva)) eva += itemBonuses.eva;
     if (Number.isFinite(itemBonuses.acc)) acc += itemBonuses.acc;
     if (Number.isFinite(itemBonuses.crit)) crit += itemBonuses.crit;
+    if (Number.isFinite(itemBonuses.int)) int += itemBonuses.int;
+    if (Number.isFinite(itemBonuses.mdef)) mdef += itemBonuses.mdef;
   }
-  return Object.freeze({ atk, def, eva, acc, crit });
+  return Object.freeze({ maxHp, atk, def, eva, acc, crit, int, mdef });
 }
 
 /**

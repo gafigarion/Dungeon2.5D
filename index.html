@@ -34,12 +34,29 @@
                 role="progressbar"
                 aria-label="Pontos de vida do herói"
                 aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow="100"
+                aria-valuemax="50"
+                aria-valuenow="50"
               >
                 <div id="hud-hero-hp-fill" class="hud-bar-fill"></div>
               </div>
-              <span id="hud-hero-hp" class="hud-hp-text">100/100</span>
+              <span id="hud-hero-hp" class="hud-hp-text">50/50</span>
+            </div>
+            <div class="hud-progression" aria-label="Nível e experiência">
+              <div class="hud-level-row">
+                <span class="hud-level-badge">Nível <strong id="hud-hero-level">1</strong></span>
+                <span id="hud-hero-xp" class="hud-xp-text">XP 0/16</span>
+              </div>
+              <div
+                id="hud-hero-xp-bar"
+                class="hud-bar hud-bar--xp"
+                role="progressbar"
+                aria-label="Experiência do herói"
+                aria-valuemin="0"
+                aria-valuemax="16"
+                aria-valuenow="0"
+              >
+                <div id="hud-hero-xp-fill" class="hud-bar-fill hud-bar-fill--xp"></div>
+              </div>
             </div>
             <dl class="hud-attrs" aria-label="Atributos do herói">
               <div class="hud-attr">
@@ -48,7 +65,7 @@
               </div>
               <div class="hud-attr">
                 <dt>DEF</dt>
-                <dd id="hud-hero-def">5</dd>
+                <dd id="hud-hero-def">13</dd>
               </div>
               <div class="hud-attr">
                 <dt>ACC</dt>
@@ -56,11 +73,19 @@
               </div>
               <div class="hud-attr">
                 <dt>EVA</dt>
-                <dd id="hud-hero-eva">10%</dd>
+                <dd id="hud-hero-eva">3%</dd>
               </div>
               <div class="hud-attr">
                 <dt>CRIT</dt>
                 <dd id="hud-hero-crit">5%</dd>
+              </div>
+              <div class="hud-attr">
+                <dt>INT</dt>
+                <dd id="hud-hero-int">5</dd>
+              </div>
+              <div class="hud-attr">
+                <dt>MDEF</dt>
+                <dd id="hud-hero-mdef">5</dd>
               </div>
             </dl>
           </div>
@@ -153,6 +178,10 @@
           <span id="hud-hover-cell" class="hud-hover-cell"></span>
         </section>
 
+        <div id="hud-levelup" class="hud-levelup" role="status" aria-live="polite" hidden>
+          <strong id="hud-levelup-title" class="hud-levelup-title"></strong>
+          <span id="hud-levelup-detail" class="hud-levelup-detail"></span>
+        </div>
         <div id="hud-toast" class="hud-toast" role="status" data-tone="info"></div>
         <div id="hud-floaters" class="hud-floaters" aria-hidden="true"></div>
 
