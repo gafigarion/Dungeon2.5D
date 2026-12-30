@@ -38,18 +38,20 @@ export const PORTAL_LAYOUT = Object.freeze({
   pulseMinAlpha: 0.32,
 });
 
-export const WALL_PICK_BOX = Object.freeze({
-  halfWidth: 30,
-  top: 64,
-  bottom: 6,
-});
-
 /**
- * Fração do losango (em coordenadas fracionárias, 0..0.5) em torno do centro
- * de um piso livre que sempre conta como clique no piso, mesmo que uma parede
- * alta desenhada à frente se projete sobre essa região da tela.
+ * Silhueta de clique da parede em coordenadas relativas ao centro da célula
+ * (imagem 64x88 com origem vertical 72/88). O hexágono acompanha o topo e a
+ * base em losango da arte: os cantos transparentes do retângulo da imagem não
+ * capturam cliques de pisos vizinhos.
  */
-export const FLOOR_CLICK_CENTER_RADIUS = 0.36;
+export const WALL_PICK_POLYGON = Object.freeze([
+  Object.freeze({ x: 0, y: -72 }),
+  Object.freeze({ x: 32, y: -56 }),
+  Object.freeze({ x: 32, y: 1 }),
+  Object.freeze({ x: 0, y: 16 }),
+  Object.freeze({ x: -32, y: 1 }),
+  Object.freeze({ x: -32, y: -56 }),
+]);
 
 // Sombra dos nossos objetos
 export const PROP_SHADOWS = Object.freeze({

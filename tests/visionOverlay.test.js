@@ -87,3 +87,46 @@ test('respeita configuração personalizada e limita raios/opacidades', () => {
   assert.equal(layout.maxOpacity, 0);
   assert.equal(layout.screenY, 25);
 });
+
+test('câmera deslocada e zoom preservam a proporção entre mundo e tela', () => {
+  const heroWorldX = -96;
+  const heroWorldY = 144;
+  const a = computeVisionOverlayLayout({
+    heroWorldX,
+    heroWorldY,
+    viewX: -160,
+    viewY: 40,
+    zoom: 1,
+  });
+  const b = computeVisionOverlayLayout({
+    heroWorldX,
+    heroWorldY,
+    viewX: -60,
+    viewY: 90,
+    zoom: 2,
+  });
+  assert.equal(a.screenX, (heroWorldX + 160) * 1);
+  assert.equal(b.screenX, (heroWorldX + 60) * 2);
+  assert.equal(b.outerRadiusPx, a.outerRadiusPx * 2);
+
+  // Deslocar a câmera em (dx, dy) move o herói na tela por (-dx, -dy) * zoom.
+  const panDx = 100;
+  const panDy = 50;
+  const panned = computeVisionOverlayLayout({
+    heroWorldX,
+    heroWorldY,
+    viewX: -160 + panDx,
+    viewY: 40 + panDy,
+    zoom: 1,
+  });
+  assert.equal(panned.screenX, a.screenX - panDx);
+  assert.equal(panned.screenY, a.screenY - panDy);
+
+  // Inverso da câmera (tela → mundo) recupera o ponto do mundo do herói.
+  const screenToWorld = (layout, viewX, viewY, zoom) => ({
+    x: layout.screenX / zoom + viewX,
+    y: layout.screenY / zoom + viewY - HERO_FIELD_OF_VIEW.focusOffsetY,
+  });
+  assert.deepEqual(screenToWorld(b, -60, 90, 2), { x: heroWorldX, y: heroWorldY });
+  assert.deepEqual(screenToWorld(panned, -60, 90, 1), { x: heroWorldX, y: heroWorldY });
+});

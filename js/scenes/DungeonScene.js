@@ -1477,6 +1477,28 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   /**
+   * Células de paredes que estão sendo desenhadas translúcidas para revelar o
+   * herói. Elas continuam bloqueando a própria célula, mas o clique pode
+   * atravessá-las até o piso visível atrás (como o jogador enxerga na tela).
+   *
+   * @returns {Set<string>} Chaves `"x,y"` das paredes translúcidas.
+   * @private
+   */
+  _translucentWallCells() {
+    const cells = new Set();
+    if (!this.wallOccluders?.length) return cells;
+    for (const entry of this.wallOccluders) {
+      if (
+        entry.visibility === CELL_VISIBILITY.VISIBLE &&
+        entry.alpha <= 0.5
+      ) {
+        cells.add(`${entry.tileX},${entry.tileY}`);
+      }
+    }
+    return cells;
+  }
+
+  /**
    * @param {{left: number, right: number, top: number, bottom: number}} a
    * @param {{left: number, right: number, top: number, bottom: number}} b
    * @returns {boolean}
@@ -1563,6 +1585,7 @@ export class DungeonScene extends Phaser.Scene {
       world.y,
       this.pickables,
       this._buildEnemyPickables(),
+      { translucentWalls: this._translucentWallCells() },
     );
     const target = applyVisibilityToTarget(rawTarget, this.vision);
 
@@ -1605,6 +1628,15 @@ export class DungeonScene extends Phaser.Scene {
       this.hud?.setStatus("Fora do mapa — escolha um piso livre.", {
         tone: "warn",
       });
+      return;
+    }
+    if (target.hidden) {
+      // Piso ainda não revelado pela visão restrita: não vira destino.
+      this._showBlockedMarker(target.cell.x, target.cell.y);
+      this.hud?.setStatus(
+        `Escuridão em ${formatCell(target.cell)} — não é possível seguir.`,
+        { tone: "warn" },
+      );
       return;
     }
 
@@ -1820,6 +1852,7 @@ export class DungeonScene extends Phaser.Scene {
       world.y,
       this.pickables,
       this._buildEnemyPickables(),
+      { translucentWalls: this._translucentWallCells() },
     );
     const target = applyVisibilityToTarget(rawTarget, this.vision);
     if (target.kind === "outside") {

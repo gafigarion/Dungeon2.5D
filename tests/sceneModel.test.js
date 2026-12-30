@@ -19,6 +19,12 @@ import {
   wallTextureFor,
 } from '../js/systems/sceneModel.js';
 import { ENEMY_TYPES } from '../js/config/enemyConfig.js';
+import {
+  CELL_VISIBILITY,
+  RoomVision,
+  UNSEEN_LABEL,
+  applyVisibilityToTarget,
+} from '../js/systems/roomVisibility.js';
 
 const map = new DungeonMap(DUNGEON_ONE);
 
@@ -173,7 +179,9 @@ test('áreas de clique: paredes e objetos são detectados e ordenados da frente 
   const gateCenter = gridToWorld(16, 5);
   assert.equal(findPickableAt(gateCenter.x, gateCenter.y - 20, pickables).label, 'Grade de ferro');
   const portalCenter = gridToWorld(3, 5);
-  assert.equal(findPickableAt(portalCenter.x, portalCenter.y - 20, pickables).label, 'Portal antigo');
+  // A parede vizinha (4,5) cobre a metade direita do portal; mira na parte
+  // esquerda visível do portal para não testar o encontro exato das silhuetas.
+  assert.equal(findPickableAt(portalCenter.x - 8, portalCenter.y - 20, pickables).label, 'Portal antigo');
 
   // Barril em (2,13).
   const barrelCenter = gridToWorld(2, 13);
@@ -182,23 +190,49 @@ test('áreas de clique: paredes e objetos são detectados e ordenados da frente 
   assert.equal(barrel.label, 'Barril');
   assert.equal(barrel.objectId, 'barrel-0');
 
-  // Mesa em (10,8): área de clique retangular cobre o tampo.
+  // Mesa em (10,8): a silhueta poligonal cobre o tampo e não captura o piso ao lado.
   const tableAnchor = gridToWorld(10, 8);
   const table = findPickableAt(tableAnchor.x + 20, tableAnchor.y + 5, pickables);
   assert.equal(table.kind, 'prop');
   assert.equal(table.label, 'Mesa');
   assert.equal(pickableContains(table, tableAnchor.x + 600, tableAnchor.y), false);
 
-  // Centro de todo piso livre resolve como piso, mesmo com paredes altas à frente.
+  // Pisos visíveis resolvem como piso no próprio centro.
+  for (const [x, y] of [[4, 15], [5, 16], [1, 18]]) {
+    const center = gridToWorld(x, y);
+    const target = resolvePointerTarget(map, center.x, center.y, pickables);
+    assert.equal(target.kind, 'floor', `piso visível (${x}, ${y})`);
+    assert.deepEqual(target.cell, { x, y });
+    assert.equal(target.label, 'Piso livre');
+  }
+
+  // Pisos totalmente cobertos pela projeção de paredes à frente não têm um
+  // centro privilegiado: o clique aponta para o elemento visível (paredes).
+  for (const [x, y] of [[11, 4], [6, 9], [15, 7]]) {
+    const center = gridToWorld(x, y);
+    const target = resolvePointerTarget(map, center.x, center.y, pickables);
+    assert.equal(target.kind, 'blocked', `piso coberto (${x}, ${y})`);
+    assert.equal(target.pickable?.kind, 'wall');
+    assert.equal(target.label, 'Parede de pedra');
+  }
+
+  // Em qualquer ponto de um piso livre, o alvo de piso é sempre a célula sob
+  // o ponteiro (nunca uma célula vizinha); o resto é capturado por um pickable.
   for (const tile of map.tiles) {
     if (!map.isWalkable(tile.x, tile.y)) continue;
     const center = gridToWorld(tile.x, tile.y);
-    const target = resolvePointerTarget(map, center.x, center.y, pickables);
-    assert.equal(target.kind, 'floor', `piso (${tile.x}, ${tile.y})`);
-    assert.deepEqual(target.cell, { x: tile.x, y: tile.y });
+    for (const [dx, dy] of [[0, 0], [20, 0], [-20, 0], [0, 10], [0, -10]]) {
+      const target = resolvePointerTarget(map, center.x + dx, center.y + dy, pickables);
+      if (target.kind === 'floor') {
+        assert.deepEqual(target.cell, { x: tile.x, y: tile.y }, `piso (${tile.x}, ${tile.y}) em ${dx},${dy}`);
+      } else {
+        assert.equal(target.kind, 'blocked', `piso (${tile.x}, ${tile.y}) em ${dx},${dy}`);
+        assert.ok(target.pickable, `bloqueado sem pickable em (${tile.x}, ${tile.y})`);
+      }
+    }
   }
 
-  // Paredes e objetos bloqueiam o clique fora da região central de um piso livre.
+  // Paredes e objetos bloqueiam o clique sobre a própria silhueta.
   const blockedWall = resolvePointerTarget(map, 0, -58, pickables);
   assert.equal(blockedWall.kind, 'blocked');
   assert.equal(blockedWall.label, 'Parede de pedra');
@@ -211,6 +245,108 @@ test('áreas de clique: paredes e objetos são detectados e ordenados da frente 
   const outside = resolvePointerTarget(map, 5000, 5000, pickables);
   assert.equal(outside.kind, 'outside');
   assert.equal(outside.label, 'Fora do mapa');
+
+  const outsideNegative = resolvePointerTarget(map, -5000, -5000, pickables);
+  assert.equal(outsideNegative.kind, 'outside');
+  assert.equal(outsideNegative.label, 'Fora do mapa');
+});
+
+test('piso livre visível vence mesmo ao lado de parede, barril e mesa', () => {
+  const pickables = sortPickablesByDepth(buildPickables(map));
+
+  // Piso (1,2) parcialmente coberto pela parede (3,4): a parte visível no
+  // canto superior continua sendo piso; o restante aponta para a parede.
+  const nearWall = gridToWorld(1, 2);
+  const visibleCorner = resolvePointerTarget(map, nearWall.x + 8, nearWall.y - 6, pickables);
+  assert.equal(visibleCorner.kind, 'floor');
+  assert.deepEqual(visibleCorner.cell, { x: 1, y: 2 });
+  const coveredWall = resolvePointerTarget(map, nearWall.x, nearWall.y, pickables);
+  assert.equal(coveredWall.kind, 'blocked');
+  assert.equal(coveredWall.label, 'Parede de pedra');
+
+  // Piso (1,1) visível ao lado da parede (0,1) não é roubado por ela.
+  const nearWallCorner = gridToWorld(1, 1);
+  const besideWall = resolvePointerTarget(map, nearWallCorner.x, nearWallCorner.y, pickables);
+  assert.equal(besideWall.kind, 'floor');
+  assert.deepEqual(besideWall.cell, { x: 1, y: 1 });
+
+  // Barril em (2,13): sobre ele é barril; o piso vizinho (1,13) continua piso.
+  const barrelCenter = gridToWorld(2, 13);
+  const onBarrel = resolvePointerTarget(map, barrelCenter.x - 8, barrelCenter.y - 20, pickables);
+  assert.equal(onBarrel.kind, 'blocked');
+  assert.equal(onBarrel.label, 'Barril');
+  const besideBarrel = resolvePointerTarget(map, barrelCenter.x - 16, barrelCenter.y - 20, pickables);
+  assert.equal(besideBarrel.kind, 'floor');
+  assert.deepEqual(besideBarrel.cell, { x: 1, y: 13 });
+
+  // Mesa em (10,8): o tampo captura o clique; o piso imediatamente à esquerda
+  // (9,8), fora da silhueta, não é capturado pela mesa.
+  const tableAnchor = gridToWorld(10, 8);
+  const onTable = resolvePointerTarget(map, tableAnchor.x + 20, tableAnchor.y + 5, pickables);
+  assert.equal(onTable.kind, 'blocked');
+  assert.equal(onTable.label, 'Mesa');
+  assert.deepEqual(onTable.cell, { x: 10, y: 8 });
+  const besideTable = resolvePointerTarget(map, tableAnchor.x - 25, tableAnchor.y - 11, pickables);
+  assert.equal(besideTable.kind, 'floor');
+  assert.deepEqual(besideTable.cell, { x: 9, y: 8 });
+});
+
+test('parede translúcida por oclusão deixa o clique atravessar até o piso visível', () => {
+  const pickables = sortPickablesByDepth(buildPickables(map));
+  const center = gridToWorld(1, 1);
+  const px = center.x - 8;
+  const py = center.y - 12;
+
+  const blocked = resolvePointerTarget(map, px, py, pickables);
+  assert.equal(blocked.kind, 'blocked');
+  assert.equal(blocked.pickable.kind, 'wall');
+  assert.equal(blocked.pickable.tileX, 0);
+  assert.equal(blocked.pickable.tileY, 1);
+
+  const through = resolvePointerTarget(map, px, py, pickables, [], {
+    translucentWalls: new Set(['0,1']),
+  });
+  assert.equal(through.kind, 'floor');
+  assert.deepEqual(through.cell, { x: 1, y: 1 });
+
+  // Uma parede não marcada como translúcida continua bloqueando.
+  assert.equal(findPickableAt(px, py, pickables).kind, 'wall');
+  assert.equal(findPickableAt(px, py, pickables, { translucentWalls: new Set(['9,9']) }).kind, 'wall');
+});
+
+test('alvo resolvido em célula não revelada permanece oculto pela neblina', () => {
+  const pickables = sortPickablesByDepth(buildPickables(map));
+  const vision = new RoomVision(map);
+  vision.update({ x: 4, y: 15 });
+
+  const visibleFloor = gridToWorld(4, 15);
+  const revealed = applyVisibilityToTarget(
+    resolvePointerTarget(map, visibleFloor.x, visibleFloor.y, pickables),
+    vision,
+  );
+  assert.equal(revealed.kind, 'floor');
+  assert.equal(revealed.hidden, false);
+  assert.equal(revealed.visibility, CELL_VISIBILITY.VISIBLE);
+
+  const unseenFloor = gridToWorld(1, 1);
+  const hiddenFloor = applyVisibilityToTarget(
+    resolvePointerTarget(map, unseenFloor.x, unseenFloor.y, pickables),
+    vision,
+  );
+  assert.equal(hiddenFloor.kind, 'floor');
+  assert.equal(hiddenFloor.hidden, true);
+  assert.equal(hiddenFloor.visibility, CELL_VISIBILITY.UNSEEN);
+  assert.equal(hiddenFloor.label, UNSEEN_LABEL);
+
+  const unseenEnemy = {
+    kind: 'enemy',
+    cell: { x: 1, y: 1 },
+    label: 'Esqueleto',
+    enemyId: 'skeleton-0',
+  };
+  const hiddenEnemy = applyVisibilityToTarget(unseenEnemy, vision);
+  assert.equal(hiddenEnemy.hidden, true);
+  assert.equal(hiddenEnemy.label, UNSEEN_LABEL);
 });
 
 test('describeCell informa rótulos de parede, objeto, saída e piso', () => {
@@ -250,20 +386,30 @@ test('inimigo vivo tem prioridade de clique sobre o piso e áreas de parede', ()
   assert.equal(pickableContains(enemyPick, center.x + skeleton.pick.halfWidth + 1, center.y), false);
   assert.equal(pickableContains(enemyPick, center.x, center.y - skeleton.pick.top - 1), false);
 
-  // Sem inimigos, o centro da célula é piso; com inimigo, vira alvo de ataque.
-  const floorTarget = resolvePointerTarget(map, center.x, center.y, pickables);
+  // Parte visível do piso (20,14), à esquerda do pilar em (21,15): sem
+  // inimigos é piso; com o inimigo vivo em cima, vira alvo de ataque.
+  const floorX = center.x;
+  const floorY = center.y - 12;
+  const floorTarget = resolvePointerTarget(map, floorX, floorY, pickables);
   assert.equal(floorTarget.kind, 'floor');
-  const enemyTarget = resolvePointerTarget(map, center.x, center.y, pickables, [enemyPick]);
+  assert.deepEqual(floorTarget.cell, cell);
+  const enemyTarget = resolvePointerTarget(map, floorX, floorY, pickables, [enemyPick]);
   assert.equal(enemyTarget.kind, 'enemy');
   assert.equal(enemyTarget.enemyId, 'skeleton-0');
   assert.deepEqual(enemyTarget.cell, cell);
   assert.equal(enemyTarget.label, 'Esqueleto — 60/60 PV');
   assert.equal(enemyTarget.pickable, enemyPick);
 
-  // Clicar fora da caixa do inimigo volta a resolver o piso normalmente.
+  // O inimigo também vence quando o ponteiro está sobre o pilar em frente à
+  // célula dele, pois o sprite do inimigo está visível à frente do pilar.
+  const overPillar = resolvePointerTarget(map, center.x, center.y, pickables, [enemyPick]);
+  assert.equal(overPillar.kind, 'enemy');
+  assert.equal(overPillar.enemyId, 'skeleton-0');
+
+  // Clicar fora da caixa do inimigo volta a resolver o cenário normalmente.
   const beside = resolvePointerTarget(map, center.x + 22, center.y, pickables, [enemyPick]);
   assert.notEqual(beside.kind, 'enemy');
-  assert.equal(beside.kind, 'floor');
+  assert.equal(pickableContains(enemyPick, center.x + 22, center.y), false);
 
   // A caixa acompanha a posição interpolada do sprite.
   const movedWorld = { x: center.x + 16, y: center.y + 8 };

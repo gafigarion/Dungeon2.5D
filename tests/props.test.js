@@ -37,7 +37,9 @@ test('catálogo de props do Gridwright está congelado e usa texturas do manifes
     assert.ok(manifestKeys.has(definition.texture), `textura fora do manifesto: ${definition.texture}`);
     assert.equal(definition.footprint.length, 1);
     assert.deepEqual(definition.footprint[0], { dx: 0, dy: 0 });
-    assert.ok(definition.pick.halfWidth > 0);
+    assert.equal(definition.pick.shape, 'polygon');
+    assert.ok(definition.pick.points.length >= 3);
+    assert.ok(definition.pick.points.every((point) => Object.isFrozen(point)));
     assert.equal(TILE_LABELS[type], definition.label);
   }
 
@@ -118,12 +120,31 @@ test('props do pacote Village Tavern: mesa, banco, suporte e barril', () => {
   // o banco continua com duas células; barril e suporte ocupam uma.
   assert.equal(PROP_TYPES.table.footprint.length, 1);
   assert.equal(PROP_TYPES.table.scale, 0.5);
-  assert.equal(PROP_TYPES.table.pick.shape, 'rect');
+  assert.equal(PROP_TYPES.table.pick.shape, 'polygon');
+  // A área de clique acompanha a imagem escalada (x de -20 a +36), sem o
+  // retângulo antigo deslocado para a esquerda.
+  const tableXs = PROP_TYPES.table.pick.points.map((point) => point.x);
+  assert.equal(Math.min(...tableXs), -20);
+  assert.equal(Math.max(...tableXs), 36);
   assert.deepEqual(PROP_TYPES.bench.footprint[1], { dx: 1, dy: 0 });
+  assert.equal(PROP_TYPES.bench.pick.shape, 'polygon');
   assert.equal(PROP_TYPES.table.depthOffset, 1);
   assert.equal(PROP_TYPES.bench.depthOffset, 1);
   assert.equal(PROP_TYPES.barrel.depthOffset, 0);
   assert.equal(PROP_TYPES.keg_rack.depthOffset, 0);
+});
+
+test('todos os props usam silhueta poligonal congelada para clique', () => {
+  for (const [type, definition] of Object.entries(PROP_TYPES)) {
+    assert.equal(definition.pick.shape, 'polygon', `${type}: forma`);
+    assert.ok(definition.pick.points.length >= 3, `${type}: vértices`);
+    assert.equal(Object.isFrozen(definition.pick), true, `${type}: pick congelado`);
+    assert.equal(Object.isFrozen(definition.pick.points), true, `${type}: pontos congelados`);
+    for (const point of definition.pick.points) {
+      assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y), `${type}: vértice finito`);
+      assert.equal(Object.isFrozen(point), true, `${type}: vértice congelado`);
+    }
+  }
 });
 
 test('trilhos: bits NE/SE/SW/NW, textura e origem por peça', () => {

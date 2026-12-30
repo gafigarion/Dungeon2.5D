@@ -85,17 +85,19 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **233 testes** cobrindo matemática isométrica, direções, mapa (incluindo os
-seis inimigos e suas patrulhas, trilhos e lanternas), A* (inclusive
-`findPathToAdjacent`), movimento (incluindo avanço visual sem conclusão,
-conclusão adiada e preservação do tempo excedente),
-navegador (células ocupadas por inimigos), reserva de células da rota do herói
-nos turnos, decisões de espera (ampulheta) e descarte de passo não iniciado,
-fluxo de fases e buffer de comandos com `dt` fixo (`tests/turnFlow.test.js`,
-incluindo transições no mesmo quadro, hold paralelo e teto de uma conclusão por
-quadro),
-modelo de cena/clique (prioridade do
-inimigo), animações, catálogo de inimigos (`ENEMY_TYPES`), câmera, campo de
+São **240 testes** cobrindo matemática isométrica (centros, bordas, cantos,
+células adjacentes, negativas, limites e hexágono de parede), direções, mapa
+(incluindo os seis inimigos e suas patrulhas, trilhos e lanternas), A*
+(inclusive `findPathToAdjacent`), movimento (incluindo avanço visual sem
+conclusão, conclusão adiada e preservação do tempo excedente), navegador
+(células ocupadas por inimigos), reserva de células da rota do herói nos turnos,
+decisões de espera (ampulheta) e descarte de passo não iniciado, fluxo de fases
+e buffer de comandos com `dt` fixo (`tests/turnFlow.test.js`, incluindo
+transições no mesmo quadro, hold paralelo e teto de uma conclusão por quadro),
+modelo de cena/clique (silhuetas poligonais de paredes/props, piso visível ao
+lado de parede/barril/mesa, parede translúcida, prioridade de inimigo visível e
+neblina), animações, catálogo de inimigos (`ENEMY_TYPES`), câmera (incluindo
+deslocamento e zoom), campo de
 visão visual, HUD (incluindo o estado do botão-ampulheta), catálogo de itens
 (60 itens, armas, bônus e ícones em
 `assets/items/`), inventário/equipamentos (configuração dos espaços, estado
@@ -173,6 +175,15 @@ python tools/import_tavern.py \
 | Recentralizar a câmera no herói | `C` ou botão **Centralizar** |
 | Inspecionar célula/inimigo | Passar o mouse sobre o mapa |
 
+- O clique segue o que está visível na tela: primeiro inimigos visíveis vivos;
+  depois a silhueta poligonal real de paredes e objetos (da frente para trás);
+  por fim o piso livre visível sob o ponteiro. Não há prioridade artificial para
+  o centro do piso: se uma parede ou objeto cobre visualmente a célula, o clique
+  aponta para o elemento visível, não para o piso escondido atrás. Paredes
+  translúcidas (as que ficam semitransparentes para revelar o herói) deixam o
+  clique atravessar até o piso visível atrás delas. Por isso algumas células
+  andáveis totalmente encobertas por paredes/props não são clicáveis diretamente
+  no mapa, embora continuem alcançáveis por rota e visíveis ao se aproximar.
 - Clicar em parede, portal, grade, mesa, barril, suporte de barris, caixote,
   pilar e nos props novos (baú, carrinho de mina, estalagmite, cristais,
   cogumelos) mostra o marcador de bloqueio e **não** altera a rota em andamento.
@@ -180,6 +191,8 @@ python tools/import_tavern.py \
   animado): clicar nela também mostra o bloqueio, com o rótulo “Água da
   caverna”, e preserva a rota. Os trilhos são apenas visuais: clicar sobre eles
   trata a célula como piso livre.
+- Alvos ainda não revelados pela neblina (piso ou inimigo em célula `unseen`)
+  mostram “Escuridão” e não viram destino nem ataque.
 - Clicar em um inimigo enquanto ele se move ordena uma nova aproximação; cada
   clique gera no máximo uma tentativa de ataque quando o herói fica adjacente
   (respeitando a recarga de 0,6 s). Se o alvo morrer ou ficar inalcançável, a
@@ -554,19 +567,25 @@ clique, sombra e barra de vida.
   reduzidos com Lanczos e têm os pixels de alfa quase nulo limpos para manter as
   bordas nítidas. Créditos e licença em `assets/objects/CREDITS.md`.
 - **Substituições**: `prop_barrel` (42×56, origem `0,5, 50/56`) e `prop_table`
-  (112×95, origem `40/112, 59/95`, escala `0,5`, footprint 1×1, pick
-  retangular) agora usam os sprites da taverna. O barril continua com footprint
-  1×1 e mantém suas posições no mapa (por exemplo `(2, 13)`, `(2, 8)` e
-  `(15, 9)`); a mesa tem duas instâncias de uma célula em `(3, 17)` e `(10, 8)`,
-  com `depthOffset = 1`.
+  (112×95, origem `40/112, 59/95`, escala `0,5`, footprint 1×1, pick poligonal
+  fiel à silhueta, com x de -20 a +36) agora usam os sprites da taverna. O
+  barril continua com footprint 1×1 e mantém suas posições no mapa (por exemplo
+  `(2, 13)`, `(2, 8)` e `(15, 9)`); a mesa tem duas instâncias de uma célula em
+  `(3, 17)` e `(10, 8)`, com `depthOffset = 1`.
 - **Props da taverna bloqueantes**: o **Suporte de barris** (`keg_rack`, 52×59,
   origem `0,5, 54/59`, rótulo **Suporte de barris**) tem footprint 1×1 em
-  `(3, 8)`, ao lado do barril da Câmara do Portal, com área de clique
-  retangular e sombra própria em `PROP_SHADOWS`. O **Banco** (`bench`, 96×78,
-  origem `32/96, 48/78`, rótulo **Banco**, footprint 2×1, `depthOffset = 1`,
-  área de clique poligonal) permanece no catálogo de props, no manifesto e nos
-  testes, mas **não está posicionado no mapa atual** — as células `(2, 16)` e
+  `(3, 8)`, ao lado do barril da Câmara do Portal, com área de clique poligonal
+  e sombra própria em `PROP_SHADOWS`. O **Banco** (`bench`, 96×78, origem
+  `32/96, 48/78`, rótulo **Banco**, footprint 2×1, `depthOffset = 1`, área de
+  clique poligonal) permanece no catálogo de props, no manifesto e nos testes,
+  mas **não está posicionado no mapa atual** — as células `(2, 16)` e
   `(3, 16)` estão livres.
+- **Silhuetas de clique**: todos os props de `PROP_TYPES` usam polígonos
+  congelados derivados da silhueta opaca real dos sprites (`assets/objects/`),
+  alinhados à âncora/origem e à escala; paredes usam `WALL_PICK_POLYGON`
+  (`sceneConfig.js`), hexágono de 64×88 relativo ao centro da célula. Os
+  polígonos evitam que cantos transparentes dos PNGs roubem cliques de pisos
+  vizinhos e garantem que toda a parte visível do objeto/parede seja clicável.
 - **Estado do mapa**: 24 objetos no total (24 células bloqueadas) e 295 pisos
   (270 transitáveis, mais as 2 células de água não transitável da seção
   anterior), todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
@@ -689,7 +708,7 @@ js/
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay e estado do botão-ampulheta
-tests/                      testes com node --test (233 testes)
+tests/                      testes com node --test (240 testes)
 assets/
   tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);

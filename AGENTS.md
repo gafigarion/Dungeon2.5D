@@ -69,7 +69,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade (inclui `FLOOR_OVERLAY = -880` e `LANTERN = 3.45`). |
 | `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição; `w` é piso com `walkable: false` e decalque `cave_water`), `TILE_LABELS` (inclui os props Gridwright, a água da caverna e os móveis da taverna), contagem de variações. |
 | `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), com 24 objetos (duas mesas de 1 célula em `(3, 17)` e `(10, 8)`), incluindo o suporte de barris em `(3, 8)`; a água são duas células `w` em `(4, 14)` e `(5, 14)`. |
-| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique, rótulo, `animation`; a mesa da taverna tem footprint 1×1, escala 0,5 e pick retangular; inclui mesa, banco, barril e suporte de barris — o banco fica no catálogo, fora do mapa atual; a água é decalque, não prop), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
+| `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique poligonal fiel à silhueta do sprite, rótulo, `animation`; a mesa da taverna tem footprint 1×1, escala 0,5 e pick poligonal com x de -20 a +36; inclui mesa, banco, barril e suporte de barris — o banco fica no catálogo, fora do mapa atual; a água é decalque, não prop), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
 | `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright, `decal_cave_water` de `assets/tiles/cavewater.png` e os props da taverna). |
 | `js/config/animations.js` | Chaves, quadros e FPS das animações do herói (`idle`, `walk`, `attack`, `kneel`, `death`), de todos os inimigos e dos props/decalques animados (`decal_cave_water_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
@@ -78,7 +78,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
 | `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
 | `js/config/movementConfig.js` | Duração do passo e FPS de idle/walk. |
-| `js/config/sceneConfig.js` | Posicionamento de tochas/lanternas/portal, `PROP_SHADOWS`, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
+| `js/config/sceneConfig.js` | Posicionamento de tochas/lanternas/portal, `WALL_PICK_POLYGON` (hexágono da silhueta real da parede 64×88, relativo ao centro da célula), `PROP_SHADOWS`, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
 | `js/systems/isoMath.js` | Projeção e inversa, célula sob ponto, losango, polígono, profundidade, bounds do mundo. |
 | `js/systems/directions.js` | `DIRECTIONS` (se/sw/ne/nw), deltas, ordem das linhas, oposto, `directionFromDelta`/`directionBetween`, rótulos. |
 | `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), saída, início, inimigos (`enemies`), `isWalkable` (exige `tile.walkable === true`: água com `walkable: false` bloqueia), vizinhos. |
@@ -94,7 +94,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/turnFlow.js` | Fluxo puro de transição de fases e buffer de comandos: `COMMAND_TYPES`, `COMMAND_REQUEST_DECISIONS`, `createMoveCommand`, `createAttackCommand`, `isValidCommand`, `resolveCommandRequest`, `shouldApplyBufferedCommand`, `getEnemyTurnRemainingSeconds`, `resolveEnemyPhaseTiming` (tempo restante da fase `enemies` = máximo entre passos animados e hold de ataque, com excedente do quadro). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses`, primeiro espaço livre e contadores. |
-| `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables, `buildEnemyPickable`, `findPickableAt`, `resolvePointerTarget`, `describeCell`. |
+| `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables com polígonos de silhueta (paredes por `WALL_PICK_POLYGON` e props por `PROP_TYPES[].pick`), `buildEnemyPickable`, `findPickableAt` (com opção `translucentWalls`), `resolvePointerTarget` (inimigos → pickables → fora → célula), `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
 | `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta e inimigo em destaque), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
@@ -123,12 +123,15 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - Colisão: parede, objeto (footprint), fora do mapa e célula ocupada por
   inimigo vivo. **O selo de saída é transitável nesta etapa** (não há regra de
   vitória); a liberação/bloqueio da saída fica para a etapa de objetivos.
-- Clique: `resolvePointerTarget` prioriza inimigos vivos (área de clique
-  dinâmica do inimigo, testada primeiro); em seguida a região central de um
-  piso livre (raio fracionário `FLOOR_CLICK_CENTER_RADIUS = 0.36` em cada eixo)
-  para que paredes altas desenhadas à frente não roubem o clique; fora disso,
-  valem as áreas de clique de paredes/objetos, testadas da maior para a menor
-  profundidade. Clicar em bloqueado mostra marcador e **não altera a rota**.
+- Clique: `resolvePointerTarget` prioriza inimigos visíveis vivos (área de
+  clique dinâmica do inimigo, testada primeiro); em seguida as silhuetas
+  poligonais das paredes e objetos, testadas da maior para a menor profundidade
+  (sem prioridade especial para o centro do piso); fora do mapa → `outside`;
+  por fim a célula sob o ponteiro decide entre piso transitável e bloqueado
+  (`describeCell`). Paredes translúcidas por oclusão do herói
+  (`_translucentWallCells`) não capturam o clique, deixando-o atravessar até o
+  piso visível atrás. Clicar em bloqueado mostra marcador e **não altera a
+  rota**. A regra completa está na seção 4.9.
 - Profundidade: piso `-1000`, decalque `-900`; objetos com volume usam
   `(x + y) * 10 + camada` (parede 3, tocha 3.2–3.5, portal 3.6, objeto 4,
   inimigo 4.8, herói 5; objetos usam `max(x+y)*10 + 4 + depthOffset`, com
@@ -410,9 +413,9 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   - `21_storage_barrel.png` → `barrel.png` (42×56).
   Não editar esses PNGs à mão.
 - **Substituições de arte**: `prop_barrel` usa `barrel.png` (origem
-  `(0.5, 50/56)`, pick retangular, rótulo **Barril**) e `prop_table` usa
+  `(0.5, 50/56)`, pick poligonal, rótulo **Barril**) e `prop_table` usa
   `table.png` (origem `(40/112, 59/95)`, escala `0,5`, footprint 1×1,
-  `depthOffset = 1`, pick retangular, rótulo **Mesa**), com duas instâncias no
+  `depthOffset = 1`, pick poligonal, rótulo **Mesa**), com duas instâncias no
   mapa: `(3, 17)` no Salão de Entrada e `(10, 8)` no Salão Principal. Colisão,
   profundidade e áreas de clique continuam compatíveis com o restante do mapa.
 - **Props da taverna no catálogo**: `bench` (96×78, origem `(32/96, 48/78)`,
@@ -420,7 +423,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   `PROP_SHADOWS`) permanece em `PROP_TYPES`, no manifesto (`prop_bench`) e nos
   testes, mas **não está posicionado no mapa atual** (as células `(2, 16)` e
   `(3, 16)` ficaram livres); `keg_rack` (52×59, origem `(0.5, 54/59)`, footprint
-  1×1, pick retangular, rótulo **Suporte de barris**) permanece em `(3, 8)`, ao
+  1×1, pick poligonal, rótulo **Suporte de barris**) permanece em `(3, 8)`, ao
   lado do barril em `(2, 8)`. Quando posicionados, ambos bloqueiam movimento,
   entram em `pickables` e têm sombra em `PROP_SHADOWS`.
 - **Mapa atual**: 24 objetos (24 células bloqueadas), 295 tiles de piso (270
@@ -632,6 +635,49 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   animações de ataque; duplicar/perder turnos ou concluir duas
   células no mesmo quadro; adicionar atalhos novos ou fila de comandos além da
   pendência única.
+
+## 4.9 Precisão da seleção por clique (não quebrar)
+
+- **Ordem de resolução** (`resolvePointerTarget` em `js/systems/sceneModel.js`,
+  puro):
+  1. inimigos visíveis vivos (`enemyPickables` dinâmicos, testados primeiro);
+  2. pickables de paredes/props da maior para a menor profundidade, usando a
+     silhueta poligonal real de cada sprite;
+  3. fora do mapa → `outside`;
+  4. a célula sob o ponteiro (`worldToGrid`) decide: piso transitável → `floor`;
+     qualquer outra (parede, objeto sem silhueta no ponto, água, etc.) →
+     `blocked` com o rótulo de `describeCell`.
+- **Sem prioridade do centro do piso**: não existe mais
+  `FLOOR_CLICK_CENTER_RADIUS` nem atalho que force `floor` no centro geométrico
+  de uma célula andável. Se a silhueta visível de uma parede/objeto cobre o
+  ponto clicado, vence o elemento visível à frente. Consequência aceita: as
+  células andáveis totalmente cobertas por sprites à frente não são clicáveis
+  diretamente no mapa, mas continuam alcançáveis por rota/A* e visíveis quando
+  o herói se aproxima.
+- **Silhuetas**: paredes usam `WALL_PICK_POLYGON` (hexágono
+  `(0,-72),(32,-56),(32,1),(0,16),(-32,1),(-32,-56)` relativo ao centro da
+  célula, derivado da máscara opaca real dos PNGs 64×88) e props usam
+  `PROP_TYPES[].pick` (`polygonPick`, vértices congelados relativos à âncora,
+  já escalados e alinhados à origem do sprite). Os polígonos não devem ser
+  inflados para capturar pisos vizinhos nem encolhidos para deixar buracos na
+  silhueta.
+- **Paredes translúcidas**: `_translucentWallCells()` na cena reúne as células
+  de paredes visíveis com `alpha <= 0.5` (oclusão do herói) e as repassa em
+  `options.translucentWalls` para `findPickableAt`/`resolvePointerTarget`; essas
+  paredes não capturam o clique, que atravessa até o piso visível atrás. A
+  célula da própria parede continua bloqueada quando nenhuma outra silhueta
+  vence (via `describeCell`).
+- **Visão/neblina**: `_buildEnemyPickables` só inclui inimigos visíveis;
+  `applyVisibilityToTarget` marca como `hidden`/`Escuridão` qualquer alvo em
+  célula `unseen`, e a cena ignora cliques em piso ou inimigo ocultos
+  (marcador de bloqueio + mensagem “Escuridão em …”).
+- **Testes**: `tests/isoMath.test.js` (centros, bordas, cantos, células
+  adjacentes, coordenadas negativas, limites e hexágono de parede),
+  `tests/sceneModel.test.js` (piso visível ao lado de parede/barril/mesa,
+  objeto/parede/inimigo/fora, parede translúcida, neblina),
+  `tests/visionOverlay.test.js` (câmera deslocada e zoom),
+  `tests/props.test.js` (polígonos congelados e dimensões) e
+  `tests/roomVisibility.test.js` (visibilidade/neblina).
 
 ## 5. Compatibilidade com Phaser 4.3.0
 
@@ -847,6 +893,13 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
 - [ ] Mobiliário da taverna validado no navegador: mesa e barril substituídos
       sem desalinhamento, suporte de barris com rótulo/hover e bloqueio de rota
       corretos; banco permanece no catálogo/manifesto, sem instância no mapa.
+- [ ] Seleção por clique validada no navegador em zoom normal/ampliado/reduzido
+      e com a câmera deslocada: piso visível ao lado de paredes/barril/mesa
+      seleciona o piso correto; clicar na silhueta de parede/objeto aponta para
+      ele; parede translúcida sobre o herói deixa clicar no piso visível atrás;
+      inimigo visível vence piso/parede; alvo oculto pela neblina mostra
+      “Escuridão” e não cria rota; marcador e mensagem do HUD coincidem com a
+      célula identificada e o console fica limpo.
 - [ ] Etapa 3 validada no navegador: comando de movimento/ataque durante
       `enemies` guardado como próxima intenção e aplicado no início de `hero`
       sem salto nem direção fantasma, `Esc`/botão direito cancelando pendência e
