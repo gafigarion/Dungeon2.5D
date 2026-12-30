@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   applyDamage,
+  carryHpOnMaxHpIncrease,
   computeCritChance,
   computeCriticalDamage,
   computeDamage,
@@ -18,16 +19,18 @@ import {
   HERO_COMBAT_STATS,
 } from '../js/config/combatConfig.js';
 
-test('atributos do herói e do esqueleto seguem a especificação', () => {
+test('atributos do herói no nível 1 e do esqueleto seguem a especificação', () => {
   const hero = createStats(HERO_COMBAT_STATS);
   assert.deepEqual(hero, {
-    maxHp: 100,
-    hp: 100,
+    maxHp: 50,
+    hp: 50,
     atk: 15,
-    def: 5,
-    eva: 10,
+    def: 13,
+    eva: 3,
     acc: 15,
     crit: 5,
+    int: 5,
+    mdef: 5,
   });
   assert.equal(Object.isFrozen(hero), true);
 
@@ -40,6 +43,8 @@ test('atributos do herói e do esqueleto seguem a especificação', () => {
     eva: 5,
     acc: 10,
     crit: 3,
+    int: 0,
+    mdef: 0,
   });
 });
 
@@ -48,6 +53,12 @@ test('createStats aceita hp inicial, completa acc/crit ausentes com zero e rejei
   assert.equal(wounded.hp, 12);
   assert.equal(wounded.acc, 0);
   assert.equal(wounded.crit, 0);
+  assert.equal(wounded.int, 0);
+  assert.equal(wounded.mdef, 0);
+
+  const caster = createStats({ maxHp: 50, atk: 4, def: 2, eva: 0, int: 7, mdef: 9 });
+  assert.equal(caster.int, 7);
+  assert.equal(caster.mdef, 9);
 
   const extremes = createStats({
     maxHp: 10,
@@ -89,6 +100,18 @@ test('createStats aceita hp inicial, completa acc/crit ausentes com zero e rejei
   );
   assert.throws(
     () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, crit: '5' }),
+    TypeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, int: -1 }),
+    RangeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, mdef: -1 }),
+    RangeError,
+  );
+  assert.throws(
+    () => createStats({ maxHp: 10, atk: 1, def: 1, eva: 0, int: Number.NaN }),
     TypeError,
   );
 });
@@ -193,13 +216,25 @@ test('applyDamage devolve novo estado, não passa de zero e preserva o original'
 });
 
 test('withStatBonuses soma bônus, preserva PV e limita defesa/evasão/ACC/CRIT', () => {
-  const base = createStats({ maxHp: 100, hp: 73, atk: 15, def: 5, eva: 10, acc: 15, crit: 5 });
+  const base = createStats({
+    maxHp: 100,
+    hp: 73,
+    atk: 15,
+    def: 5,
+    eva: 10,
+    acc: 15,
+    crit: 5,
+    int: 5,
+    mdef: 5,
+  });
   const armored = withStatBonuses(base, {
     atk: 1,
     def: 6,
     eva: -6,
     acc: 7,
     crit: 3,
+    int: 2,
+    mdef: 4,
   });
   assert.deepEqual(armored, {
     maxHp: 100,
@@ -209,6 +244,8 @@ test('withStatBonuses soma bônus, preserva PV e limita defesa/evasão/ACC/CRIT'
     eva: 4,
     acc: 22,
     crit: 8,
+    int: 7,
+    mdef: 9,
   });
   assert.equal(Object.isFrozen(armored), true);
   assert.equal(base.atk, 15, 'original preservado');
@@ -226,4 +263,51 @@ test('withStatBonuses soma bônus, preserva PV e limita defesa/evasão/ACC/CRIT'
   assert.throws(() => withStatBonuses(null, {}), TypeError);
   assert.deepEqual(withStatBonuses(base, { eva: Infinity }), base, 'bônus não finito é ignorado');
   assert.deepEqual(withStatBonuses(base, { acc: Number.NaN, crit: Infinity }), base);
+
+  // INT/MDEF aceitam bônus e nunca ficam negativos.
+  assert.equal(withStatBonuses(base, { int: -50 }).int, 0);
+  assert.equal(withStatBonuses(base, { mdef: -50 }).mdef, 0);
+  assert.equal(withStatBonuses(base, { int: 3, mdef: 4 }).int, 8);
+  assert.equal(withStatBonuses(base, { int: 3, mdef: 4 }).mdef, 9);
+
+  // Bônus de PV máximo (maxHp ou alias hp) preservam os PV atuais e limitam
+  // ao novo máximo quando o bônus é removido.
+  const withHp = withStatBonuses(base, { maxHp: 20 });
+  assert.equal(withHp.maxHp, 120);
+  assert.equal(withHp.hp, 73, 'equipar PV não cura');
+  const withAlias = withStatBonuses(base, { hp: 10 });
+  assert.equal(withAlias.maxHp, 110);
+  assert.equal(withAlias.hp, 73);
+  const fullWithHp = withStatBonuses(
+    createStats({ maxHp: 50, atk: 1, def: 1, eva: 0 }),
+    { maxHp: 10 },
+  );
+  assert.equal(fullWithHp.maxHp, 60);
+  assert.equal(fullWithHp.hp, 50);
+  const damagedWithBonus = createStats({ ...withHp, hp: 115 });
+  assert.equal(withStatBonuses(damagedWithBonus, { maxHp: -20 }).hp, 100);
+});
+
+test('carryHpOnMaxHpIncrease soma apenas o ganho positivo de PV máximo sem curar', () => {
+  const before = createStats({ maxHp: 50, hp: 30, atk: 1, def: 1, eva: 0 });
+  const after = createStats({ maxHp: 59, hp: 59, atk: 1, def: 1, eva: 0 });
+  const levelled = carryHpOnMaxHpIncrease(before, after);
+  assert.equal(levelled.hp, 39, '30/50 → 39/59');
+  assert.equal(levelled.maxHp, 59);
+  assert.equal(Object.isFrozen(levelled), true);
+
+  const wounded = createStats({ maxHp: 50, hp: 12, atk: 1, def: 1, eva: 0 });
+  assert.equal(
+    carryHpOnMaxHpIncrease(wounded, after).hp,
+    21,
+    '12/50 → 21/59',
+  );
+
+  // Sem aumento de PV máximo, os PV atuais não mudam (nem curam).
+  const same = createStats({ maxHp: 50, hp: 12, atk: 1, def: 1, eva: 0 });
+  assert.equal(carryHpOnMaxHpIncrease(wounded, same).hp, 12);
+
+  // Redução de máximo limita os PV atuais ao novo teto.
+  const smaller = createStats({ maxHp: 40, hp: 40, atk: 1, def: 1, eva: 0 });
+  assert.equal(carryHpOnMaxHpIncrease(before, smaller).hp, 30);
 });

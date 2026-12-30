@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 
 import {
   Hud,
+  describeLevelUp,
   describeWaitButton,
   formatCell,
   formatDirection,
   formatItemBonuses,
   formatItemSummary,
+  formatProgressionText,
 } from '../js/ui/hud.js';
 
 /**
@@ -16,18 +18,22 @@ import {
  */
 function createStubDocument() {
   const elements = new Map();
-  const makeElement = () => ({
+  const makeElement = () => {
+    const attrs = {};
+    return {
     textContent: '',
     hidden: true,
     dataset: {},
     style: { setProperty(name, value) { this[name] = value; } },
     classList: { toggle() {}, add() {}, remove() {} },
-    setAttribute() {},
+    setAttribute(name, value) { attrs[name] = String(value); },
+    getAttribute(name) { return attrs[name] ?? null; },
     addEventListener() {},
     removeEventListener() {},
     querySelector() { return null; },
     querySelectorAll() { return []; },
-  });
+    };
+  };
   const getElementById = (id) => {
     if (!elements.has(id)) {
       const element = makeElement();
@@ -98,9 +104,59 @@ test('formatItemBonuses e formatItemSummary exibem atributos em português', () 
   );
   assert.equal(formatItemSummary('Poção'), 'Poção');
   assert.equal(formatItemSummary(null), 'Item');
+
+  // Bônus de PV máximo (maxHp ou alias hp), INT e MDEF também aparecem.
+  assert.equal(
+    formatItemBonuses({ maxHp: 10, int: 2, mdef: 3 }),
+    'PV +10 · INT +2 · MDEF +3',
+  );
+  assert.equal(formatItemBonuses({ hp: 5, mdef: -1 }), 'PV +5 · MDEF −1');
 });
 
-test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA e CRIT com percentuais', () => {
+test('formatProgressionText exibe XP/nível e trata o nível máximo sem requisito', () => {
+  assert.equal(
+    formatProgressionText({ level: 1, xp: 0, xpForNext: 16, isMaxLevel: false }),
+    'XP 0/16',
+  );
+  assert.equal(
+    formatProgressionText({ level: 9, xp: 1000, xpForNext: 2049, isMaxLevel: false }),
+    'XP 1000/2049',
+  );
+  assert.equal(
+    formatProgressionText({ level: 99, xp: 9999682, xpForNext: null, isMaxLevel: true }),
+    'XP 9999682 · NÍVEL MÁXIMO',
+  );
+  assert.equal(formatProgressionText(null), 'XP 0/0');
+});
+
+test('describeLevelUp gera aviso único para um ou vários níveis e lista ganhos', () => {
+  assert.deepEqual(
+    describeLevelUp({ previousLevel: 1, level: 2, levelsGained: 1, gains: { maxHp: 7 } }),
+    { title: 'NÍVEL 2 ALCANÇADO!', detail: 'PV +7' },
+  );
+  const multi = describeLevelUp({
+    previousLevel: 1,
+    level: 10,
+    levelsGained: 9,
+    gains: { maxHp: 87, atk: 7, def: 9, acc: 7, eva: 2, int: 5, mdef: 7 },
+  });
+  assert.equal(multi.title, 'NÍVEL 10 ALCANÇADO! (+9 níveis)');
+  assert.equal(
+    multi.detail,
+    'PV +87 · ATK +7 · DEF +9 · ACC +7 · EVA +2 · INT +5 · MDEF +7',
+  );
+  const maxed = describeLevelUp({
+    previousLevel: 98,
+    level: 99,
+    levelsGained: 1,
+    gains: {},
+    isMaxLevel: true,
+  });
+  assert.deepEqual(maxed, { title: 'NÍVEL 99 ALCANÇADO!', detail: 'Nível máximo' });
+  assert.equal(describeLevelUp({ level: 0 }), null);
+});
+
+test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF', () => {
   const { doc, elements } = createStubDocument();
   const hud = new Hud(doc);
   hud.setHeroVitals({
@@ -111,6 +167,8 @@ test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA e CRIT com percentuais', ()
     eva: 15,
     acc: 25,
     crit: 10,
+    int: 7,
+    mdef: 9,
   });
 
   assert.equal(elements.get('hud-hero-hp').textContent, '73/100');
@@ -119,11 +177,63 @@ test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA e CRIT com percentuais', ()
   assert.equal(elements.get('hud-hero-acc').textContent, '25%');
   assert.equal(elements.get('hud-hero-eva').textContent, '15%');
   assert.equal(elements.get('hud-hero-crit').textContent, '10%');
+  assert.equal(elements.get('hud-hero-int').textContent, '7');
+  assert.equal(elements.get('hud-hero-mdef').textContent, '9');
   assert.equal(elements.get('hud-hero-hp-fill').style.width, '73.0%');
 
   hud.setHeroVitals({ maxHp: 100, hp: 100, atk: 15, def: 5, eva: 10 });
   assert.equal(elements.get('hud-hero-acc').textContent, '0%');
   assert.equal(elements.get('hud-hero-crit').textContent, '0%');
+  assert.equal(elements.get('hud-hero-int').textContent, '0');
+  assert.equal(elements.get('hud-hero-mdef').textContent, '0');
+});
+
+test('Hud.setProgression atualiza nível, texto, barra e estado de nível máximo', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+
+  hud.setProgression({
+    level: 1,
+    xp: 8,
+    xpInLevel: 8,
+    xpSpan: 16,
+    xpForNext: 16,
+    fraction: 0.5,
+    isMaxLevel: false,
+  });
+  assert.equal(elements.get('hud-hero-level').textContent, '1');
+  assert.equal(elements.get('hud-hero-xp').textContent, 'XP 8/16');
+  assert.equal(elements.get('hud-hero-xp-fill').style.width, '50.0%');
+  assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuenow'), '8');
+  assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuemax'), '16');
+
+  hud.setProgression({
+    level: 99,
+    xp: 9999682,
+    xpInLevel: 0,
+    xpSpan: 0,
+    xpForNext: null,
+    fraction: 1,
+    isMaxLevel: true,
+  });
+  assert.equal(elements.get('hud-hero-level').textContent, '99');
+  assert.equal(elements.get('hud-hero-xp').textContent, 'XP 9999682 · NÍVEL MÁXIMO');
+  assert.equal(elements.get('hud-hero-xp-fill').style.width, '100.0%');
+  assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuenow'), '100');
+  assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuemax'), '100');
+});
+
+test('Hud.showLevelUp e clearLevelUp controlam o aviso discreto', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+  hud.showLevelUp({ previousLevel: 1, level: 2, levelsGained: 1, gains: { maxHp: 7 } });
+  assert.equal(elements.get('hud-levelup').hidden, false);
+  assert.equal(elements.get('hud-levelup-title').textContent, 'NÍVEL 2 ALCANÇADO!');
+  assert.equal(elements.get('hud-levelup-detail').textContent, 'PV +7');
+  hud.clearLevelUp();
+  assert.equal(elements.get('hud-levelup').hidden, true);
+  assert.equal(elements.get('hud-levelup-title').textContent, '');
+  assert.equal(elements.get('hud-levelup-detail').textContent, '');
 });
 
 test('Hud.spawnFloatingText aceita o tom critical com "CRÍTICO!" e destaque', () => {

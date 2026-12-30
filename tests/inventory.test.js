@@ -229,35 +229,61 @@ test('computeEquipmentBonuses soma apenas itens equipados e ignora valores invá
   inventory = setInventoryItem(inventory, 0, ITEMS_BY_ID.tower_shield);
 
   const bonuses = computeEquipmentBonuses(inventory);
-  assert.deepEqual(bonuses, { atk: 2, def: 9, eva: -5, acc: 0, crit: 0 });
+  assert.deepEqual(bonuses, {
+    maxHp: 0,
+    atk: 2,
+    def: 9,
+    eva: -5,
+    acc: 0,
+    crit: 0,
+    int: 0,
+    mdef: 0,
+  });
   assert.equal(Object.isFrozen(bonuses), true);
-  assert.deepEqual(computeEquipmentBonuses(createInventory()), {
+  const emptyBonuses = {
+    maxHp: 0,
     atk: 0,
     def: 0,
     eva: 0,
     acc: 0,
     crit: 0,
-  });
+    int: 0,
+    mdef: 0,
+  };
+  assert.deepEqual(computeEquipmentBonuses(createInventory()), emptyBonuses);
 
   const withoutBonuses = setEquipmentItem(createInventory(), 'helmet', { id: 'x' });
-  assert.deepEqual(computeEquipmentBonuses(withoutBonuses), {
-    atk: 0,
-    def: 0,
-    eva: 0,
-    acc: 0,
-    crit: 0,
-  });
+  assert.deepEqual(computeEquipmentBonuses(withoutBonuses), emptyBonuses);
 
   const partial = setEquipmentItem(createInventory(), 'helmet', {
     id: 'y',
     bonuses: { atk: 2, def: Number.NaN, eva: 3, acc: 4, crit: Number.NaN },
   });
   assert.deepEqual(computeEquipmentBonuses(partial), {
+    maxHp: 0,
     atk: 2,
     def: 0,
     eva: 3,
     acc: 4,
     crit: 0,
+    int: 0,
+    mdef: 0,
+  });
+
+  // Bônus futuros de PV máximo (maxHp ou alias hp), INT e MDEF entram na soma.
+  const future = setEquipmentItem(createInventory(), 'helmet', {
+    id: 'future',
+    bonuses: { maxHp: 15, hp: 5, int: 3, mdef: 4 },
+  });
+  assert.deepEqual(computeEquipmentBonuses(future), {
+    maxHp: 20,
+    atk: 0,
+    def: 0,
+    eva: 0,
+    acc: 0,
+    crit: 0,
+    int: 3,
+    mdef: 4,
   });
 });
 
@@ -271,18 +297,27 @@ test('bônus de ACC/CRIT de itens equipados são somados, removidos ao desequipa
   let inventory = setInventoryItem(createInventory(), 0, relic);
   const base = createStats({
     ...HERO_COMBAT_STATS,
-    hp: 63, // PV atuais devem ser preservados
+    hp: 30, // PV atuais devem ser preservados
   });
 
   const equipped = equipItemFromInventory(inventory, 0);
   assert.equal(equipped.changed, true);
   assert.equal(equipped.slotId, 'accessory1');
   const equippedBonuses = computeEquipmentBonuses(equipped.inventory);
-  assert.deepEqual(equippedBonuses, { atk: 0, def: 0, eva: 0, acc: 10, crit: 5 });
+  assert.deepEqual(equippedBonuses, {
+    maxHp: 0,
+    atk: 0,
+    def: 0,
+    eva: 0,
+    acc: 10,
+    crit: 5,
+    int: 0,
+    mdef: 0,
+  });
 
   const withRelic = withStatBonuses(base, equippedBonuses);
-  assert.equal(withRelic.hp, 63, 'PV atuais preservados');
-  assert.equal(withRelic.maxHp, 100);
+  assert.equal(withRelic.hp, 30, 'PV atuais preservados');
+  assert.equal(withRelic.maxHp, 50);
   assert.equal(withRelic.acc, 25, '15 base + 10 do item');
   assert.equal(withRelic.crit, 10, '5 base + 5 do item');
 
@@ -293,16 +328,25 @@ test('bônus de ACC/CRIT de itens equipados são somados, removidos ao desequipa
   );
   assert.equal(recomputed.acc, 25);
   assert.equal(recomputed.crit, 10);
-  assert.equal(recomputed.hp, 63);
+  assert.equal(recomputed.hp, 30);
 
   const stored = unequipSlot(equipped.inventory, 'accessory1');
   assert.equal(stored.changed, true);
   const withoutBonuses = computeEquipmentBonuses(stored.inventory);
-  assert.deepEqual(withoutBonuses, { atk: 0, def: 0, eva: 0, acc: 0, crit: 0 });
+  assert.deepEqual(withoutBonuses, {
+    maxHp: 0,
+    atk: 0,
+    def: 0,
+    eva: 0,
+    acc: 0,
+    crit: 0,
+    int: 0,
+    mdef: 0,
+  });
   const withoutRelic = withStatBonuses(base, withoutBonuses);
   assert.equal(withoutRelic.acc, 15, 'bônus removido ao desequipar');
   assert.equal(withoutRelic.crit, 5);
-  assert.equal(withoutRelic.hp, 63);
+  assert.equal(withoutRelic.hp, 30);
 
   // Reequipar a partir da mochila volta a somar uma única vez.
   const storedIndex = stored.index;
@@ -315,17 +359,19 @@ test('bônus de ACC/CRIT de itens equipados são somados, removidos ao desequipa
   // Atributos existentes continuam funcionando junto com ACC/CRIT.
   const fullInventory = setEquipmentItem(reequipped.inventory, 'armor', ITEMS_BY_ID.platemail);
   const mixed = withStatBonuses(
-    createStats({ ...HERO_COMBAT_STATS, hp: 63 }),
+    createStats({ ...HERO_COMBAT_STATS, hp: 30 }),
     computeEquipmentBonuses(fullInventory),
   );
   assert.deepEqual(mixed, {
-    maxHp: 100,
-    hp: 63,
+    maxHp: 50,
+    hp: 30,
     atk: 15,
-    def: 11,
-    eva: 4,
+    def: 19,
+    eva: 0,
     acc: 25,
     crit: 10,
+    int: 5,
+    mdef: 5,
   });
 
   // Limites configuráveis também valem para bônus de itens.

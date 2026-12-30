@@ -80,3 +80,56 @@ test('isPointInPolygon cobre a área da mesa', () => {
   assert.equal(isPointInPolygon(2, 2, triangle), true);
   assert.equal(isPointInPolygon(8, 8, triangle), false);
 });
+
+test('geometria: bordas, cantos, células adjacentes, negativas e limites', () => {
+  const center = gridToWorld(5, 7);
+
+  // Pontos 1 px dentro dos vértices do losango continuam na célula (5,7).
+  for (const [dx, dy] of [[31, 0], [-31, 0], [0, 15], [0, -15], [29, 1], [-29, -1]]) {
+    assert.equal(isPointInTile(center.x + dx, center.y + dy, 5, 7), true, `${dx},${dy}`);
+    assert.deepEqual(worldToGrid(center.x + dx, center.y + dy), { x: 5, y: 7 });
+  }
+
+  // Pontos 1 px além dos vértices caem nas células vizinhas corretas.
+  assert.deepEqual(worldToGrid(center.x + 33, center.y), { x: 6, y: 6 });
+  assert.deepEqual(worldToGrid(center.x - 33, center.y), { x: 4, y: 8 });
+  assert.deepEqual(worldToGrid(center.x, center.y + 17), { x: 6, y: 8 });
+  assert.deepEqual(worldToGrid(center.x, center.y - 17), { x: 4, y: 6 });
+
+  // Coordenadas negativas: inverso exato e mesmo arredondamento determinístico.
+  for (const [x, y] of [[-1, -1], [-12, -7], [-24, -18], [-0.25, -0.75], [-3.5, -2.25]]) {
+    const world = gridToWorld(x, y);
+    const back = worldToFractionalGrid(world.x, world.y);
+    assert.ok(Math.abs(back.x - x) < 1e-9, `x negativo de (${x}, ${y})`);
+    assert.ok(Math.abs(back.y - y) < 1e-9, `y negativo de (${x}, ${y})`);
+    assert.deepEqual(worldToGrid(world.x, world.y), {
+      x: Math.floor(x + 0.5),
+      y: Math.floor(y + 0.5),
+    });
+  }
+
+  // Limites do mapa 25x19: centros dos quatro cantos e fora das bordas.
+  for (const [x, y] of [[0, 0], [24, 0], [0, 18], [24, 18]]) {
+    const corner = gridToWorld(x, y);
+    assert.deepEqual(worldToGrid(corner.x, corner.y), { x, y });
+    assert.equal(isPointInTile(corner.x, corner.y, x, y), true);
+  }
+  const topLeft = gridToWorld(0, 0);
+  assert.deepEqual(worldToGrid(topLeft.x - 40, topLeft.y - 20), { x: -1, y: 0 });
+  assert.equal(isPointInTile(topLeft.x - 40, topLeft.y - 20, 0, 0), false);
+});
+
+test('isPointInPolygon cobre cantos do hexágono de parede e rejeita os de fora', () => {
+  const wallHexagon = [
+    { x: 0, y: -72 }, { x: 32, y: -56 }, { x: 32, y: 1 },
+    { x: 0, y: 16 }, { x: -32, y: 1 }, { x: -32, y: -56 },
+  ];
+  // Interior 1–2 px antes de cada vértice/aresta.
+  for (const [x, y] of [[0, -70], [30, -55], [31, 0], [0, 14], [-31, 0], [-30, -55], [16, -62]]) {
+    assert.equal(isPointInPolygon(x, y, wallHexagon), true, `dentro (${x}, ${y})`);
+  }
+  // A 1–2 px fora das arestas e cantos.
+  for (const [x, y] of [[0, -74], [33, -56], [33, 2], [0, 18], [-33, 2], [-33, -56], [16, -66]]) {
+    assert.equal(isPointInPolygon(x, y, wallHexagon), false, `fora (${x}, ${y})`);
+  }
+});

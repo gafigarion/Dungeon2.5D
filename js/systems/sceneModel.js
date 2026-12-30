@@ -11,17 +11,15 @@ import {
   depthKey,
   gridToWorld,
   isPointInPolygon,
-  worldToFractionalGrid,
   worldToGrid,
 } from "./isoMath.js";
 import { TILE_LABELS } from "../config/mapConfig.js";
 import { railOriginY, railTextureKey } from "../config/props.js";
 import {
-  FLOOR_CLICK_CENTER_RADIUS,
   LANTERN_LAYOUT,
   PORTAL_LAYOUT,
   TORCH_LAYOUT,
-  WALL_PICK_BOX,
+  WALL_PICK_POLYGON,
 } from "../config/sceneConfig.js";
 
 /**
@@ -232,7 +230,9 @@ export function buildSceneModel(map) {
 
 /**
  * Cria as áreas de clique (paredes e objetos) em coordenadas do mundo.
- * A ordem retornada não importa: `findPickableAt` ordena por profundidade.
+ * As formas acompanham a silhueta visível da arte (polígonos) para não
+ * capturar cliques de pisos vizinhos. A ordem retornada não importa:
+ * `findPickableAt` ordena por profundidade.
  *
  * @param {import('./dungeonMap.js').DungeonMap} map Mapa já validado.
  * @returns {Array<{kind: 'wall'|'prop', tileX: number, tileY: number, label: string, depth: number, shape: object}>}
@@ -253,11 +253,11 @@ export function buildPickables(map) {
       label,
       depth: cellDepth(tile.x, tile.y, DEPTH_LAYERS.WALL),
       shape: {
-        type: "rect",
-        left: center.x - WALL_PICK_BOX.halfWidth,
-        right: center.x + WALL_PICK_BOX.halfWidth,
-        top: center.y - WALL_PICK_BOX.top,
-        bottom: center.y + WALL_PICK_BOX.bottom,
+        type: "polygon",
+        points: WALL_PICK_POLYGON.map((point) => ({
+          x: center.x + point.x,
+          y: center.y + point.y,
+        })),
       },
     });
   }
@@ -382,10 +382,26 @@ export function pickableContains(pickable, px, py) {
  * @param {number} px Ponto x no mundo.
  * @param {number} py Ponto y no mundo.
  * @param {Array} pickables Áreas de clique ordenadas da frente para trás.
+ * @param {{translucentWalls?: Set<string> | null}} [options]
+ *   `translucentWalls` contém células `"x,y"` de paredes que estão sendo
+ *   desenhadas translúcidas para revelar o herói; elas não bloqueiam o clique
+ *   (a própria célula da parede continua bloqueada pela célula apontada).
  * @returns {object | null} A área de clique sob o ponto ou null.
  */
-export function findPickableAt(px, py, pickables) {
+export function findPickableAt(
+  px,
+  py,
+  pickables,
+  { translucentWalls = null } = {},
+) {
   for (const pickable of pickables) {
+    if (
+      translucentWalls &&
+      pickable.kind === "wall" &&
+      translucentWalls.has(`${pickable.tileX},${pickable.tileY}`)
+    ) {
+      continue;
+    }
     if (pickableContains(pickable, px, py)) return pickable;
   }
   return null;
@@ -404,20 +420,28 @@ export function sortPickablesByDepth(pickables) {
 /**
  * Resolve o que o jogador está apontando/clicando em um ponto do mundo.
  *
- * Regra de prioridade:
+ * Regra de prioridade (espelha o que está visível na tela):
  * 1. Inimigos vivos (áreas dinâmicas) têm prioridade máxima: clicar no corpo
  *    de um esqueleto ordena um ataque, mesmo sobre o centro de um piso livre.
- * 2. Se o ponto está na região central de um piso livre (72% do losango em
- *    cada eixo), vale o piso — evita que paredes altas desenhadas à frente
- *    "roubem" o clique no centro de uma célula andável.
- * 3. Senão, procura uma área de clique de parede/objeto (da frente para trás).
- * 4. Fora do mapa ou célula bloqueada sem área de clique → bloqueado.
+ * 2. A silhueta visível de paredes e objetos contém o ponto → o mais à frente
+ *    (maior profundidade) vence. Não há prioridade especial para o centro do
+ *    piso: se uma parede/objeto cobre visualmente a célula, o clique aponta
+ *    para o elemento visível, não para o piso escondido atrás dele. Paredes
+ *    translúcidas por oclusão do herói podem ser ignoradas via
+ *    `options.translucentWalls`, deixando o clique atravessar até o piso que
+ *    está sendo mostrado através delas.
+ * 3. Fora do mapa → `outside`.
+ * 4. A célula apontada decide: piso transitável → `floor`; qualquer outra
+ *    (parede, objeto sem silhueta no ponto, água, etc.) → `blocked` com o
+ *    rótulo da célula.
  *
  * @param {import('./dungeonMap.js').DungeonMap} map
  * @param {number} worldX
  * @param {number} worldY
  * @param {Array} sortedPickables Áreas de clique já ordenadas da frente para trás.
  * @param {Array} [enemyPickables=[]] Áreas de clique dinâmicas de inimigos vivos.
+ * @param {{translucentWalls?: Set<string> | null}} [options]
+ *   Paredes translúcidas (células `"x,y"`) que não devem capturar o clique.
  * @returns {{kind: 'floor'|'blocked'|'outside'|'enemy', cell: {x: number, y: number}, label: string, pickable?: object, enemyId?: string}}
  */
 export function resolvePointerTarget(
@@ -426,6 +450,7 @@ export function resolvePointerTarget(
   worldY,
   sortedPickables,
   enemyPickables = [],
+  options = {},
 ) {
   if (enemyPickables.length > 0) {
     const enemyHit = findPickableAt(worldX, worldY, enemyPickables);
@@ -440,24 +465,7 @@ export function resolvePointerTarget(
     }
   }
 
-  const cell = worldToGrid(worldX, worldY);
-  const inBounds = map.inBounds(cell.x, cell.y);
-
-  if (inBounds && map.isWalkable(cell.x, cell.y)) {
-    const fractional = worldToFractionalGrid(worldX, worldY);
-    const nearCenter =
-      Math.abs(fractional.x - cell.x) <= FLOOR_CLICK_CENTER_RADIUS &&
-      Math.abs(fractional.y - cell.y) <= FLOOR_CLICK_CENTER_RADIUS;
-    if (nearCenter) {
-      return {
-        kind: "floor",
-        cell,
-        label: describeCell(map, cell.x, cell.y).label,
-      };
-    }
-  }
-
-  const hit = findPickableAt(worldX, worldY, sortedPickables);
+  const hit = findPickableAt(worldX, worldY, sortedPickables, options);
   if (hit) {
     return {
       kind: "blocked",
@@ -467,7 +475,8 @@ export function resolvePointerTarget(
     };
   }
 
-  if (!inBounds) {
+  const cell = worldToGrid(worldX, worldY);
+  if (!map.inBounds(cell.x, cell.y)) {
     return { kind: "outside", cell, label: "Fora do mapa" };
   }
 

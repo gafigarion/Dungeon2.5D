@@ -418,17 +418,17 @@ test('ataques por iniciativa alimentam o combate central (ACC/EVA/DEF/PV)', () =
   const hit = resolveAttack(enemyStats, heroStats, () => 0.5);
   assert.equal(hit.hit, true);
   assert.equal(hit.critical, false);
-  // 80 + ACC 10 - EVA 10 = 80% de acerto; dano = max(1, ATK 10 - DEF 5) = 5.
-  assert.equal(hit.chance, 80);
-  assert.equal(hit.damage, 5);
-  assert.equal(hit.hpBefore, 100);
-  assert.equal(hit.hpAfter, 95);
-  assert.equal(hit.defender.hp, 95);
+  // 80 + ACC 10 - EVA 3 = 87% de acerto; dano = max(1, ATK 10 - DEF 13) = 1.
+  assert.equal(hit.chance, 87);
+  assert.equal(hit.damage, 1);
+  assert.equal(hit.hpBefore, 50);
+  assert.equal(hit.hpAfter, 49);
+  assert.equal(hit.defender.hp, 49);
 
   const miss = resolveAttack(enemyStats, heroStats, () => 0.99);
   assert.equal(miss.hit, false);
   assert.equal(miss.damage, 0);
-  assert.equal(miss.hpAfter, 100);
+  assert.equal(miss.hpAfter, 50);
 });
 
 test('resolveWaitRequest decide entre consumir, agendar e ignorar a espera', () => {
