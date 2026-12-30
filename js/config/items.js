@@ -70,16 +70,16 @@ function item(id, name, category, attributes = {}) {
 export const ITEMS = Object.freeze([
   // --- Set inicial -----------------------------------------------------------
   item('cloth_hood', 'Capuz de pano', 'helmet', {
-    mdef: 1,  
-    def: 1
+    def: 1,  
+    mdef: 1
   }),
   item('tattered_shirt', 'Camisa esfarrapada', 'armor',{
-    mdef: 1,  
-    def: 1
+    def: 1,  
+    mdef: 1
   }),
   item('cloth_pants', 'Calças de pano', 'legs', {
-    mdef: 1,
-    def: 1  
+    def: 1,
+    mdef: 1  
   }),
   item('cloth_shoes', 'Sapatos', 'boots', {
     def: 1,
@@ -93,67 +93,145 @@ export const ITEMS = Object.freeze([
     def: 2    
   }),
   item('cloth_robe', 'Manto de pano', 'armor', {
-  mdef: 2,
-  def: 2
+    def: 2,
+    mdef: 2
   }),
 
   // --- Set nivel bronze -----------------------------------------------------------
   item('leather_cap', 'Capacete de couro', 'helmet', {
-    mdef: 2,
-    def: 2
+    def: 2,
+    mdef: 2
   }),
   item('leather_pants', 'Calças de couro', 'legs', {
-    mdef: 2,
-    def: 2  
+    def: 2,
+    mdef: 2  
   }),
   item('leather_boots', 'Botas de couro', 'boots', {
     def: 2,
     eva: 1
   }),
+  item('leather_jacket', 'Armadura de couro', 'armor', {
+    def: 3,
+    mdef: 1
+  }),
+  item('leather_jacket_alt', 'Couraça de couro', 'armor', {
+    def: 1,
+    mdef: 3
+  }),
+  item('leather_gloves', 'Luvas de couro', 'gloves', {
+    def: 2,
+    eva: 2
+  }),
+  item('leather_bracers', 'Braçadeiras de couro', 'gloves', {
+    def: 2,
+    eva: 2,
+    crit: 1
+  }),
+
+  // --- Set nivel ferro -----------------------------------------------------------
+  item('studded_helmet', 'Elmo tachado', 'helmet', {
+    def: 3,
+    mdef: 3
+  }),
+  item('studded_jacket', 'Couro tachado', 'armor', {
+    def: 4,
+    mdef: 2
+  }),
+  item('studded_jacket_alt', 'Couraça tachada', 'armor', {
+    def: 2,
+    mdef: 4
+  }),
+  item('studded_pants', 'Calças tachadas', 'legs', {
+    def: 3,
+    mdef: 3
+  }),
+  item('studded_boots', 'Botas tachadas', 'boots', {
+    def: 3,
+    eva: 2
+  }),
+  item('studded_gloves', 'Luvas tachadas', 'gloves', {
+    def: 3,
+    eva: 3
+  }),
+
+// --- Set nivel aço -----------------------------------------------------------
+
+  item('chainmail_coif', 'Coifa de malha', 'helmet', {
+    def: 3,
+    mdef: 2
+  }),
+  item('chainmail_jacket', 'Camisa de malha', 'armor',  {
+    def: 8,
+    mdef: 3
+  }),
+  item('chainmail_alt', 'Cota de malha', 'armor', {
+    def: 3,
+    mdef: 8
+  }),
+  item('chainmail_pants', 'Calças de malha', 'legs', {
+    def: 4,
+    mdef: 4
+  }),
+  item('chainmail_boots', 'Botas de malha', 'boots', {
+    def: 4,
+    eva: 3
+  }),
+  item('chainmail_gloves', 'Luvas de malha', 'gloves', {
+    def: 4,
+    eva: 4
+  }),
+
+// --- Set nivel prata -----------------------------------------------------------
+
+  item('horned_helmet', 'Elmo com chifres', 'helmet', {
+    def: 14,
+    mdef: 10
+  }),
+  item('quilted_armor', 'Armadura acolchoada', 'armor', {
+    def: 38,
+    mdef: 16
+  }),
+  item('iron_bracers', 'Braçadeiras de ferro', 'gloves', {
+    def: 14,
+    eva: 5
+  }),
+
+// --- Set nivel mithril -----------------------------------------------------------
+
+  item('platemail_helmet', 'Elmo de placas', 'helmet', {
+    def: 20,
+    mdef: 14
+  }),
+  item('breastplate', 'Peitoral', 'armor', {
+    def: 52,
+    mdef: 24
+  }),
+  item('gauntlets', 'Manoplas de aço', 'gloves', {
+    def: 20,
+    eva: 6
+  }),
+// --- Set nivel ouro -----------------------------------------------------------
+  item('close_helmet', 'Elmo fechado', 'helmet', {
+    def: 26,
+    mdef: 20
+  }),
+  item('greaves', 'Grevas', 'legs', {
+    def: 13,
+    mdef: 13
+  }),
 
 
-  item('chainmail_coif', 'Coifa de malha', 'helmet', [0, 2, -1]),
-  item('studded_helmet', 'Elmo tachado', 'helmet', [0, 2, 0]),
-  item('horned_helmet', 'Elmo com chifres', 'helmet', [1, 2, -1]),
-  item('close_helmet', 'Elmo fechado', 'helmet', [0, 4, -4]),
-  item('platemail_helmet', 'Elmo de placas', 'helmet', [0, 3, -3]),
+// --- Set nivel platina -----------------------------------------------------------
 
-  // --- Armaduras (11) ------------------------------------------------------
+  item('platemail', 'Armadura de placas', 'armor', {
+    def: 70,
+    mdef: 34
+  }),
+  item('platemail_pants', 'Calças de placas', 'legs', {
+    def: 35,
+    mdef: 35
+  }),
 
-
-  item('quilted_armor', 'Armadura acolchoada', 'armor', [0, 1, 1]),
-  item('leather_jacket', 'Armadura de couro', 'armor', [0, 1, 2]),
-  item('leather_jacket_alt', 'Couraça de couro', 'armor', [0, 2, 1]),
-  item('studded_jacket', 'Couro tachado', 'armor', [0, 2, 1]),
-  item('studded_jacket_alt', 'Couraça tachada', 'armor', [0, 3, 0]),
-  item('chainmail_jacket', 'Camisa de malha', 'armor', [0, 3, -2]),
-  item('chainmail_alt', 'Cota de malha', 'armor', [0, 4, -3]),
-  item('breastplate', 'Peitoral', 'armor', [0, 5, -4]),
-  item('platemail', 'Armadura de placas', 'armor', [0, 6, -6]),
-
-  // --- Calças (6) ----------------------------------------------------------
-
-
-  item('studded_pants', 'Calças tachadas', 'legs', [0, 2, 0]),
-  item('chainmail_pants', 'Calças de malha', 'legs', [0, 2, -1]),
-  item('greaves', 'Grevas', 'legs', [0, 3, -2]),
-  item('platemail_pants', 'Calças de placas', 'legs', [0, 4, -4]),
-
-  // --- Botas (4) -----------------------------------------------------------
-
-
-  item('studded_boots', 'Botas tachadas', 'boots', [0, 1, 1]),
-  item('chainmail_boots', 'Botas de malha', 'boots', [0, 2, -1]),
-
-  // --- Luvas e braçadeiras (7) --------------------------------------------
-
-
-  item('leather_gloves', 'Luvas de couro', 'gloves', [0, 1, 1]),
-  item('leather_bracers', 'Braçadeiras de couro', 'gloves', [0, 1, 0]),
-  item('studded_gloves', 'Luvas tachadas', 'gloves', [1, 2, 0]),
-  item('chainmail_gloves', 'Luvas de malha', 'gloves', [0, 2, -1]),
-  item('iron_bracers', 'Braçadeiras de ferro', 'gloves', [0, 2, -1]),
-  item('gauntlets', 'Manoplas de aço', 'gloves', [1, 3, -3]),
 
   // --- Capa (1) ------------------------------------------------------------
   item('cloak', 'Capa azul', 'cape', [0, 0, 3]),
