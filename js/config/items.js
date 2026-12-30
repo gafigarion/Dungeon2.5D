@@ -22,39 +22,96 @@
  */
 
 /**
- * Cria bônus congelados com os três atributos sempre presentes.
+ * Cria um objeto imutável com os bônus dos equipamentos.
  *
- * @param {number} [atk=0]
- * @param {number} [def=0]
- * @param {number} [eva=0]
- * @returns {Readonly<{atk: number, def: number, eva: number}>}
+ * @param {Object} [attributes={}] Atributos concedidos pelo equipamento.
+ * @param {number} [attributes.hp=0] Bônus de vida máxima.
+ * @param {number} [attributes.atk=0] Bônus de ataque.
+ * @param {number} [attributes.def=0] Bônus de defesa física.
+ * @param {number} [attributes.acc=0] Bônus de precisão.
+ * @param {number} [attributes.eva=0] Bônus de evasão.
+ * @param {number} [attributes.crit=0] Bônus de crítico.
+ * @param {number} [attributes.int=0] Bônus de inteligência.
+ * @param {number} [attributes.mdef=0] Bônus de defesa mágica.
  */
-function bonuses(atk = 0, def = 0, eva = 0) {
-  return Object.freeze({ atk, def, eva });
+function bonuses(attributes = {}) {
+  return Object.freeze({
+    hp: attributes.hp ?? 0,
+    atk: attributes.atk ?? 0,
+    def: attributes.def ?? 0,
+    acc: attributes.acc ?? 0,
+    eva: attributes.eva ?? 0,
+    crit: attributes.crit ?? 0,
+    int: attributes.int ?? 0,
+    mdef: attributes.mdef ?? 0,
+  });
 }
 
 /**
- * @param {string} id Identificador e nome do arquivo em `assets/items/`.
+ * Cria um equipamento com seus atributos e informações.
+ *
+ * @param {string} id Identificador e nome do arquivo em assets/items/.
  * @param {string} name Nome exibido em português.
  * @param {string} category Categoria aceita por um espaço de equipamento.
- * @param {[number, number, number]} values [atk, def, eva].
+ * @param {Object} [attributes={}] Bônus concedidos pelo equipamento.
  * @returns {Readonly<object>}
  */
-function item(id, name, category, [atk, def, eva]) {
+function item(id, name, category, attributes = {}) {
   return Object.freeze({
     id,
     name,
     category,
     icon: `assets/items/${id}.png`,
-    bonuses: bonuses(atk, def, eva),
+    bonuses: bonuses(attributes),
   });
 }
 
 /** Catálogo completo, na ordem do pacote original. */
 export const ITEMS = Object.freeze([
-  // --- Elmos (7) -----------------------------------------------------------
-  item('cloth_hood', 'Capuz de pano', 'helmet', [0, 0, 2]),
-  item('leather_cap', 'Capacete de couro', 'helmet', [0, 1, 1]),
+  // --- Set inicial -----------------------------------------------------------
+  item('cloth_hood', 'Capuz de pano', 'helmet', {
+    mdef: 1,  
+    def: 1
+  }),
+  item('tattered_shirt', 'Camisa esfarrapada', 'armor',{
+    mdef: 1,  
+    def: 1
+  }),
+  item('cloth_pants', 'Calças de pano', 'legs', {
+    mdef: 1,
+    def: 1  
+  }),
+  item('cloth_shoes', 'Sapatos', 'boots', {
+    def: 1,
+    eva: 1
+  }),
+  item('cloth_gloves', 'Luvas de pano', 'gloves', {
+    def: 1,
+    eva: 1
+  }),
+  item('wooden_buckler', 'Broquel de madeira', 'shield', {
+    def: 2    
+  }),
+  item('cloth_robe', 'Manto de pano', 'armor', {
+  mdef: 2,
+  def: 2
+  }),
+
+  // --- Set nivel bronze -----------------------------------------------------------
+  item('leather_cap', 'Capacete de couro', 'helmet', {
+    mdef: 2,
+    def: 2
+  }),
+  item('leather_pants', 'Calças de couro', 'legs', {
+    mdef: 2,
+    def: 2  
+  }),
+  item('leather_boots', 'Botas de couro', 'boots', {
+    def: 2,
+    eva: 1
+  }),
+
+
   item('chainmail_coif', 'Coifa de malha', 'helmet', [0, 2, -1]),
   item('studded_helmet', 'Elmo tachado', 'helmet', [0, 2, 0]),
   item('horned_helmet', 'Elmo com chifres', 'helmet', [1, 2, -1]),
@@ -62,8 +119,8 @@ export const ITEMS = Object.freeze([
   item('platemail_helmet', 'Elmo de placas', 'helmet', [0, 3, -3]),
 
   // --- Armaduras (11) ------------------------------------------------------
-  item('tattered_shirt', 'Camisa esfarrapada', 'armor', [0, 0, 1]),
-  item('cloth_robe', 'Manto de pano', 'armor', [0, 0, 2]),
+
+
   item('quilted_armor', 'Armadura acolchoada', 'armor', [0, 1, 1]),
   item('leather_jacket', 'Armadura de couro', 'armor', [0, 1, 2]),
   item('leather_jacket_alt', 'Couraça de couro', 'armor', [0, 2, 1]),
@@ -75,21 +132,22 @@ export const ITEMS = Object.freeze([
   item('platemail', 'Armadura de placas', 'armor', [0, 6, -6]),
 
   // --- Calças (6) ----------------------------------------------------------
-  item('cloth_pants', 'Calças de pano', 'legs', [0, 0, 2]),
-  item('leather_pants', 'Calças de couro', 'legs', [0, 1, 1]),
+
+
   item('studded_pants', 'Calças tachadas', 'legs', [0, 2, 0]),
   item('chainmail_pants', 'Calças de malha', 'legs', [0, 2, -1]),
   item('greaves', 'Grevas', 'legs', [0, 3, -2]),
   item('platemail_pants', 'Calças de placas', 'legs', [0, 4, -4]),
 
   // --- Botas (4) -----------------------------------------------------------
-  item('cloth_shoes', 'Sapatos', 'boots', [0, 0, 2]),
-  item('leather_boots', 'Botas de couro', 'boots', [0, 0, 1]),
+
+
   item('studded_boots', 'Botas tachadas', 'boots', [0, 1, 1]),
   item('chainmail_boots', 'Botas de malha', 'boots', [0, 2, -1]),
 
   // --- Luvas e braçadeiras (7) --------------------------------------------
-  item('cloth_gloves', 'Luvas de pano', 'gloves', [0, 0, 1]),
+
+
   item('leather_gloves', 'Luvas de couro', 'gloves', [0, 1, 1]),
   item('leather_bracers', 'Braçadeiras de couro', 'gloves', [0, 1, 0]),
   item('studded_gloves', 'Luvas tachadas', 'gloves', [1, 2, 0]),
@@ -101,7 +159,7 @@ export const ITEMS = Object.freeze([
   item('cloak', 'Capa azul', 'cape', [0, 0, 3]),
 
   // --- Escudos (6) ---------------------------------------------------------
-  item('wooden_buckler', 'Broquel de madeira', 'shield', [0, 1, 1]),
+
   item('iron_buckler', 'Broquel de ferro', 'shield', [0, 2, 0]),
   item('wood_kite_shield', 'Escudo de madeira', 'shield', [0, 2, -1]),
   item('wood_kite_shield_alt', 'Escudo de madeira reforçado', 'shield', [0, 3, -1]),
