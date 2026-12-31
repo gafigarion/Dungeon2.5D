@@ -75,7 +75,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (nível 1 derivado de `progressionConfig.js`: 50 PV, 15 ATK, 13 DEF, 3% EVA, 15% ACC, 5 INT, 5 MDEF, 5% CRIT), `HERO_BASE_CRIT = 5` (CRIT independente do nível) e `COMBAT_CONFIG` (fórmulas/limites: base de acerto 80%, acerto 5..95%, crítico 0..50%, multiplicador 1,5×; cooldowns, recálculo, tempos de feedback, tints). |
 | `js/config/progressionConfig.js` | Tabela oficial congelada de 99 níveis (`HERO_LEVEL_TABLE`: `level`, `xp`, `maxHp`, `atk`, `acc`, `def`, `eva`, `int`, `mdef` + referência `con`, `wis`, `hit`), `MAX_LEVEL = 99`, `MIN_XP = 0`; valores exatos da tabela do herói (sem fórmulas ou arredondamento), sem registro para o nível 100. |
-| `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos): atributos, `xpReward` (inteiro positivo provisório), velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. |
+| `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos) via `defineEnemyType` (congela e valida `baseLevel`, `maxScalingLevel`, `stats`, `growth`, `xpReward` inteiro positivo, `gpReward` inteiro ≥ 0): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. O `skeleton` (Esqueleto Comum) tem `baseLevel: 1`, `maxScalingLevel: 10`, stats `35/23/8/5/15/2/0/0` (PV/ATK/DEF/EVA/ACC/CRIT/INT/MDEF), `growth` `{maxHp: +5/1, atk: +1/1, def: +1/2, acc: +1/3, eva: +1/5}`, `xpReward: 4`, `gpReward: 2` (GP reservado), quadros 80×80, 6/6/6/6 e `originY: 55.5/80`; os demais tipos têm `baseLevel: 1`, `maxScalingLevel: 1`, `growth: {}`, `gpReward: 0`. |
 | `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
 | `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
 | `js/config/movementConfig.js` | Duração do passo e FPS de idle/walk. |
@@ -91,6 +91,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
 | `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
 | `js/systems/enemyAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `EnemyAI` (um turno por chamada com no máximo uma ação principal: ataque por iniciativa em `CHASE` dentro de `attackRangeCells` com LOS, passo, investigação/espera; patrulha, alerta, perseguição, busca, retorno, morte; `onAttacked` vira para o agressor e alerta; sem `retaliate` separado). |
+| `js/systems/enemyScaling.js` | Escalonamento parcial puro (sem Phaser/DOM): `ENEMY_SCALING_FIELDS` (congelado: `maxHp`, `atk`, `def`, `eva`, `acc`, `crit`, `int`, `mdef`), `resolveEnemyScaling` (retorna congelado `{baseLevel, maxScalingLevel, heroLevel, effectiveLevel, additionalLevels}` com `effectiveLevel = max(baseLevel, min(heroLevel, maxScalingLevel))`), `getEffectiveEnemyLevel` e `computeScaledEnemyStats` (resultado congelado `{maxHp, hp, atk, def, eva, acc, crit, int, mdef}` com `hp = maxHp`; cresce `floor(additionalLevels / everyLevels) * amount` por atributo em `growth`; ACC/EVA 0..100, CRIT 0..50, ATK/DEF/INT/MDEF ≥ 0; valida definição, nível e stats lançando `TypeError`/`RangeError`, inclusive para `NaN`, níveis fracionários, `maxScalingLevel < baseLevel`, `everyLevels < 1` e crescimento negativo/desconhecido). |
 | `js/systems/turns.js` | `TURN_PHASES`, `TURN_ACTIONS` (`MOVE`/`ATTACK`/`WAIT`), `WAIT_DECISIONS`, `runEnemyMoveTurn`, `runWaitTurn`, `runHeroAttackTurn`, `resolveWaitRequest` e `shouldConsumeQueuedWait`: orquestração pura dos turnos e das decisões da ampulheta; todos os turnos executam o turno normal da IA (`EnemyAI.takeTurn`) uma única vez por inimigo vivo. |
 | `js/systems/turnFlow.js` | Fluxo puro de transição de fases e buffer de comandos: `COMMAND_TYPES`, `COMMAND_REQUEST_DECISIONS`, `createMoveCommand`, `createAttackCommand`, `isValidCommand`, `resolveCommandRequest`, `shouldApplyBufferedCommand`, `getEnemyTurnRemainingSeconds`, `resolveEnemyPhaseTiming` (tempo restante da fase `enemies` = máximo entre passos animados e hold de ataque, com excedente do quadro). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
@@ -160,8 +161,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   derivado `<tipo>-<índice>` (`skeleton-0`). `DungeonMap` valida tipo em
   `ENEMY_TYPES`, piso livre, sem sobreposição com objetos/herói e patrulha em
   piso livre.
-- **Catálogo `ENEMY_TYPES`** (`enemyConfig.js`, congelado): `skeleton` (`60 PV,
-  10 ATK, 3 DEF, 5% EVA, 10% ACC, 3% CRIT`, passo 0,36 s, visão 8/120°);
+- **Catálogo `ENEMY_TYPES`** (`enemyConfig.js`, congelado): `skeleton`
+  (**Esqueleto Comum**, nível-base 1: `35 PV, 23 ATK, 8 DEF, 5% EVA, 15% ACC,
+  2% CRIT, 0 INT, 0 MDEF`, 4 XP, 2 GP reservado, passo 0,36 s, visão 8/120°;
+  escala até o nível 10 conforme a seção 4.11);
   `goblin_scout` (`35 PV, 8 ATK, 2 DEF, 15% EVA, 12% ACC, 8% CRIT`, passo
   0,26 s, visão 7/130°); `skeleton_guard` (`75 PV, 12 ATK, 5 DEF, 5% EVA, 12%
   ACC, 4% CRIT`, passo 0,40 s, visão 8/120°); `wandering_zombie` (`80 PV, 11
@@ -175,11 +178,15 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - **Frames e chaves**: todos os spritesheets de inimigo têm 4 linhas
   (`SE, SW, NE, NW`); chaves `<tipo>_<estado>_<direção>`
   (`enemyAnimationKey`/`enemyTextureKey`) e texturas `<tipo>_<estado>`
-  registradas no manifesto. `skeleton` usa quadros 64×80, origem `74/80` e
-  `idle/walk/attack/death = 4/6/4/4`. Os cinco novos usam quadros 128×128,
-  `idle/walk/attack/death = 6/6/8/6`, origem vertical calculada do apoio dos
-  pés (`lowest_pixel_y_by_direction` do pacote, pela metade), com `pick`,
-  `shadow`, `hpBar.offsetY` e FPS próprios em `enemyConfig.js`.
+  registradas no manifesto. `skeleton` (sprites do pacote gratuito *Skeleton |
+  FREE*, Pixiblop) usa quadros 80×80, origem `55.5/80` (pivô `[40, 55.5]`) e
+  `idle/walk/attack/death = 6/6/6/6`; `walk` reutiliza quadros de `idle`,
+  `attack` desloca 0–3 px e `death` colapsa verticalmente (fallback mínimo de
+  `tools/import_skeleton.py`, pois o pacote gratuito só traz `idle`). Os cinco
+  novos usam quadros 128×128, `idle/walk/attack/death = 6/6/8/6`, origem
+  vertical calculada do apoio dos pés (`lowest_pixel_y_by_direction` do pacote,
+  pela metade), com `pick`, `shadow`, `hpBar.offsetY` e FPS próprios em
+  `enemyConfig.js`.
 - **Atributos** (fonte: `progressionConfig.js`/`combatConfig.js`/`enemyConfig.js`):
   herói no nível 1 com `50 PV, 15 ATK, 13 DEF, 3% EVA, 15% ACC, 5 INT, 5 MDEF
   e 5% CRIT`; níveis superiores vêm da tabela de progressão (seção 4.10), com
@@ -736,10 +743,11 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   já paga não paga de novo). A XP é concedida mesmo se o herói derrotar o
   inimigo e o turno dos inimigos continuar em seguida.
 - **Inimigos** (`enemyConfig.js`): cada tipo tem `xpReward` inteiro positivo
-  obrigatório (valores provisórios: skeleton 18, goblin_scout 12,
+  obrigatório (skeleton 4 — fixo, sem escalar com o nível —, goblin_scout 12,
   skeleton_guard 24, wandering_zombie 26, corrupted_forest_wolf 16,
   stonehide_ogre 40). `xpReward` é apenas recompensa: não altera atributos nem
-  IA dos monstros.
+  IA dos monstros. `gpReward` (skeleton 2, demais 0) é reservado para o sistema
+  monetário futuro; não há moeda/loja.
 - **HUD** (`index.html`/`style.css`/`hud.js`): o painel do herói exibe nível,
   XP acumulada / próximo requisito (ou “NÍVEL MÁXIMO” no 99, sem requisito
   inexistente), barra de XP, PV e atributos ATK/DEF/ACC/EVA/CRIT/INT/MDEF;
@@ -763,8 +771,51 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   gerar atributos; curar totalmente ao subir de nível; duplicar bônus de
   equipamentos; conceder XP para inimigo vivo ou mais de uma vez; criar nível
   100; implementar escolha de bônus, pontos livres, classes, magias, mana,
-  dano/ataques mágicos, resistências, progressão de inimigos, novos itens ou
-  save sem autorização explícita.
+  dano/ataques mágicos, resistências, escalonamento além do configurado (novos
+  tipos/fórmulas globais), novos itens ou save sem autorização explícita.
+
+## 4.11 Escalonamento parcial de inimigos (Esqueleto Comum — não quebrar)
+
+- **Regra pura** (`js/systems/enemyScaling.js`, sem Phaser/DOM):
+  `effectiveLevel = max(baseLevel, min(heroLevel, maxScalingLevel))`;
+  `additionalLevels = effectiveLevel - baseLevel` (nunca negativo); cada
+  atributo em `growth` soma `floor(additionalLevels / everyLevels) * amount`;
+  atributos sem entrada em `growth` não crescem. `resolveEnemyScaling` devolve
+  `{baseLevel, maxScalingLevel, heroLevel, effectiveLevel, additionalLevels}`;
+  `computeScaledEnemyStats` devolve `{maxHp, hp, atk, def, eva, acc, crit, int,
+  mdef}` congelado com `hp = maxHp`. Limites: ACC/EVA 0..100, CRIT
+  0..`COMBAT_CONFIG.maxCritChance` (50), ATK/DEF/INT/MDEF ≥ 0, `maxHp` inteiro
+  positivo; entradas inválidas (`NaN`, nível < 1/fracionário, `maxScalingLevel <
+  baseLevel`, `everyLevels < 1`, crescimento negativo/desconhecido, stats
+  ausentes) lançam `TypeError`/`RangeError`.
+- **Configuração por tipo** (`enemyConfig.js`): cada tipo declara `baseLevel`,
+  `maxScalingLevel`, `stats`, `growth`, `xpReward` e `gpReward`
+  (independentes, sem fórmula global). Esqueleto Comum: `baseLevel: 1`,
+  `maxScalingLevel: 10`, `growth` `{maxHp: {amount: 5, everyLevels: 1}, atk:
+  {amount: 1, everyLevels: 1}, def: {amount: 1, everyLevels: 2}, acc:
+  {amount: 1, everyLevels: 3}, eva: {amount: 1, everyLevels: 5}}`; CRIT, INT e
+  MDEF não têm crescimento. Resultados esperados (PV/ATK/DEF/ACC/EVA, CRIT 2,
+  INT 0, MDEF 0): herói 1 → 35/23/8/15/5; 5 → 55/27/10/16/5; 8 →
+  70/30/11/17/6; 10, 20 e 99 → 80/32/12/18/6 (teto 10). Os demais tipos têm
+  `baseLevel: 1`, `maxScalingLevel: 1`, `growth: {}` e nunca escalam.
+- **Uso na cena** (`DungeonScene._createEnemy`): `computeScaledEnemyStats(
+  definition, this.progression?.level ?? 1)` é chamado **uma única vez na
+  criação** do inimigo; o resultado vira `createStats(...)` do inimigo. Um
+  inimigo vivo não muda quando o herói sobe de nível, e `definition.stats` /
+  `definition.growth` nunca são alterados (config congelado). No fluxo atual
+  todos os inimigos nascem em `create()` com o herói no nível 1; o
+  escalonamento atua em qualquer criação futura (ex.: reinício com herói em
+  nível maior ou novos spawns).
+- **XP**: o Esqueleto Comum paga `xpReward: 4` fixo (não escala com o nível do
+  inimigo) pela mesma via `awardDefeatExperience`/`xpAwarded`, só na derrota
+  confirmada e uma única vez. Testes: `tests/enemyScaling.test.js` cobre níveis
+  1/5/8/10/20/99, nível-base, teto, crescimento fracionado, CRIT/INT/MDEF sem
+  crescimento, preservação dos dados configurados, limites e entradas
+  inválidas.
+- **Não fazer**: alterar atributos-base configurados ao escalar; escalar
+  inimigo já vivo; crescer CRIT/INT/MDEF do esqueleto; escalar XP; aplicar
+  escalonamento aos cinco tipos sem `growth`; criar fórmula global rígida para
+  todos os tipos; ultrapassar o teto.
 
 ## 5. Compatibilidade com Phaser 4.3.0
 
@@ -864,13 +915,19 @@ usar APIs novas. Regras específicas já validadas:
   `hero_kneel`); 4 linhas `SE, SW, NE, NW`, quadro 64×80, origem vertical
   `74/80`. O script reescala os estados que vêm menores, alinha os pés em
   `FOOT_BASELINE = 73` e limpa fragmentos soltos; não editar os PNGs à mão.
-- **Esqueleto** (`tools/art/enemy.py`): `skeleton_idle` 4 quadros,
-  `skeleton_walk` 6, `skeleton_attack` 4, `skeleton_death` 4; 4 linhas `SE, SW,
-  NE, NW`, quadro 64×80, origem vertical `74/80`. O gerador também produz
-  `fx/hit_spark.png` e as barras `fx/enemy_bar_bg.png` / `fx/enemy_bar_fill.png`.
-  `tools/art/enemy.py`, `js/config/animations.js`, `assets.js` e
-  `tests/animations.test.js` precisam concordar (o teste valida existência,
-  dimensões, contagens de quadros e a inversão de `hero_kneel` em `hero_death`).
+- **Esqueleto Comum** (`assets/characters/skeleton_{idle,walk,attack,death}.png`):
+  derivados do pacote gratuito *Skeleton | FREE* (Pixiblop) por
+  `python tools/import_skeleton.py --pack <pasta>` — 4 linhas `SE, SW, NE, NW`,
+  quadro 80×80, 6 colunas (6/6/6/6), origem vertical `55.5/80` (pivô `[40,
+  55.5]` do pacote). O pacote gratuito só traz `idle`; `walk` reutiliza os
+  quadros de `idle`, `attack` desloca 0–3 px e `death` colapsa verticalmente
+  (fallback mínimo documentado em `assets/characters/CREDITS.md`). O pacote
+  bruto **não** entra no repositório e os PNGs não devem ser editados à mão.
+  `tools/art/enemy.py` agora gera só `fx/hit_spark.png`, `fx/enemy_bar_bg.png` e
+  `fx/enemy_bar_fill.png`. `tools/import_skeleton.py`, `enemyConfig.js`,
+  `animations.js`, `assets.js` e `tests/animations.test.js` precisam concordar
+  (o teste valida existência, dimensões, contagens de quadros e a inversão de
+  `hero_kneel` em `hero_death`; créditos em `assets/characters/CREDITS.md`).
 - Spritesheets derivadas dos cinco novos inimigos (`assets/characters/<tipo>_{idle,
   walk,attack,death}.png`, 4 linhas × 4–8 colunas de 128×128): geradas por
   `python tools/import_enemies.py --crypt <pasta> --forest <pasta>` a partir
@@ -882,10 +939,10 @@ usar APIs novas. Regras específicas já validadas:
   `idle/walk/attack/death`; qualquer mudança nas contagens exige regerar os
   PNGs e atualizar `ENEMY_TYPES`/testes.
 - Depois de mudar arte `tools/art/`, rode `python tools/build_assets.py` e
-  confira o número de PNGs gerados (37 arquivos: tiles, props originais,
-  esqueleto e fx); ele não sobrescreve as spritesheets do herói (de
-  `import_hero.py`), nem os derivados dos pacotes de monstros, do Gridwright
-  ou da taverna.
+  confira o número de PNGs gerados (33 arquivos: tiles, props originais e fx,
+  sem o esqueleto); ele não sobrescreve as spritesheets do herói (de
+  `import_hero.py`), nem as do Esqueleto Comum (`import_skeleton.py`), nem os
+  derivados dos pacotes de monstros, do Gridwright ou da taverna.
 - **Objetos Gridwright**: os 22 arquivos derivados da amostra Gridwright
   (trilhos, lanterna, baú, carrinho, estalagmite, cristais e cogumelos em
   `assets/objects/`; água em `assets/tiles/cavewater.png`, usada como decalque
@@ -919,12 +976,15 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
   `assets/items/` contém os 60 ícones dos pacotes *Idylwild's Armory* e
   *Weapons*; novos itens devem entrar em `items.js` e ter ícone em
   `assets/items/` validado por `tests/items.test.js`.
-- **Progressão**: XP acumulada, níveis 1–99, evolução automática e atributos
-  INT/MDEF já existem (`progressionConfig.js`/`progression.js`); escolha de
+- **Progressão**: XP acumulada, níveis 1–99, evolução automática, atributos
+  INT/MDEF e o escalonamento parcial do Esqueleto Comum já existem
+  (`progressionConfig.js`/`progression.js`/`enemyScaling.js`); escolha de
   bônus, distribuição de pontos, classes, magias, mana, dano/ataques mágicos,
-  resistências, progressão de inimigos e save continuam fora do escopo e exigem
-  autorização explícita. Novos inimigos devem definir `xpReward` inteiro
-  positivo em `enemyConfig.js`.
+  resistências, escalonamento de outros tipos/fórmulas globais e save continuam
+  fora do escopo e exigem autorização explícita. Novos inimigos devem definir
+  `xpReward` inteiro positivo (e, se escalarem, `baseLevel`, `maxScalingLevel`
+  e `growth`, sempre com teto) em `enemyConfig.js`; `gpReward` fica reservado
+  ao sistema monetário futuro.
 - **Saída/objetivos/narrativa/vitória**: o símbolo `S` já marca a saída no mapa
   e é transitável hoje; a regra de liberação após derrotar os inimigos, a
   introdução narrativa e a tela de vitória entram nas etapas correspondentes.
@@ -932,8 +992,9 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
   ordens, overlay e reinício por `R`/botão), sem narrativa.
 - **Novos inimigos/habilidades**: `ENEMY_TYPES`, `Enemy` e `EnemyAI` são
   pontos de extensão; adicionar um monstro dos pacotes exige incluir o tipo em
-  `tools/import_enemies.py` (e rodar o script), `enemyConfig.js`,
-  `dungeon1.js` e nos testes. Os demais monstros dos pacotes (corpse-walker,
+  `tools/import_enemies.py` (e rodar o script), `enemyConfig.js` (incluindo
+  `xpReward` e, se for escalar, `baseLevel`/`maxScalingLevel`/`growth` com
+  teto), `dungeon1.js` e nos testes. Os demais monstros dos pacotes (corpse-walker,
   skeleton-sentinel, cavern-spider, ursos/javalis/treants da floresta) não foram
   importados; treants não têm animação de andar. Mantenha regras puras e dados
   em `js/config/`.
@@ -1008,6 +1069,13 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       subir de nível mantém equipamentos, reaplica bônus sem duplicar e soma ao
       HP atual apenas o aumento do PV máximo; nível 99 não cria nível 100;
       inventário continua abrindo/fechando e recalculando atributos.
+- [ ] Escalonamento do Esqueleto Comum validado: `tests/enemyScaling.test.js`
+      cobre níveis 1/5/8/10/20/99, nível-base, teto, crescimento fracionado,
+      CRIT/INT/MDEF sem crescimento, preservação da configuração e limites
+      ACE/EVA/CRIT; inimigo vivo não muda ao subir de nível; `xpReward` 4 fixo
+      pago uma única vez; sprites `skeleton_*` 480×320 (6 quadros 80×80), origem
+      `55.5/80`, pés alinhados à grade, direções corretas, profundidade, pick,
+      sombra, barra de vida, idle/walk/attack/death visíveis no navegador.
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

@@ -55,29 +55,29 @@ test('ataque do herói no esqueleto acerta pela fórmula 80 + ACC - EVA e causa 
   assert.equal(result.critChance, 5);
   assert.equal(result.roll, 0);
   assert.equal(result.critRoll, 99);
-  assert.equal(result.damage, 12, '15 ATK - 3 DEF');
-  assert.equal(result.hpBefore, 60);
-  assert.equal(result.hpAfter, 48);
+  assert.equal(result.damage, 7, '15 ATK - 8 DEF');
+  assert.equal(result.hpBefore, 35);
+  assert.equal(result.hpAfter, 28);
   assert.equal(result.defeated, false);
-  assert.equal(result.defender.hp, 48);
-  assert.equal(skeleton.hp, 60, 'defensor original não é alterado');
+  assert.equal(result.defender.hp, 28);
+  assert.equal(skeleton.hp, 35, 'defensor original não é alterado');
   assert.equal(Object.isFrozen(result), true);
 });
 
-test('ataque do esqueleto no herói usa 80 + 10 ACC - 3 EVA e respeita a esquiva', () => {
+test('ataque do esqueleto no herói usa 80 + 15 ACC - 3 EVA e respeita a esquiva', () => {
   const hit = resolveAttack(skeleton, hero, scriptedRandom(0.5, 0.99));
   assert.equal(hit.outcome, ATTACK_OUTCOMES.HIT);
   assert.equal(hit.critical, false);
-  assert.equal(hit.chance, 87, '80 + 10 ACC - 3 EVA');
-  assert.equal(hit.critChance, 3);
-  assert.equal(hit.damage, 1, 'mínimo 1: 10 ATK - 13 DEF');
-  assert.equal(hit.hpAfter, 49);
+  assert.equal(hit.chance, 92, '80 + 15 ACC - 3 EVA');
+  assert.equal(hit.critChance, 2);
+  assert.equal(hit.damage, 10, '23 ATK - 13 DEF');
+  assert.equal(hit.hpAfter, 40);
 
-  const miss = resolveAttack(skeleton, hero, scriptedRandom(0.9, 0));
+  const miss = resolveAttack(skeleton, hero, scriptedRandom(0.95, 0));
   assert.equal(miss.outcome, ATTACK_OUTCOMES.MISS);
   assert.equal(miss.hit, false);
   assert.equal(miss.critical, false);
-  assert.equal(miss.chance, 87);
+  assert.equal(miss.chance, 92);
   assert.equal(miss.critRoll, null);
   assert.equal(miss.damage, 0);
   assert.equal(miss.hpAfter, 50);
@@ -121,27 +121,27 @@ test('crítico do herói multiplica o dano base por 1,5 e arredonda', () => {
   assert.equal(result.critical, true);
   assert.equal(result.critChance, 5);
   assert.equal(result.critRoll, 1);
-  assert.equal(result.damage, 18, 'Math.round(12 × 1,5) = 18');
-  assert.equal(result.hpAfter, 42);
+  assert.equal(result.damage, 11, 'Math.round(7 × 1,5) = 11');
+  assert.equal(result.hpAfter, 24);
   assert.equal(result.outcome, ATTACK_OUTCOMES.HIT);
 });
 
 test('crítico de dano ímpar arredonda para cima e funciona para inimigos', () => {
-  // Alvo com DEF 5 para o esqueleto causar dano base ímpar (10 - 5 = 5).
+  // Alvo com DEF 4 para o esqueleto causar dano base ímpar (23 - 4 = 19).
   const oddTarget = createStats({
     maxHp: 50,
     atk: 15,
-    def: 5,
+    def: 4,
     eva: 3,
     acc: 15,
   });
-  const result = resolveAttack(skeleton, oddTarget, scriptedRandom(0, 0.02));
+  const result = resolveAttack(skeleton, oddTarget, scriptedRandom(0, 0.01));
   assert.equal(result.hit, true);
   assert.equal(result.critical, true);
-  assert.equal(result.critChance, 3);
-  assert.equal(result.critRoll, 2);
-  assert.equal(result.damage, 8, 'Math.round(5 × 1,5) = 8');
-  assert.equal(result.hpAfter, 42);
+  assert.equal(result.critChance, 2);
+  assert.equal(result.critRoll, 1);
+  assert.equal(result.damage, 29, 'Math.round(19 × 1,5) = 29');
+  assert.equal(result.hpAfter, 21);
 });
 
 test('erro nunca é crítico e não sorteia o crítico', () => {
@@ -172,7 +172,7 @@ test('CRIT 0 nunca causa crítico e não consome o segundo sorteio', () => {
   assert.equal(result.critical, false);
   assert.equal(result.critChance, 0);
   assert.equal(result.critRoll, null);
-  assert.equal(result.damage, 12);
+  assert.equal(result.damage, 7);
   assert.equal(calls, 1);
 });
 
@@ -182,12 +182,12 @@ test('chance de crítico máxima de 50% é respeitada e configurável', () => {
   const belowCap = resolveAttack(highCrit, skeleton, scriptedRandom(0, 0.4999));
   assert.equal(belowCap.critChance, 50, '90% limitado a 50%');
   assert.equal(belowCap.critical, true);
-  assert.equal(belowCap.damage, 18);
+  assert.equal(belowCap.damage, 11);
 
   const atCap = resolveAttack(highCrit, skeleton, scriptedRandom(0, 0.5));
   assert.equal(atCap.critChance, 50);
   assert.equal(atCap.critical, false, 'rolagem igual à chance não é crítico');
-  assert.equal(atCap.damage, 12);
+  assert.equal(atCap.damage, 7);
 
   const customRules = { ...COMBAT_CONFIG, maxCritChance: 100 };
   const custom = resolveAttack(highCrit, skeleton, scriptedRandom(0, 0.89), customRules);
@@ -199,7 +199,7 @@ test('multiplicador crítico configurável é aplicado no cálculo do dano', () 
   const customRules = { ...COMBAT_CONFIG, critMultiplier: 2 };
   const result = resolveAttack(hero, skeleton, scriptedRandom(0, 0.01), customRules);
   assert.equal(result.critical, true);
-  assert.equal(result.damage, 24, '12 × 2');
+  assert.equal(result.damage, 14, '7 × 2');
 });
 
 test('dano mínimo de 1 e crítico mínimo de 2 mesmo com defesa maior que ataque', () => {
@@ -225,12 +225,12 @@ test('ataque que zera os PV retorna DEFEATED e nunca deixa HP negativo', () => {
     crit: 5,
   });
   const result = resolveAttack(skeleton, weakHero, alwaysHitNoCrit());
-  assert.equal(result.damage, 5);
+  assert.equal(result.damage, 18, '23 ATK - 5 DEF');
   assert.equal(result.hpAfter, 0);
   assert.equal(result.defeated, true);
   assert.equal(result.outcome, ATTACK_OUTCOMES.DEFEATED);
 
-  const dyingSkeleton = createStats({ ...ENEMY_TYPES.skeleton.stats, hp: 12 });
+  const dyingSkeleton = createStats({ ...ENEMY_TYPES.skeleton.stats, hp: 7 });
   const kill = resolveAttack(hero, dyingSkeleton, alwaysHitNoCrit());
   assert.equal(kill.defeated, true);
   assert.equal(kill.outcome, ATTACK_OUTCOMES.DEFEATED);
@@ -252,7 +252,7 @@ test('ataque que zera os PV retorna DEFEATED e nunca deixa HP negativo', () => {
   assert.equal(criticalKill.outcome, ATTACK_OUTCOMES.DEFEATED);
 });
 
-test('herói derrota o esqueleto em 5 golpes e o esqueleto derrota o herói em 50 sem críticos', () => {
+test('herói e esqueleto se derrotam em 5 golpes sem críticos', () => {
   let enemyState = skeleton;
   let hits = 0;
   while (enemyState.hp > 0) {
@@ -261,7 +261,7 @@ test('herói derrota o esqueleto em 5 golpes e o esqueleto derrota o herói em 5
     hits += 1;
     assert.ok(hits <= 20, 'combate deveria terminar');
   }
-  assert.equal(hits, 5);
+  assert.equal(hits, 5, '35 PV / 7 de dano por golpe');
   assert.equal(enemyState.hp, 0);
 
   let heroState = hero;
@@ -272,7 +272,7 @@ test('herói derrota o esqueleto em 5 golpes e o esqueleto derrota o herói em 5
     enemyHits += 1;
     assert.ok(enemyHits <= 50, 'combate deveria terminar');
   }
-  assert.equal(enemyHits, 50);
+  assert.equal(enemyHits, 5, '50 PV / 10 de dano por golpe');
   assert.equal(heroState.hp, 0);
 });
 
@@ -314,5 +314,5 @@ test('resolveAttack valida entradas e aceita atacante legado sem acc/crit', () =
   assert.equal(result.critChance, 0, 'CRIT ausente conta como 0');
   assert.equal(result.hit, true);
   assert.equal(result.critical, false);
-  assert.equal(result.damage, 12);
+  assert.equal(result.damage, 7);
 });

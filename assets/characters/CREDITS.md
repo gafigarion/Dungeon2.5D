@@ -2,8 +2,24 @@
 
 Os spritesheets `hero_*` (cavaleiro) foram fornecidos pelo usuário e
 normalizados por `tools/import_hero.py` (que também deriva `hero_death` a partir
-de `hero_kneel`). Os spritesheets `skeleton_*` são originais, desenhados por
-código em `tools/art/`.
+de `hero_kneel`).
+
+Os spritesheets `skeleton_*` do **Esqueleto Comum** foram derivados do pacote
+gratuito *Skeleton | FREE* (**Pixiblop**) por `tools/import_skeleton.py`:
+
+- quadros 80×80, 6 colunas e 4 direções (linhas reordenadas de `SW, SE, NE,
+  NW` no pacote para `SE, SW, NE, NW` no jogo), pivô original `[40, 55.5]`
+  (origem vertical `55.5/80`);
+- o pacote gratuito contém apenas a animação `idle`; `walk` reutiliza os
+  quadros de `idle` (sem arte de caminhada no pacote), `attack` aplica um
+  pequeno deslocamento na direção do golpe e `death` colapsa os quadros de
+  `idle` verticalmente até o chão. Quando houver a versão completa, basta
+  regenerar as folhas e atualizar as contagens se necessário;
+- o pacote original **não** é distribuído neste repositório.
+
+Licença do pacote *Skeleton | FREE* (Pixiblop): uso e modificação em projetos
+pessoais ou comerciais permitidos, inclusive venda de projetos finalizados;
+proibido revender ou reempacotar os assets (incluindo versões modificadas).
 
 Os spritesheets abaixo foram derivados pela metade (128×128) e recortados em
 quatro direções e quatro estados (`idle`, `walk`, `attack`, `death`) a partir

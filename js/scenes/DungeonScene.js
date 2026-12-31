@@ -77,6 +77,7 @@ import {
   createStats,
   withStatBonuses,
 } from "../systems/stats.js";
+import { computeScaledEnemyStats } from "../systems/enemyScaling.js";
 import {
   awardDefeatExperience,
   createProgression,
@@ -613,6 +614,10 @@ export class DungeonScene extends Phaser.Scene {
 
   /**
    * Instancia a IA pura e a entidade visual de um inimigo declarado no mapa.
+   *
+   * O escalonamento é resolvido uma única vez, aqui, com o nível atual do
+   * herói: o inimigo vivo mantém esses atributos mesmo que o herói suba de
+   * nível depois (a definição-base em `ENEMY_TYPES` nunca é alterada).
    * @param {object} data Registro de `map.enemies`.
    * @returns {{id: string, type: string, definition: object, ai: EnemyAI, entity: Enemy, stats: object, xpAwarded: boolean}}
    * @private
@@ -628,7 +633,8 @@ export class DungeonScene extends Phaser.Scene {
       map: this.map,
       config: definition,
     });
-    const stats = createStats(definition.stats);
+    const heroLevel = this.progression?.level ?? 1;
+    const stats = createStats(computeScaledEnemyStats(definition, heroLevel));
     const entity = new Enemy(this, { ai, definition, stats });
     return {
       id: data.id,

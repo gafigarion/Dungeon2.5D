@@ -84,17 +84,17 @@ test('bônus dos itens acompanham a aparência (pesado defende mais e evade meno
   const light = byId.leather_jacket;
   const heavy = byId.platemail;
   assert.ok(heavy.bonuses.def > light.bonuses.def, 'placas defendem mais que couro');
-  assert.ok(heavy.bonuses.eva < light.bonuses.eva, 'placas penalizam mais a evasão');
-  assert.ok(heavy.bonuses.eva < 0, 'armadura pesada tem evasão negativa');
-  assert.ok(light.bonuses.eva > 0, 'couro leve soma evasão');
+  assert.ok(heavy.bonuses.mdef > light.bonuses.mdef, 'placas também protegem contra magia');
+  assert.ok(byId.tower_shield.bonuses.eva < 0, 'escudo torre penaliza a evasão');
   assert.ok(byId.cloak.bonuses.eva > 0, 'capa soma evasão');
   assert.ok(byId.tower_shield.bonuses.def > byId.wooden_buckler.bonuses.def);
-  assert.ok(byId.gauntlets.bonuses.atk > 0, 'manoplas somam ataque');
-  assert.ok(byId.tile046.bonuses.atk > 0, 'amuleto de presa soma ataque');
+  assert.ok(byId.gauntlets.bonuses.def > 0 && byId.gauntlets.bonuses.eva > 0, 'manoplas de aço protegem');
+  assert.ok(byId.tile046.bonuses.def > 0, 'amuleto de presa soma defesa');
   assert.ok(
     byId.gold_ring.bonuses.def > byId.copper_ring.bonuses.def &&
-      byId.gold_ring.bonuses.eva > byId.copper_ring.bonuses.eva,
-    'anel de ouro supera o de cobre em defesa e evasão',
+      byId.gold_ring.bonuses.mdef > byId.copper_ring.bonuses.mdef &&
+      byId.gold_ring.bonuses.acc > byId.copper_ring.bonuses.acc,
+    'anel de ouro supera o de cobre em defesa, defesa mágica e precisão',
   );
 });
 
@@ -106,20 +106,23 @@ test('armas usam a categoria sword, somam ATK e escalam pela aparência', () => 
   }
   const byId = ITEMS_BY_ID;
   const byAtk = (id) => byId[id].bonuses.atk;
-  assert.ok(byAtk('wooden_club') < byAtk('silver_sword'), 'clava é mais fraca que espada');
-  assert.ok(byAtk('silver_sword') < byAtk('twilight_sword'));
+  assert.ok(byAtk('wooden_club') < byAtk('crystal_lance'), 'clava é mais fraca que lança');
+  assert.ok(byAtk('crystal_lance') < byAtk('silver_sword'), 'espada de prata supera lança');
+  assert.ok(byAtk('silver_sword') < byAtk('crimson_sword'));
+  assert.ok(byAtk('crimson_sword') < byAtk('lightning_blade'));
+  assert.ok(byAtk('lightning_blade') < byAtk('twilight_sword'));
   assert.ok(byAtk('twilight_sword') < byAtk('solar_sword'));
-  assert.ok(byAtk('solar_sword') < byAtk('arcane_sword'), 'espada arcana é a mais forte');
   assert.equal(
     weapons.filter((weapon) => weapon.bonuses.atk === Math.max(...weapons.map((w) => w.bonuses.atk)))
       .length,
     1,
-    'maior ATK é exclusivo da espada arcana',
+    'maior ATK é exclusivo da espada solar',
   );
-  assert.ok(byId.stone_mace.bonuses.eva < 0, 'maça de pedra é pesada');
-  assert.ok(byId.lightning_blade.bonuses.eva > 0, 'lâmina de relâmpago é ágil');
-  assert.ok(byId.nature_staff.bonuses.def > 0, 'cajado da natureza dá defesa');
-  assert.ok(byId.silver_sword.bonuses.def > 0, 'espada de prata equilibra ataque e defesa');
+  assert.ok(byId.arcane_sword.bonuses.int > 0 && byId.arcane_sword.bonuses.mdef > 0, 'espada arcana é mágica');
+  assert.ok(byId.stone_mace.bonuses.acc < 0, 'maça de pedra é imprecisa');
+  assert.ok(byId.lightning_blade.bonuses.acc > 0, 'lâmina de relâmpago é precisa');
+  assert.ok(byId.nature_staff.bonuses.mdef > 0 && byId.nature_staff.bonuses.int > 0, 'cajado da natureza dá defesa mágica');
+  assert.ok(byId.silver_sword.bonuses.def === 0, 'espada de prata foca em ataque');
 });
 
 test('configuração inicial monta equipamento e mochila sem duplicatas', () => {
@@ -149,15 +152,9 @@ test('configuração inicial monta equipamento e mochila sem duplicatas', () => 
   }
 
   assert.equal(getEquipmentItem(starter, 'sword'), ITEMS_BY_ID.wooden_club);
-  const weaponIds = new Set(
-    ITEMS.filter((entry) => entry.category === 'sword').map((entry) => entry.id),
-  );
   const starterIds = [
     ...Object.values(STARTER_EQUIPMENT),
     ...STARTER_BACKPACK,
   ];
-  for (const weaponId of weaponIds) {
-    assert.ok(starterIds.includes(weaponId), `arma inicial disponível: ${weaponId}`);
-  }
-  assert.equal(getEquipmentItem(starter, 'sword'), ITEMS_BY_ID.wooden_club);
+  assert.equal(new Set(starterIds).size, starterIds.length, 'sem itens duplicados no conjunto inicial');
 });

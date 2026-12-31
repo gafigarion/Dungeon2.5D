@@ -418,12 +418,12 @@ test('ataques por iniciativa alimentam o combate central (ACC/EVA/DEF/PV)', () =
   const hit = resolveAttack(enemyStats, heroStats, () => 0.5);
   assert.equal(hit.hit, true);
   assert.equal(hit.critical, false);
-  // 80 + ACC 10 - EVA 3 = 87% de acerto; dano = max(1, ATK 10 - DEF 13) = 1.
-  assert.equal(hit.chance, 87);
-  assert.equal(hit.damage, 1);
+  // 80 + ACC 15 - EVA 3 = 92% de acerto; dano = max(1, ATK 23 - DEF 13) = 10.
+  assert.equal(hit.chance, 92);
+  assert.equal(hit.damage, 10);
   assert.equal(hit.hpBefore, 50);
-  assert.equal(hit.hpAfter, 49);
-  assert.equal(hit.defender.hp, 49);
+  assert.equal(hit.hpAfter, 40);
+  assert.equal(hit.defender.hp, 40);
 
   const miss = resolveAttack(enemyStats, heroStats, () => 0.99);
   assert.equal(miss.hit, false);

@@ -1,16 +1,21 @@
 /**
  * Catálogo de inimigos e parâmetros de IA/visão (dados separados da lógica).
  *
- * Cada tipo descreve atributos (PV, ATK, DEF, EVA, ACC e CRIT), recompensa de
- * XP (`xpReward`, valores provisórios), velocidade, campo de visão,
- * comportamento de patrulha/perseguição em turnos, animações, quadros por
- * estado e dimensões visuais. Os sistemas puros (`stats.js`, `progression.js`, `combat.js`, `vision.js`,
+ * Cada tipo descreve atributos-base (PV, ATK, DEF, EVA, ACC, CRIT, INT e MDEF
+ * quando aplicável), nível-base e teto de escalonamento com crescimento por
+ * atributo (`baseLevel`, `maxScalingLevel`, `growth`), recompensas (`xpReward`
+ * e `gpReward`, sendo GP reservado para o sistema monetário futuro),
+ * velocidade, campo de visão, comportamento de patrulha/perseguição em turnos,
+ * animações, quadros por estado e dimensões visuais. Os sistemas puros
+ * (`stats.js`, `enemyScaling.js`, `progression.js`, `combat.js`, `vision.js`,
  * `enemyAI.js`, `turns.js`) recebem estes dados por injeção, sem conhecer
  * Phaser nem DOM.
  *
- * Os cinco tipos além do esqueleto usam sprites derivados dos pacotes gratuitos
- * de monstros de "elie automata" (ver `assets/characters/CREDITS.md`): quadros
- * 128×128, 4 direções e animações `idle`, `walk`, `attack` e `death`.
+ * O Esqueleto Comum usa sprites do pacote gratuito *Skeleton | FREE*
+ * (Pixiblop, 80×80, 6 quadros) adaptadas por `tools/import_skeleton.py`. Os
+ * cinco demais tipos usam sprites derivados dos pacotes gratuitos de monstros
+ * de "elie automata" (ver `assets/characters/CREDITS.md`): quadros 128×128,
+ * 4 direções e animações `idle`, `walk`, `attack` e `death`.
  */
 
 /** Estados de animação suportados para todo tipo de inimigo. */
@@ -62,8 +67,12 @@ const AI_DEFAULTS = Object.freeze({
 function defineEnemyType({
   id,
   name,
+  baseLevel = 1,
+  maxScalingLevel = baseLevel,
   stats,
+  growth = {},
   xpReward,
+  gpReward = 0,
   tileDurationSeconds,
   vision,
   ai = {},
@@ -80,11 +89,34 @@ function defineEnemyType({
   if (!Number.isInteger(xpReward) || xpReward <= 0) {
     throw new RangeError(`xpReward inválido para o inimigo "${id}": use um inteiro positivo.`);
   }
+  if (!Number.isInteger(gpReward) || gpReward < 0) {
+    throw new RangeError(`gpReward inválido para o inimigo "${id}": use um inteiro não negativo.`);
+  }
+  if (!Number.isInteger(baseLevel) || baseLevel < 1) {
+    throw new RangeError(`baseLevel inválido para o inimigo "${id}": use um inteiro >= 1.`);
+  }
+  if (!Number.isInteger(maxScalingLevel) || maxScalingLevel < baseLevel) {
+    throw new RangeError(
+      `maxScalingLevel inválido para o inimigo "${id}": use um inteiro >= baseLevel.`,
+    );
+  }
+  if (!growth || typeof growth !== 'object' || Array.isArray(growth)) {
+    throw new TypeError(`growth inválido para o inimigo "${id}": use um objeto por atributo.`);
+  }
+  const frozenGrowth = Object.freeze(
+    Object.fromEntries(
+      Object.entries(growth).map(([field, entry]) => [field, Object.freeze({ ...entry })]),
+    ),
+  );
   return Object.freeze({
     id,
     name,
+    baseLevel,
+    maxScalingLevel,
     stats: Object.freeze({ ...stats }),
+    growth: frozenGrowth,
     xpReward,
+    gpReward,
     tileDurationSeconds,
     vision: Object.freeze({ ...vision }),
     ai: Object.freeze({ ...AI_DEFAULTS, ...ai }),
@@ -105,30 +137,49 @@ function defineEnemyType({
 export const ENEMY_TYPES = Object.freeze({
   skeleton: defineEnemyType({
     id: 'skeleton',
-    name: 'Esqueleto',
-    /** 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC, 3% CRIT. */
-    stats: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
-    /** Recompensa provisória de XP ao ser derrotado. */
-    xpReward: 18,
+    name: 'Esqueleto Comum',
+    /** Nível-base 1 e teto de escalonamento 10 para o Esqueleto Comum. */
+    baseLevel: 1,
+    maxScalingLevel: 10,
+    /** Atributos-base no nível 1: 35 PV, 23 ATK, 8 DEF, 5% EVA, 15% ACC, 2% CRIT, 0 INT, 0 MDEF. */
+    stats: { maxHp: 35, atk: 23, def: 8, eva: 5, acc: 15, crit: 2, int: 0, mdef: 0 },
+    /**
+     * Crescimento por nível adicional (herói acima do nível-base, limitado ao
+     * teto 10): +5 PV e +1 ATK por nível; +1 DEF a cada 2; +1 ACC a cada 3;
+     * +1 EVA a cada 5. CRIT, INT e MDEF não crescem automaticamente.
+     */
+    growth: {
+      maxHp: { amount: 5, everyLevels: 1 },
+      atk: { amount: 1, everyLevels: 1 },
+      def: { amount: 1, everyLevels: 2 },
+      acc: { amount: 1, everyLevels: 3 },
+      eva: { amount: 1, everyLevels: 5 },
+    },
+    /** Recompensa fixa de XP ao ser derrotado (não escala com o nível). */
+    xpReward: 4,
+    /** Recompensa de GP reservada para o sistema monetário futuro. */
+    gpReward: 2,
     /** Duração visual de cada passo (mais lento que o herói: 0.36 s). */
     tileDurationSeconds: 0.36,
     /** Campo de visão em células lógicas (cone + alcance + linha de visão). */
     vision: { range: 8, fovDegrees: 120 },
     ai: { memoryTurns: 4 },
     animations: {
-      idleFrameRate: 4,
-      walkFrameRate: 7,
+      /** 6 quadros em 1,6 s (média das durações do pacote: 3,75 fps). */
+      idleFrameRate: 3.75,
+      walkFrameRate: 8,
       attackFrameRate: 12,
-      deathFrameRate: 7,
+      deathFrameRate: 8,
     },
-    frames: { idle: 4, walk: 6, attack: 4, death: 4 },
-    attackAnimationSeconds: 0.34,
-    pick: { halfWidth: 16, top: 54, bottom: 8 },
-    shadow: { offsetY: 1, width: 32, height: 12, alpha: 0.36, depthOffset: -0.1 },
-    hpBar: { offsetY: -58 },
-    frameWidth: 64,
+    /** O pacote gratuito traz idle (6); as demais folhas derivam dele (6). */
+    frames: { idle: 6, walk: 6, attack: 6, death: 6 },
+    pick: { halfWidth: 14, top: 48, bottom: 8 },
+    shadow: { offsetY: 1, width: 26, height: 9, alpha: 0.34, depthOffset: -0.1 },
+    hpBar: { offsetY: -50 },
+    frameWidth: 80,
     frameHeight: 80,
-    originY: 74 / 80,
+    /** Pivô do pacote (40, 55.5) no quadro 80×80. */
+    originY: 55.5 / 80,
   }),
 
   goblin_scout: defineEnemyType({

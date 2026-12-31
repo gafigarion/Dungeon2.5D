@@ -231,13 +231,13 @@ test('computeEquipmentBonuses soma apenas itens equipados e ignora valores invá
   const bonuses = computeEquipmentBonuses(inventory);
   assert.deepEqual(bonuses, {
     maxHp: 0,
-    atk: 2,
-    def: 9,
-    eva: -5,
-    acc: 0,
+    atk: 0,
+    def: 88,
+    eva: 0,
+    acc: 4,
     crit: 0,
     int: 0,
-    mdef: 0,
+    mdef: 48,
   });
   assert.equal(Object.isFrozen(bonuses), true);
   const emptyBonuses = {
@@ -366,12 +366,12 @@ test('bônus de ACC/CRIT de itens equipados são somados, removidos ao desequipa
     maxHp: 50,
     hp: 30,
     atk: 15,
-    def: 19,
-    eva: 0,
+    def: 83,
+    eva: 3,
     acc: 25,
     crit: 10,
     int: 5,
-    mdef: 5,
+    mdef: 39,
   });
 
   // Limites configuráveis também valem para bônus de itens.

@@ -6,8 +6,9 @@ Uso, a partir da raiz do repositório:
 Os arquivos são gravados em ``assets/``. O jogo não depende deste script em
 tempo de execução: os PNGs gerados já ficam versionados no repositório.
 
-As spritesheets do herói **não** são geradas aqui: elas são normalizadas a
-partir das folhas desenhadas à parte por ``tools/import_hero.py``.
+As spritesheets do herói e do esqueleto **não** são geradas aqui: elas são
+normalizadas/adaptadas a partir das folhas fornecidas à parte por
+``tools/import_hero.py`` e ``tools/import_skeleton.py``.
 """
 
 from __future__ import annotations

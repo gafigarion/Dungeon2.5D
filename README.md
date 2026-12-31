@@ -6,11 +6,14 @@ tempo de execução.
 
 A **Etapa 1 (Fundação)** entregou a dungeon navegável com grade lógica, colisão,
 A*, movimento point-and-click, câmera suave e HUD. A **Etapa 2 (Combate)**
-adiciona **seis tipos de inimigos** — o esqueleto original e cinco novos
-adversários (Goblin Batedor, Guarda Esqueleto, Zumbi Errante, Lobo Corrompido e
-Ogro Pele-de-Pedra) — com IA de patrulha, visão, alerta, perseguição, busca e
-retorno, atributos próprios, ataques corpo a corpo nas quatro direções,
-feedback visual, HUD de vitais e tratamento mínimo de derrota com reinício.
+adiciona **seis tipos de inimigos** — o **Esqueleto Comum** (primeiro inimigo
+definitivo, com sprites isométricos do pacote gratuito *Skeleton | FREE* de
+Pixiblop e escalonamento parcial por nível do herói até o teto 10) e cinco
+outros adversários (Goblin Batedor, Guarda Esqueleto, Zumbi Errante, Lobo
+Corrompido e Ogro Pele-de-Pedra) — com IA de patrulha, visão, alerta,
+perseguição, busca e retorno, atributos próprios, ataques corpo a corpo nas
+quatro direções, feedback visual, HUD de vitais e tratamento mínimo de derrota
+com reinício.
 Esta versão também inclui o **inventário e equipamentos funcionais**: 10 espaços de
 equipamento e mochila de 20 espaços, com **60 itens** — 50 peças de armadura
 do pacote *Idylwild's Armory* e 10 armas do pacote *Weapons* (ícones 32×32),
@@ -69,6 +72,16 @@ MÁXIMO” no 99), barra de XP, PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF, e um
 aviso discreto anuncia a evolução (um único aviso mesmo ao ganhar vários níveis
 de uma vez).
 
+O **Esqueleto Comum** também estreia o **escalonamento parcial por nível do
+herói**: cada tipo de inimigo configura em `ENEMY_TYPES` seu próprio nível-base,
+atributos-base, teto, crescimento por atributo, XP e GP, e a regra pura vive em
+`js/systems/enemyScaling.js`. O cálculo acontece **uma única vez na criação do
+inimigo** (um inimigo vivo nunca muda quando o herói sobe de nível) e não altera
+os atributos-base configurados: `nivelEfetivo = max(nivelBase,
+min(nivelHeroi, teto))`, com acréscimos por nível adicional (no Esqueleto
+Comum: +5 PV e +1 ATK por nível; +1 DEF a cada 2; +1 ACC a cada 3; +1 EVA a
+cada 5; CRIT/INT/MDEF não crescem e o XP de 4 é fixo).
+
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados. Escolha de bônus,
 distribuição de pontos, classes, magias, mana e dano mágico também ficam para
@@ -101,7 +114,7 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **257 testes** cobrindo matemática isométrica (centros, bordas, cantos,
+São **267 testes** cobrindo matemática isométrica (centros, bordas, cantos,
 células adjacentes, negativas, limites e hexágono de parede), direções, mapa
 (incluindo os seis inimigos e suas patrulhas, trilhos e lanternas), A*
 (inclusive `findPathToAdjacent`), movimento (incluindo avanço visual sem
@@ -122,7 +135,9 @@ inicial), progressão (tabela completa de 99 níveis com checksums e valores
 exatos, mapeamento de atributos, INT/MDEF, CRIT independente, XP inicial/
 insuficiente/excedente/múltiplos níveis/nível máximo sem nível 100,
 equipamentos sem duplicação, HP parcial e premiação de inimigos uma única vez),
-atributos, combate, visão, IA dos inimigos (`EnemyAI`, incluindo
+atributos, escalonamento de inimigos (`tests/enemyScaling.test.js`: níveis 1,
+5, 8, 10, 20 e 99, nível-base, teto, crescimento fracionado, limites e
+entradas inválidas), combate, visão, IA dos inimigos (`EnemyAI`, incluindo
 ataque por iniciativa com alcance/LOS/estado), turnos (um ataque por inimigo,
 múltiplos inimigos, alvo morto/herói morto, combate central), controlador de
 ataque do herói e catálogo/origens de props (`tests/props.test.js`, incluindo
@@ -138,7 +153,7 @@ python tools/build_assets.py
 ```
 
 Requer Python 3 e Pillow. O gerador produz a pixel art original em `assets/`
-(esqueleto, tiles, caixote, pilares, tocha, efeitos e fundo — 37 arquivos) e não
+(tiles, caixote, pilares, tocha, efeitos e fundo — 33 arquivos) e não
 sobrescreve os derivados dos pacotes externos. As spritesheets do herói
 (`hero_idle`, `hero_walk`, `hero_attack`, `hero_kneel` e `hero_death`) são
 normalizadas à parte por `tools/import_hero.py` a partir das folhas do cavaleiro
@@ -148,6 +163,22 @@ fornecidas pelo usuário (`hero_death` é derivada invertendo `hero_kneel`):
 python tools/import_hero.py \
   --source "CAMINHO/PASTA_COM_AS_FOLHAS"
 ```
+
+As spritesheets do **Esqueleto Comum** são derivadas à parte por
+`tools/import_skeleton.py` a partir do pacote gratuito *Skeleton | FREE* de
+Pixiblop (o pacote bruto não é versionado; ver **Tecnologias e licenças**):
+
+```bash
+python tools/import_skeleton.py \
+  --pack "CAMINHO/FREE_Skeleton-Isometric"
+```
+
+O pacote gratuito traz apenas `idle` (6 quadros, 80×80, pivô `[40, 55.5]`); o
+script reordena as linhas para `SE, SW, NE, NW`, reutiliza os quadros de `idle`
+em `walk`, deriva `attack` com um pequeno deslocamento na direção do golpe e
+`death` colapsando os quadros verticalmente até o chão (6 quadros em cada
+estado, 480×320). Quando houver o pacote completo, basta regenerar as folhas e
+atualizar as contagens se necessário.
 
 As spritesheets dos cinco novos inimigos são geradas à parte por
 `tools/import_enemies.py` a partir dos pacotes gratuitos de monstros de *elie
@@ -300,10 +331,16 @@ python tools/import_tavern.py \
 
 ### Etapa 2 — Inimigos, IA e combate
 
-- **Esqueleto como segunda entidade**: nasce em `(20, 14)` olhando para `NW`,
-  com patrulha em ciclo por `(20, 15) → (17, 14) → (20, 12) → (22, 13)` e
-  pausas de 1 s nos pontos. Spritesheets próprios (`idle`, `walk`, `attack`,
-  `death`) nas quatro direções, sombra e barra de vida acima da cabeça.
+- **Esqueleto Comum (primeiro inimigo definitivo)**: nasce em `(20, 14)`
+  olhando para `NW`, com patrulha em ciclo por `(20, 15) → (17, 14) → (20, 12)
+  → (22, 13)` e pausas de 1 s nos pontos. Usa sprites isométricos do pacote
+  gratuito *Skeleton | FREE* (Pixiblop): quadros 80×80, 6 colunas por direção,
+  origem vertical `55.5/80` (pivô do pacote), linhas `SE, SW, NE, NW`;
+  spritesheets derivadas para `idle`, `walk`, `attack` e `death`, sombra e
+  barra de vida acima da cabeça. Atributos-base no nível 1: 35 PV, 23 ATK,
+  8 DEF, 5% EVA, 15% ACC, 2% CRIT, 0 INT, 0 MDEF; 4 XP e 2 GP (reservado para
+  o sistema monetário futuro). O escalonamento parcial por nível do herói
+  (teto 10) está descrito na seção de progressão e em `js/systems/enemyScaling.js`.
 - **Campo de visão puro** (`vision.js`): alcance de 8 células, cone de 120°
   centrado na direção encarada e linha de visão por Bresenham (paredes e
   objetos bloqueiam).
@@ -328,7 +365,9 @@ python tools/import_tavern.py \
 - **Atributos e combate puros** (`stats.js`, `combat.js`):
   - herói no nível 1: 50 PV, 15 ATK, 13 DEF, 3% EVA, 15% ACC, 5 INT, 5 MDEF e
     5% CRIT (CRIT é independente da tabela de níveis; ver seção de progressão);
-  - esqueleto: 60 PV, 10 ATK, 3 DEF, 5% EVA, 10% ACC e 3% CRIT;
+  - Esqueleto Comum (nível-base 1): 35 PV, 23 ATK, 8 DEF, 5% EVA, 15% ACC,
+    2% CRIT, 0 INT e 0 MDEF; escala parcialmente com o nível do herói até o
+    teto 10 (ver seção de escalonamento);
   - os cinco novos tipos têm atributos (incluindo ACC/CRIT), velocidade, visão
     e tempos de IA próprios em `ENEMY_TYPES` (`js/config/enemyConfig.js`),
     resumidos na seção abaixo;
@@ -505,17 +544,18 @@ python tools/import_tavern.py \
 
 ### Novos inimigos (pacotes de monstros)
 
-A primeira leva de inimigos usa sprites derivados dos pacotes gratuitos
-*Free Crypt & Cavern Monster Pack* e *Free Forest Monster Pack*, de **elie
-automata** (ver créditos e licença abaixo). Todos compartilham a mesma IA
-(`EnemyAI`), a entidade visual `Enemy` e o catálogo `ENEMY_TYPES`
-(`js/config/enemyConfig.js`), variando atributos, velocidade de passo, alcance
-e cone de visão, tempos de patrulha/memória, animações e tamanho da área de
-clique, sombra e barra de vida.
+O **Esqueleto Comum** usa sprites isométricos derivados do pacote gratuito
+*Skeleton | FREE* de **Pixiblop**; os cinco demais inimigos usam sprites
+derivados dos pacotes gratuitos *Free Crypt & Cavern Monster Pack* e *Free
+Forest Monster Pack*, de **elie automata** (ver créditos e licença abaixo).
+Todos compartilham a mesma IA (`EnemyAI`), a entidade visual `Enemy` e o
+catálogo `ENEMY_TYPES` (`js/config/enemyConfig.js`), variando atributos,
+velocidade de passo, alcance e cone de visão, tempos de patrulha/memória,
+animações e tamanho da área de clique, sombra e barra de vida.
 
 | Tipo | Nome | Onde começa | PV | ATK | DEF | EVA | ACC | CRIT | Passo | Visão | Papel |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `skeleton` | Esqueleto | `(20, 14)` Cripta | 60 | 10 | 3 | 5% | 10% | 3% | 0,36 s | 8 / 120° | Guarda original da Cripta |
+| `skeleton` | Esqueleto Comum | `(20, 14)` Cripta | 35 | 23 | 8 | 5% | 15% | 2% | 0,36 s | 8 / 120° | Primeiro inimigo definitivo; escala até o nível 10 |
 | `goblin_scout` | Goblin Batedor | `(9, 2)` corredor superior | 35 | 8 | 2 | 15% | 12% | 8% | 0,26 s | 7 / 130° | Pequeno, rápido e frágil |
 | `skeleton_guard` | Guarda Esqueleto | `(22, 16)` Cripta | 75 | 12 | 5 | 5% | 12% | 4% | 0,40 s | 8 / 120° | Versão mais resistente |
 | `wandering_zombie` | Zumbi Errante | `(6, 9)` Câmara do Portal | 80 | 11 | 4 | 0% | 6% | 1% | 0,48 s | 6 / 100° | Lento, resistente e sem evasão |
@@ -525,21 +565,34 @@ clique, sombra e barra de vida.
 - Cada tipo tem patrulha própria em piso livre (validada por `DungeonMap` e
   `tests/dungeonData.test.js`); o HUD destaca o alvo da ordem de ataque, o
   inimigo engajado ou o vivo mais próximo.
-- **Recompensa de XP** (`xpReward`, valor provisório em `ENEMY_TYPES`): esqueleto
-  18, goblin 12, guarda 24, zumbi 26, lobo 16 e ogro 40; concedida uma única vez
-  na derrota confirmada, sem alterar atributos ou IA do inimigo.
+- **Recompensa de XP** (`xpReward` em `ENEMY_TYPES`): Esqueleto Comum 4 (fixo,
+  não escala com o nível), goblin 12, guarda 24, zumbi 26, lobo 16 e ogro 40;
+  concedida uma única vez na derrota confirmada, sem alterar atributos ou IA do
+  inimigo. O Esqueleto Comum também declara `gpReward: 2`, reservado para o
+  sistema monetário futuro (não há moeda/loja nesta etapa).
+- **Escalonamento parcial do Esqueleto Comum** (`js/systems/enemyScaling.js`):
+  `nivelEfetivo = max(1, min(nivelHeroi, 10))`; crescimento por nível adicional
+  de +5 PV, +1 ATK, +1 DEF a cada 2, +1 ACC a cada 3 e +1 EVA a cada 5; CRIT,
+  INT e MDEF não crescem. O cálculo é feito uma única vez na criação do inimigo
+  (`computeScaledEnemyStats`), sem modificar `ENEMY_TYPES.skeleton`. Valores
+  resultantes: herói 1 → 35/23/8/15/5; 5 → 55/27/10/16/5; 8 → 70/30/11/17/6;
+  10, 20 e 99 → 80/32/12/18/6 (PV/ATK/DEF/ACC/EVA). Os demais tipos têm
+  `maxScalingLevel: 1` e não escalam.
 - **Animações**: spritesheets `<tipo>_{idle,walk,attack,death}.png` com quatro
-  linhas (`SE, SW, NE, NW`) em `assets/characters/`. Os cinco novos tipos usam
-  quadros 128×128 (metade dos quadros 256×256 dos pacotes), com 6/6/8/6
-  quadros por direção em `idle/walk/attack/death` e origem vertical calculada
-  a partir do apoio dos pés (`lowest_pixel_y_by_direction` do pacote); o
-  esqueleto original mantém quadros 64×80 e origem `74/80`. As chaves de
-  animação são `<tipo>_<estado>_<direção>` (`enemyAnimationKey`).
-- **Pipeline de arte**: `tools/import_enemies.py` lê os pacotes locais (que
-  não são versionados no repositório), amostra os quadros uniformemente,
-  reduz pela metade e grava as 20 spritesheets derivadas em
-  `assets/characters/`. Os créditos e a licença estão em
-  `assets/characters/CREDITS.md`.
+  linhas (`SE, SW, NE, NW`) em `assets/characters/`. O Esqueleto Comum usa
+  quadros 80×80, 6/6/6/6 quadros por direção e origem vertical `55.5/80`
+  (pivô `[40, 55.5]` do pacote; `walk/attack/death` são adaptações mínimas de
+  `idle`, ver créditos). Os cinco novos tipos usam quadros 128×128 (metade dos
+  quadros 256×256 dos pacotes), com 6/6/8/6 quadros por direção em
+  `idle/walk/attack/death` e origem vertical calculada a partir do apoio dos pés
+  (`lowest_pixel_y_by_direction` do pacote). As chaves de animação são
+  `<tipo>_<estado>_<direção>` (`enemyAnimationKey`).
+- **Pipeline de arte**: `tools/import_skeleton.py` adapta o pacote local
+  *Skeleton | FREE* (Pixiblop) e `tools/import_enemies.py` lê os pacotes locais
+  de *elie automata* (nenhum pacote bruto é versionado no repositório); o
+  segundo amostra os quadros uniformemente, reduz pela metade e grava as 20
+  spritesheets derivadas em `assets/characters/`. Os créditos e as licenças
+  estão em `assets/characters/CREDITS.md`.
 
 ### Cenário adicional (pacote Gridwright)
 
@@ -702,11 +755,11 @@ clique, sombra e barra de vida.
   aumentados e “Nível máximo” no 99) é exibido no topo central, sem bloquear
   cliques nem pausar o jogo.
 - **Inimigos e XP**: cada tipo em `ENEMY_TYPES` tem `xpReward` inteiro positivo
-  (valores provisórios: esqueleto 18, goblin 12, guarda 24, zumbi 26, lobo 16,
-  ogro 40), sem alterar atributos ou IA. A XP só é concedida no ramo de derrota
-  confirmada do golpe do herói, com marcação `xpAwarded` por inimigo: inimigo
-  vivo não paga e um inimigo já derrotado não paga de novo. O toast de derrota
-  mostra “+N XP”.
+  (Esqueleto Comum 4 — fixo, sem escalar com o nível —, goblin 12, guarda 24,
+  zumbi 26, lobo 16, ogro 40), sem alterar atributos ou IA. A XP só é concedida
+  no ramo de derrota confirmada do golpe do herói, com marcação `xpAwarded` por
+  inimigo: inimigo vivo não paga e um inimigo já derrotado não paga de novo. O
+  toast de derrota mostra “+N XP”.
 - **INT e MDEF**: crescem pela tabela, aceitam bônus de equipamentos e são
   exibidos no HUD; ainda não têm efeito em combate físico ou mágico (não há
   magias, mana ou dano mágico nesta etapa).
@@ -728,16 +781,22 @@ clique, sombra e barra de vida.
   na mochila inicial para poderem ser testadas. A **progressão** cobre XP,
   níveis 1–99 e INT/MDEF, mas não há escolha de bônus, distribuição de pontos,
   classes, magias, mana, dano mágico, resistências, progressão de inimigos nem
-  save; INT/MDEF ainda não alteram o combate. Não há narrativa nem outras cenas
-  além de `BootScene` e `DungeonScene`.
-- A arte de tiles, objetos, esqueleto e efeitos é original e gerada por código
-  em `tools/art/`; as spritesheets do herói (cavaleiro) foram fornecidas pelo
-  usuário e normalizadas por `tools/import_hero.py`; os sprites dos cinco novos
-  inimigos são derivados dos pacotes de monstros de *elie automata*; os 60
-  ícones de itens vêm dos pacotes *Idylwild's Armory* (50) e *Weapons* (10); os
-  objetos decorativos adicionais vêm da amostra *Gridwright Isometric Dungeon &
-  Caves - Free Sample v1.0*; a mesa, o banco, o suporte de barris e o barril vêm
-  do pacote *Village Tavern* (PtDesigns, CC0) — ver licenças abaixo.
+  save; INT/MDEF ainda não alteram o combate. O **escalonamento de inimigos** é
+  parcial e existe apenas no Esqueleto Comum (calculado na criação; inimigo
+  vivo não muda ao subir de nível; os demais tipos não escalam). Não há moeda,
+  loja ou uso de GP (o `gpReward: 2` do esqueleto está apenas reservado), nem
+  narrativa ou outras cenas além de `BootScene` e `DungeonScene`.
+- A arte de tiles, objetos e efeitos é original e gerada por código em
+  `tools/art/`; as spritesheets do herói (cavaleiro) foram fornecidas pelo
+  usuário e normalizadas por `tools/import_hero.py`; o **Esqueleto Comum** usa
+  sprites derivados do pacote gratuito *Skeleton | FREE* de **Pixiblop**
+  (adaptados por `tools/import_skeleton.py`, com `walk/attack/death` derivados
+  de `idle` por falta dessas animações no pacote gratuito); os sprites dos
+  cinco novos inimigos são derivados dos pacotes de monstros de *elie automata*;
+  os 60 ícones de itens vêm dos pacotes *Idylwild's Armory* (50) e *Weapons*
+  (10); os objetos decorativos adicionais vêm da amostra *Gridwright Isometric
+  Dungeon & Caves - Free Sample v1.0*; a mesa, o banco, o suporte de barris e o
+  barril vêm do pacote *Village Tavern* (PtDesigns, CC0) — ver licenças abaixo.
 - Para depuração, `?debug` na URL expõe `window.__GAME__`; sem o parâmetro não
   há variável global de jogo.
 
@@ -755,7 +814,7 @@ js/
     combatConfig.js         atributos do herói (nível 1 derivado da tabela), cooldowns e efeitos de combate
     progressionConfig.js    tabela oficial de 99 níveis (XP/atributos exatos), MAX_LEVEL e MIN_XP
     dungeon1.js             mapa 25×19 + objetos + trilhos + tochas + lanternas + início + inimigos
-    enemyConfig.js          catálogo dos 6 tipos de inimigo (stats, xpReward, visão, IA, frames, pick, sombra)
+    enemyConfig.js          catálogo dos 6 tipos de inimigo (baseLevel, stats, growth, teto, xpReward, gpReward, visão, IA, frames, pick, sombra)
     gridConfig.js           dimensões do tile, origens e camadas de profundidade
     inventoryConfig.js      espaços de equipamento (10) e mochila (20)
     items.js                catálogo dos 60 itens (armaduras e armas), bônus e starter
@@ -776,6 +835,7 @@ js/
     vision.js               cone, alcance e linha de visão
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
     enemyAI.js              máquina de estados pura dos inimigos (ataque por iniciativa, patrulha, visão e perseguição)
+    enemyScaling.js         escalonamento parcial puro por nível do herói (nível-base, teto, crescimento por atributo e limites)
     turns.js                fases do turno, turnos normais da IA (passo/ataque/espera) e decisões da ampulheta
     turnFlow.js             fluxo de fases com tempo remanescente e buffer de comandos durante `enemies`
     heroCombat.js           ordem de ataque/aproximação do herói
@@ -790,7 +850,7 @@ js/
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay, estado do botão-ampulheta, nível/XP/barra e aviso de evolução
-tests/                      testes com node --test (257 testes)
+tests/                      testes com node --test (267 testes)
 assets/
   tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);
@@ -799,15 +859,17 @@ assets/
                             e cogumelos (Gridwright) + CREDITS.md
   fx/                       tocha, chama, brilhos, marcadores, poeira, fundo,
                             faísca de impacto e barra de vida do inimigo
-  characters/               hero_* (cavaleiro, fornecidas pelo usuário e normalizadas) e
-                            skeleton_* (originais); *_idle/walk/attack/death dos 5
-                            novos inimigos (derivados) + CREDITS.md
+  characters/               hero_* (cavaleiro, fornecidas pelo usuário e normalizadas);
+                            skeleton_* (Esqueleto Comum, derivados do pacote gratuito da
+                            Pixiblop); *_idle/walk/attack/death dos 5 novos inimigos
+                            (derivados) + CREDITS.md
   items/                    60 ícones 32×32 de itens (armaduras e armas)
   fonts/                    PixelifySans.ttf + licença OFL
 vendor/phaser/              Phaser 4.3.0 (ESM) + licença
 tools/                      geradores Python/Pillow da arte
-  build_assets.py           executa os geradores originais (tiles, props, esqueleto, fx — 37 arquivos)
+  build_assets.py           executa os geradores originais (tiles, props, fx — 33 arquivos)
   import_hero.py            normaliza as spritesheets do herói (cavaleiro) e deriva hero_death
+  import_skeleton.py        adapta as spritesheets do Esqueleto Comum (*Skeleton | FREE*, Pixiblop)
   import_enemies.py         gera as 20 spritesheets derivadas dos pacotes de monstros
   import_gridwright.py      gera os 22 assets derivados da amostra Gridwright
   import_tavern.py          gera os 4 props derivados do pacote Village Tavern
@@ -858,6 +920,13 @@ tools/                      geradores Python/Pillow da arte
 - Ícones dos itens em `assets/items/`: pacotes **Idylwild's Armory** (50 ícones
   de armaduras 32×32) e **Weapons** (10 ícones de armas 32×32), fornecidos pelo
   usuário.
+- Sprites do **Esqueleto Comum** em `assets/characters/skeleton_*`: derivados
+  do pacote gratuito **Skeleton | FREE**, de **Pixiblop** (uso e modificação em
+  projetos pessoais ou comerciais permitidos, inclusive venda de projetos
+  finalizados; proibido revender ou reempacotar os assets, incluindo versões
+  modificadas). O pacote bruto não é distribuído; os quadros de `idle` foram
+  reordenados e `walk`, `attack` e `death` foram derivados como fallback
+  mínimo. Detalhes em `assets/characters/CREDITS.md`.
 - Sprites dos cinco novos inimigos em `assets/characters/`: derivados dos
   pacotes **Free Crypt & Cavern Monster Pack** e **Free Forest Monster Pack**,
   de **elie automata** (uso comercial/pessoal em jogos e modificações
@@ -879,8 +948,9 @@ tools/                      geradores Python/Pillow da arte
   permitidos, sem atribuição obrigatória). O crédito é mantido em
   `assets/objects/CREDITS.md`; o pacote bruto não é distribuído.
 - As spritesheets do herói (cavaleiro) foram fornecidas pelo usuário e
-  normalizadas por `tools/import_hero.py`; o esqueleto, tiles e efeitos restantes
-  são originais e desenhados por código em `tools/art/`.
+  normalizadas por `tools/import_hero.py`; os tiles, props e efeitos restantes
+  são originais e desenhados por código em `tools/art/` (o gerador do
+  esqueleto procedural foi removido).
 - Python 3 + Pillow apenas para regerar arte; Node.js apenas para testes.
 
 Consulte `AGENTS.md` para arquitetura, convenções e regras de evolução.

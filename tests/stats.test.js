@@ -36,13 +36,13 @@ test('atributos do herói no nível 1 e do esqueleto seguem a especificação', 
 
   const skeleton = createStats(ENEMY_TYPES.skeleton.stats);
   assert.deepEqual(skeleton, {
-    maxHp: 60,
-    hp: 60,
-    atk: 10,
-    def: 3,
+    maxHp: 35,
+    hp: 35,
+    atk: 23,
+    def: 8,
     eva: 5,
-    acc: 10,
-    crit: 3,
+    acc: 15,
+    crit: 2,
     int: 0,
     mdef: 0,
   });

@@ -87,15 +87,17 @@ test('configurações dos inimigos têm atributos, IA, animações e caixas vál
 
 test('inimigos preservam PV/ATK/DEF/EVA e recebem ACC/CRIT moderados', () => {
   assert.deepEqual(ENEMY_TYPES.skeleton.stats, {
-    maxHp: 60,
-    atk: 10,
-    def: 3,
+    maxHp: 35,
+    atk: 23,
+    def: 8,
     eva: 5,
-    acc: 10,
-    crit: 3,
+    acc: 15,
+    crit: 2,
+    int: 0,
+    mdef: 0,
   });
   const expected = Object.freeze({
-    skeleton: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
+    skeleton: { maxHp: 35, atk: 23, def: 8, eva: 5, acc: 15, crit: 2, int: 0, mdef: 0 },
     goblin_scout: { maxHp: 35, atk: 8, def: 2, eva: 15, acc: 12, crit: 8 },
     skeleton_guard: { maxHp: 75, atk: 12, def: 5, eva: 5, acc: 12, crit: 4 },
     wandering_zombie: { maxHp: 80, atk: 11, def: 4, eva: 0, acc: 6, crit: 1 },
@@ -107,12 +109,46 @@ test('inimigos preservam PV/ATK/DEF/EVA e recebem ACC/CRIT moderados', () => {
     assert.ok(stats.acc >= 5 && stats.acc <= 20, `${key}.acc moderado`);
     assert.ok(stats.crit >= 0 && stats.crit <= 15, `${key}.crit moderado`);
   }
-  // O lobo é o mais preciso e crítico; o zumbi é o menos preciso.
+  // O lobo e o esqueleto dividem a maior precisão; o zumbi é o menos preciso.
   const accs = Object.values(ENEMY_TYPES).map((definition) => definition.stats.acc);
   const crits = Object.values(ENEMY_TYPES).map((definition) => definition.stats.crit);
   assert.equal(Math.max(...accs), ENEMY_TYPES.corrupted_forest_wolf.stats.acc);
   assert.equal(Math.min(...accs), ENEMY_TYPES.wandering_zombie.stats.acc);
   assert.equal(Math.max(...crits), ENEMY_TYPES.corrupted_forest_wolf.stats.crit);
+});
+
+test('esqueleto comum configura nível-base, teto 10, crescimento, XP 4 e GP 2', () => {
+  const skeleton = ENEMY_TYPES.skeleton;
+  assert.equal(skeleton.id, 'skeleton');
+  assert.equal(skeleton.name, 'Esqueleto Comum');
+  assert.equal(skeleton.baseLevel, 1);
+  assert.equal(skeleton.maxScalingLevel, 10);
+  assert.equal(skeleton.xpReward, 4);
+  assert.equal(skeleton.gpReward, 2);
+  assert.deepEqual(skeleton.growth, {
+    maxHp: { amount: 5, everyLevels: 1 },
+    atk: { amount: 1, everyLevels: 1 },
+    def: { amount: 1, everyLevels: 2 },
+    acc: { amount: 1, everyLevels: 3 },
+    eva: { amount: 1, everyLevels: 5 },
+  });
+  assert.equal(Object.isFrozen(skeleton.growth), true);
+  for (const entry of Object.values(skeleton.growth)) {
+    assert.equal(Object.isFrozen(entry), true);
+  }
+  assert.equal(skeleton.frames.idle, 6);
+  assert.equal(skeleton.frameWidth, 80);
+  assert.equal(skeleton.frameHeight, 80);
+  assert.equal(skeleton.originY, 55.5 / 80);
+
+  // Os demais tipos permanecem sem escalonamento e sem GP por enquanto.
+  for (const [key, definition] of Object.entries(ENEMY_TYPES)) {
+    if (key === 'skeleton') continue;
+    assert.equal(definition.baseLevel, 1, `${key}.baseLevel`);
+    assert.equal(definition.maxScalingLevel, 1, `${key}.maxScalingLevel`);
+    assert.deepEqual(definition.growth, {}, `${key}.growth`);
+    assert.equal(definition.gpReward, 0, `${key}.gpReward`);
+  }
 });
 
 test('novos inimigos têm porte, velocidade e atributos coerentes com o papel', () => {
@@ -130,7 +166,8 @@ test('novos inimigos têm porte, velocidade e atributos coerentes com o papel', 
   assert.ok(wolf.tileDurationSeconds < goblin.tileDurationSeconds);
   assert.ok(goblin.tileDurationSeconds < skeleton.tileDurationSeconds);
   assert.ok(skeleton.tileDurationSeconds < ogre.tileDurationSeconds);
-  assert.ok(goblin.stats.maxHp < skeleton.stats.maxHp);
+  assert.ok(goblin.stats.maxHp <= skeleton.stats.maxHp);
+  assert.ok(goblin.stats.maxHp < guard.stats.maxHp);
   assert.ok(ogre.stats.maxHp > guard.stats.maxHp);
   assert.ok(ogre.stats.atk > guard.stats.atk);
   assert.ok(ogre.pick.top > guard.pick.top);

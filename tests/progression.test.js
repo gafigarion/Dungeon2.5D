@@ -318,7 +318,7 @@ test('grantExperience valida estado e quantidade de XP', () => {
 });
 
 test('evolução recalcula atributos-base e reaplica equipamentos sem duplicar bônus', () => {
-  // Equipamento inicial real: +3 ATK, +1 DEF, +5 EVA.
+  // Equipamento de teste: +5 ATK, +5 DEF, +1 EVA, -2 ACC, +2 CRIT, +2 MDEF.
   let inventory = createInventory();
   inventory = setEquipmentItem(inventory, 'armor', ITEMS_BY_ID.leather_jacket);
   inventory = setEquipmentItem(inventory, 'boots', ITEMS_BY_ID.cloth_shoes);
@@ -327,37 +327,37 @@ test('evolução recalcula atributos-base e reaplica equipamentos sem duplicar b
   const starterBonuses = computeEquipmentBonuses(inventory);
   assert.deepEqual(starterBonuses, {
     maxHp: 0,
-    atk: 3,
-    def: 1,
-    eva: 5,
-    acc: 0,
-    crit: 0,
+    atk: 5,
+    def: 5,
+    eva: 1,
+    acc: -2,
+    crit: 2,
     int: 0,
-    mdef: 0,
+    mdef: 2,
   });
 
   const levelOne = withStatBonuses(baseStatsForLevel(1), starterBonuses);
   assert.equal(levelOne.maxHp, 50);
-  assert.equal(levelOne.atk, 18);
-  assert.equal(levelOne.def, 14);
-  assert.equal(levelOne.eva, 8);
-  assert.equal(levelOne.acc, 15);
-  assert.equal(levelOne.crit, 5);
+  assert.equal(levelOne.atk, 20);
+  assert.equal(levelOne.def, 18);
+  assert.equal(levelOne.eva, 4);
+  assert.equal(levelOne.acc, 13);
+  assert.equal(levelOne.crit, 7);
   assert.equal(levelOne.int, 5);
-  assert.equal(levelOne.mdef, 5);
+  assert.equal(levelOne.mdef, 7);
 
   // Sobe ao nível 10 com o mesmo equipamento.
   const levelTenBase = baseStatsForLevel(10);
   const levelTen = withStatBonuses(levelTenBase, starterBonuses);
   const entryTen = getLevelEntry(10);
   assert.equal(levelTen.maxHp, entryTen.maxHp);
-  assert.equal(levelTen.atk, entryTen.atk + 3);
-  assert.equal(levelTen.def, entryTen.def + 1);
-  assert.equal(levelTen.eva, entryTen.eva + 5);
-  assert.equal(levelTen.acc, entryTen.acc);
+  assert.equal(levelTen.atk, entryTen.atk + 5);
+  assert.equal(levelTen.def, entryTen.def + 5);
+  assert.equal(levelTen.eva, entryTen.eva + 1);
+  assert.equal(levelTen.acc, entryTen.acc - 2);
   assert.equal(levelTen.int, entryTen.int);
-  assert.equal(levelTen.mdef, entryTen.mdef);
-  assert.equal(levelTen.crit, 5);
+  assert.equal(levelTen.mdef, entryTen.mdef + 2);
+  assert.equal(levelTen.crit, 7);
 
   // Recalcular de novo a partir da base do nível não acumula bônus.
   const recomputed = withStatBonuses(baseStatsForLevel(10), starterBonuses);
@@ -458,7 +458,7 @@ test('deltas de nível ignoram CRIT e refletem o crescimento da tabela', () => {
 
 test('inimigos têm xpReward configurável e só pagam XP uma vez na derrota', () => {
   const expectedRewards = {
-    skeleton: 18,
+    skeleton: 4,
     goblin_scout: 12,
     skeleton_guard: 24,
     wandering_zombie: 26,
@@ -471,8 +471,14 @@ test('inimigos têm xpReward configurável e só pagam XP uma vez na derrota', (
     assert.ok(Number.isInteger(definition.xpReward) && definition.xpReward > 0);
     // A recompensa de XP não altera os atributos de combate do monstro.
     assert.equal('xpReward' in definition.stats, false);
-    assert.equal('int' in definition.stats, false);
-    assert.equal('mdef' in definition.stats, false);
+    // O Esqueleto Comum declara INT/MDEF 0; os demais tipos ainda não os usam.
+    if (id === 'skeleton') {
+      assert.equal(definition.stats.int, 0);
+      assert.equal(definition.stats.mdef, 0);
+    } else {
+      assert.equal('int' in definition.stats, false);
+      assert.equal('mdef' in definition.stats, false);
+    }
   }
 
   const initial = createProgression();
@@ -484,18 +490,30 @@ test('inimigos têm xpReward configurável e só pagam XP uma vez na derrota', (
   assert.equal(alive.xpGained, 0);
   assert.deepEqual(alive.progression, initial);
 
-  // Derrota confirmada: paga exatamente o xpReward uma vez.
+  // Derrota confirmada: paga exatamente o xpReward uma vez (4 XP).
   const defeated = awardDefeatExperience(initial, skeleton, {
     defeated: true,
     alreadyAwarded: false,
   });
   assert.equal(defeated.awarded, true);
-  assert.equal(defeated.xpGained, 18);
-  assert.deepEqual(defeated.progression, { level: 2, xp: 18 });
-  assert.equal(defeated.outcome.level, 2, '18 XP alcança o nível 2');
-  assert.equal(defeated.outcome.xpAfter, 18);
-  assert.equal(defeated.outcome.levelsGained, 1);
-  assert.ok(getXpThreshold(2) <= 18 && getXpThreshold(3) > 18);
+  assert.equal(defeated.xpGained, 4);
+  assert.deepEqual(defeated.progression, { level: 1, xp: 4 });
+  assert.equal(defeated.outcome.level, 1, '4 XP ainda não alcança o nível 2');
+  assert.equal(defeated.outcome.xpAfter, 4);
+  assert.equal(defeated.outcome.levelsGained, 0);
+  assert.equal(getXpThreshold(2), 16);
+
+  // Quatro esqueletos derrotados (4 XP cada) alcançam o nível 2.
+  let farm = defeated.progression;
+  for (let i = 0; i < 3; i += 1) {
+    const next = awardDefeatExperience(farm, skeleton, { defeated: true });
+    assert.equal(next.awarded, true);
+    assert.equal(next.xpGained, 4);
+    farm = next.progression;
+  }
+  assert.deepEqual(farm, { level: 2, xp: 16 });
+  assert.equal(getXpThreshold(2), 16);
+  assert.equal(getXpThreshold(3) > 16, true);
 
   // Já premiado (ou defensor novamente derrotado): não concede de novo.
   const duplicate = awardDefeatExperience(defeated.progression, skeleton, {

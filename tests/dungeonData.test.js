@@ -265,10 +265,10 @@ test('inimigos da Cripta: seis tipos em pisos livres com patrulhas alcançáveis
   assert.equal(skeleton.x, 20);
   assert.equal(skeleton.y, 14);
   assert.equal(skeleton.facing, 'nw');
-  assert.equal(skeleton.definition.stats.maxHp, 60);
+  assert.equal(skeleton.definition.stats.maxHp, 35);
 
   const expectedStats = {
-    skeleton: { maxHp: 60, atk: 10, def: 3, eva: 5, acc: 10, crit: 3 },
+    skeleton: { maxHp: 35, atk: 23, def: 8, eva: 5, acc: 15, crit: 2, int: 0, mdef: 0 },
     goblin_scout: { maxHp: 35, atk: 8, def: 2, eva: 15, acc: 12, crit: 8 },
     corrupted_forest_wolf: { maxHp: 50, atk: 12, def: 2, eva: 20, acc: 15, crit: 10 },
     wandering_zombie: { maxHp: 80, atk: 11, def: 4, eva: 0, acc: 6, crit: 1 },
