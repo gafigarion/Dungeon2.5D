@@ -2,9 +2,12 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta name="color-scheme" content="dark" />
-    <title>Cripta do Portal — Etapa 2 (Combate)</title>
+    <title>Cripta do Portal — RPG isométrico</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./style.css" />
     <script type="importmap">
@@ -21,96 +24,86 @@
       <div id="vignette" aria-hidden="true"></div>
 
       <div id="hud" class="hud" hidden>
-        <section class="hud-panel hud-panel--status" aria-label="Status do herói">
-          <p class="hud-eyebrow">Etapa 2 · Combate</p>
-          <h1 id="hud-map-name" class="hud-title">Cripta do Portal</h1>
-
-          <div class="hud-vitals" aria-label="Vitais do herói">
-            <div class="hud-hp-row">
-              <span class="hud-vital-label">PV</span>
-              <div
-                id="hud-hero-hp-bar"
-                class="hud-bar hud-bar--hero"
-                role="progressbar"
-                aria-label="Pontos de vida do herói"
-                aria-valuemin="0"
-                aria-valuemax="50"
-                aria-valuenow="50"
-              >
-                <div id="hud-hero-hp-fill" class="hud-bar-fill"></div>
-              </div>
-              <span id="hud-hero-hp" class="hud-hp-text">50/50</span>
+        <!-- Canto superior esquerdo: nível, PV e XP (compacto). -->
+        <section class="hud-panel hud-status" aria-label="Status do herói">
+          <div class="hud-status-main">
+            <div class="hud-level-badge" title="Nível do herói">
+              <span class="hud-level-caption">Nv</span>
+              <strong id="hud-hero-level">1</strong>
             </div>
-            <div class="hud-progression" aria-label="Nível e experiência">
-              <div class="hud-level-row">
-                <span class="hud-level-badge">Nível <strong id="hud-hero-level">1</strong></span>
-                <span id="hud-hero-xp" class="hud-xp-text">XP 0/16</span>
+            <div class="hud-bars">
+              <div class="hud-hp-row">
+                <span class="hud-vital-label" aria-hidden="true">PV</span>
+                <div
+                  id="hud-hero-hp-bar"
+                  class="hud-bar hud-bar--hero"
+                  role="progressbar"
+                  aria-label="Pontos de vida do herói"
+                  aria-valuemin="0"
+                  aria-valuemax="50"
+                  aria-valuenow="50"
+                >
+                  <div id="hud-hero-hp-fill" class="hud-bar-fill hud-bar-fill--hp"></div>
+                </div>
+                <span id="hud-hero-hp" class="hud-hp-text">50/50</span>
               </div>
-              <div
-                id="hud-hero-xp-bar"
-                class="hud-bar hud-bar--xp"
-                role="progressbar"
-                aria-label="Experiência do herói"
-                aria-valuemin="0"
-                aria-valuemax="16"
-                aria-valuenow="0"
-              >
-                <div id="hud-hero-xp-fill" class="hud-bar-fill hud-bar-fill--xp"></div>
+              <div class="hud-progression" aria-label="Nível e experiência">
+                <div class="hud-xp-row">
+                  <div
+                    id="hud-hero-xp-bar"
+                    class="hud-bar hud-bar--xp"
+                    role="progressbar"
+                    aria-label="Experiência do herói"
+                    aria-valuemin="0"
+                    aria-valuemax="16"
+                    aria-valuenow="0"
+                  >
+                    <div id="hud-hero-xp-fill" class="hud-bar-fill hud-bar-fill--xp"></div>
+                  </div>
+                  <span id="hud-hero-xp" class="hud-xp-text">XP 0/16</span>
+                </div>
               </div>
             </div>
-            <dl class="hud-attrs" aria-label="Atributos do herói">
-              <div class="hud-attr">
-                <dt>ATK</dt>
-                <dd id="hud-hero-atk">15</dd>
-              </div>
-              <div class="hud-attr">
-                <dt>DEF</dt>
-                <dd id="hud-hero-def">13</dd>
-              </div>
-              <div class="hud-attr">
-                <dt>ACC</dt>
-                <dd id="hud-hero-acc">15%</dd>
-              </div>
-              <div class="hud-attr">
-                <dt>EVA</dt>
-                <dd id="hud-hero-eva">3%</dd>
-              </div>
-              <div class="hud-attr">
-                <dt>CRIT</dt>
-                <dd id="hud-hero-crit">5%</dd>
-              </div>
-              <div class="hud-attr">
-                <dt>INT</dt>
-                <dd id="hud-hero-int">5</dd>
-              </div>
-              <div class="hud-attr">
-                <dt>MDEF</dt>
-                <dd id="hud-hero-mdef">5</dd>
-              </div>
-            </dl>
           </div>
-
-          <dl class="hud-stats">
-            <div class="hud-stat">
-              <dt>Posição</dt>
-              <dd id="hud-position">—</dd>
-            </div>
-            <div class="hud-stat">
-              <dt>Direção</dt>
-              <dd id="hud-facing">—</dd>
-            </div>
-            <div class="hud-stat">
-              <dt>Estado</dt>
-              <dd id="hud-state">—</dd>
-            </div>
-            <div class="hud-stat">
-              <dt>Rota</dt>
-              <dd id="hud-route">—</dd>
-            </div>
-          </dl>
+          <p id="hud-map-name" class="hud-map-name">Cripta do Portal</p>
         </section>
 
-        <section id="hud-enemy-panel" class="hud-panel hud-panel--enemy" aria-label="Inimigo" hidden>
+        <!-- Canto superior direito: janelas principais. -->
+        <nav class="hud-menu" aria-label="Janelas do herói">
+          <button
+            type="button"
+            class="hud-icon-button hud-menu-button"
+            data-action="inventory"
+            title="Abrir inventário e equipamentos (I)"
+            aria-label="Inventário"
+          >
+            <span class="ui-icon" data-ui-icon="inventory" aria-hidden="true"></span>
+            <span class="hud-menu-label">Inventário</span>
+          </button>
+          <button
+            type="button"
+            class="hud-icon-button hud-menu-button"
+            data-action="character"
+            title="Abrir painel do personagem"
+            aria-label="Personagem"
+          >
+            <span class="ui-icon" data-ui-icon="character" aria-hidden="true"></span>
+            <span class="hud-menu-label">Personagem</span>
+          </button>
+          <button
+            type="button"
+            class="hud-icon-button hud-menu-button"
+            data-action="settings"
+            title="Abrir configurações"
+            aria-label="Configurações"
+          >
+            <span class="ui-icon" data-ui-icon="settings" aria-hidden="true"></span>
+            <span class="hud-menu-label">Configurações</span>
+          </button>
+        </nav>
+
+        <!-- Topo central: inimigo em destaque. -->
+        <section id="hud-enemy-panel" class="hud-panel hud-enemy" aria-label="Inimigo" hidden>
           <div class="hud-enemy-head">
             <span class="hud-label">Inimigo</span>
             <strong id="hud-enemy-name" class="hud-enemy-name">Inimigo</strong>
@@ -132,19 +125,47 @@
           </div>
         </section>
 
-        <section class="hud-panel hud-panel--controls" aria-label="Controles de câmera e rota">
+        <!-- Canto inferior direito: câmera, espera e cancelar. -->
+        <section class="hud-panel hud-dock" aria-label="Controles de câmera, rota e turno">
           <div class="hud-zoom-row">
-            <button type="button" class="hud-button hud-button--icon" data-action="zoom-out" title="Afastar câmera (−)">−</button>
+            <button
+              type="button"
+              class="hud-icon-button hud-dock-icon"
+              data-action="zoom-out"
+              title="Afastar câmera (−)"
+              aria-label="Afastar câmera"
+            >
+              <span class="ui-icon" data-ui-icon="zoomOut" aria-hidden="true"></span>
+            </button>
             <span id="hud-zoom" class="hud-zoom" aria-label="Zoom atual">1.00×</span>
-            <button type="button" class="hud-button hud-button--icon" data-action="zoom-in" title="Aproximar câmera (+)">+</button>
+            <button
+              type="button"
+              class="hud-icon-button hud-dock-icon"
+              data-action="zoom-in"
+              title="Aproximar câmera (+)"
+              aria-label="Aproximar câmera"
+            >
+              <span class="ui-icon" data-ui-icon="zoomIn" aria-hidden="true"></span>
+            </button>
           </div>
           <button
             type="button"
-            class="hud-button hud-button--wide hud-wait"
+            class="hud-dock-button"
+            data-action="center"
+            title="Centralizar a câmera no herói (C)"
+            aria-label="Centralizar câmera"
+          >
+            <span class="ui-icon" data-ui-icon="center" aria-hidden="true"></span>
+            <span class="hud-dock-label">Centralizar</span>
+          </button>
+          <button
+            type="button"
+            class="hud-dock-button hud-wait"
             data-action="wait"
             data-state="hero"
             data-pending="false"
             title="Esperar um turno (os inimigos agem)"
+            aria-label="Esperar um turno"
           >
             <span class="hud-wait-main">
               <svg class="hud-hourglass" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
@@ -157,25 +178,53 @@
                 <polygon class="hud-hourglass-sand" points="6,13 10,13 10,11.4 8,9.2 6,11.4" />
                 <rect class="hud-hourglass-stream" x="7" y="7" width="2" height="2" />
               </svg>
-              Esperar
+              <span class="hud-dock-label">Esperar</span>
             </span>
             <span id="hud-wait-tag" class="hud-wait-tag">1 turno</span>
           </button>
-          <button type="button" class="hud-button hud-button--wide" data-action="center" title="Centralizar a câmera no herói (C)">
-            Centralizar <kbd>C</kbd>
-          </button>
-          <button type="button" class="hud-button hud-button--wide" data-action="inventory" title="Abrir inventário e equipamentos (I)">
-            Inventário <kbd>I</kbd>
-          </button>
-          <button type="button" class="hud-button hud-button--wide" data-action="cancel" title="Cancelar rota ou ordem de ataque (Esc ou botão direito)">
-            Cancelar ordem <kbd>Esc</kbd>
+          <button
+            type="button"
+            class="hud-dock-button"
+            data-action="cancel"
+            title="Cancelar rota ou ordem de ataque (Esc ou botão direito)"
+            aria-label="Cancelar ordem"
+          >
+            <span class="ui-icon" data-ui-icon="cancel" aria-hidden="true"></span>
+            <span class="hud-dock-label">Cancelar</span>
           </button>
         </section>
 
-        <section class="hud-panel hud-panel--hover" aria-live="polite">
+        <!-- Canto inferior esquerdo: célula sob o cursor / toque. -->
+        <section class="hud-panel hud-hover" aria-live="polite">
           <span class="hud-label">Sob o cursor</span>
           <strong id="hud-hover" class="hud-hover-label">—</strong>
           <span id="hud-hover-cell" class="hud-hover-cell"></span>
+        </section>
+
+        <!-- Painel técnico opcional (oculto por padrão; ?debug ou Configurações). -->
+        <section id="hud-debug-panel" class="hud-panel hud-debug" aria-label="Painel de depuração" hidden>
+          <header class="hud-debug-head">
+            <span class="ui-icon ui-icon--small" data-ui-icon="debug" aria-hidden="true"></span>
+            <span>Depuração</span>
+          </header>
+          <dl class="hud-stats">
+            <div class="hud-stat">
+              <dt>Posição</dt>
+              <dd id="hud-position">—</dd>
+            </div>
+            <div class="hud-stat">
+              <dt>Direção</dt>
+              <dd id="hud-facing">—</dd>
+            </div>
+            <div class="hud-stat">
+              <dt>Estado</dt>
+              <dd id="hud-state">—</dd>
+            </div>
+            <div class="hud-stat">
+              <dt>Rota</dt>
+              <dd id="hud-route">—</dd>
+            </div>
+          </dl>
         </section>
 
         <div id="hud-levelup" class="hud-levelup" role="status" aria-live="polite" hidden>
@@ -185,31 +234,40 @@
         <div id="hud-toast" class="hud-toast" role="status" data-tone="info"></div>
         <div id="hud-floaters" class="hud-floaters" aria-hidden="true"></div>
 
-        <p class="hud-hint" title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · I: inventário · Ampulheta: esperar turno · Roda ou +/−: zoom · C: centralizar">
+        <p
+          class="hud-hint"
+          title="Clique esquerdo: mover ou atacar · Direito / Esc: cancelar · I: inventário · Ampulheta: esperar turno · Roda ou +/−: zoom · C: centralizar"
+        >
           Clique: mover ou atacar · Esc/direito: cancelar · I: inventário · Ampulheta: esperar · Roda +/−: zoom · C: centralizar
         </p>
 
+        <!-- Inventário e equipamentos -->
         <div
           id="inventory-overlay"
-          class="inventory-overlay"
+          class="ui-overlay inventory-overlay"
           role="dialog"
           aria-modal="true"
           aria-labelledby="inventory-title"
           hidden
         >
-          <div class="inventory-window">
-            <header class="inventory-header">
-              <div>
-                <p class="inventory-eyebrow">Equipamentos do herói</p>
-                <h2 id="inventory-title" class="inventory-title">Inventário</h2>
+          <div class="ui-window inventory-window">
+            <header class="ui-window-header">
+              <span class="ui-window-icon">
+                <span class="ui-icon" data-ui-icon="inventory" aria-hidden="true"></span>
+              </span>
+              <div class="ui-window-heading">
+                <h2 id="inventory-title" class="ui-window-title">Inventário</h2>
+                <p class="ui-window-sub">Equipamentos do herói</p>
               </div>
               <button
                 type="button"
-                class="hud-button inventory-close"
+                class="ui-close-button"
                 data-action="inventory-close"
                 title="Fechar inventário (I ou Esc)"
+                aria-label="Fechar inventário"
               >
-                Fechar <kbd>I</kbd>
+                <span class="ui-icon" data-ui-icon="close" aria-hidden="true"></span>
+                <span class="ui-close-label">Fechar</span>
               </button>
             </header>
 
@@ -254,16 +312,197 @@
               </section>
             </div>
 
-            <p id="inventory-details" class="inventory-details" aria-live="polite">
-              Clique em um item da mochila para equipar; clique em um equipado para guardar.
-            </p>
+            <div class="inventory-details-panel">
+              <span class="inventory-details-label">Detalhes</span>
+              <p id="inventory-details" class="inventory-details" aria-live="polite">
+                Clique em um item da mochila para equipar; clique em um equipado para guardar.
+              </p>
+            </div>
 
-            <footer class="inventory-footer">
+            <footer class="ui-window-footer">
               <span><kbd>I</kbd> ou <kbd>Esc</kbd> fecham o inventário</span>
+              <span class="inventory-footer-hint">Clique/toque equipa ou guarda · cursor sobre o item mostra os bônus</span>
             </footer>
           </div>
         </div>
 
+        <!-- Painel do personagem -->
+        <div
+          id="character-overlay"
+          class="ui-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="character-title"
+          hidden
+        >
+          <div class="ui-window character-window">
+            <header class="ui-window-header">
+              <span class="ui-window-icon">
+                <span class="ui-icon" data-ui-icon="character" aria-hidden="true"></span>
+              </span>
+              <div class="ui-window-heading">
+                <h2 id="character-title" class="ui-window-title">Personagem</h2>
+                <p class="ui-window-sub">Atributos atuais do herói</p>
+              </div>
+              <button
+                type="button"
+                class="ui-close-button"
+                data-action="character-close"
+                title="Fechar painel do personagem (Esc)"
+                aria-label="Fechar painel do personagem"
+              >
+                <span class="ui-icon" data-ui-icon="close" aria-hidden="true"></span>
+                <span class="ui-close-label">Fechar</span>
+              </button>
+            </header>
+
+            <div class="character-body">
+              <section class="character-summary" aria-label="Nível e experiência">
+                <div class="character-level">
+                  <span class="character-level-caption">Nível</span>
+                  <strong id="character-level">1</strong>
+                </div>
+                <div class="character-xp">
+                  <div class="character-xp-row">
+                    <span>XP acumulado</span>
+                    <strong id="character-xp-total">0 XP</strong>
+                  </div>
+                  <div class="character-xp-row">
+                    <span>Próximo nível</span>
+                    <span id="character-xp-next">Faltam 16 XP</span>
+                  </div>
+                  <div
+                    id="character-xp-bar"
+                    class="hud-bar hud-bar--xp"
+                    role="progressbar"
+                    aria-label="Progresso de experiência do personagem"
+                    aria-valuemin="0"
+                    aria-valuemax="16"
+                    aria-valuenow="0"
+                  >
+                    <div id="character-xp-fill" class="hud-bar-fill hud-bar-fill--xp"></div>
+                  </div>
+                </div>
+              </section>
+
+              <dl class="character-stats" aria-label="Atributos do herói">
+                <div class="character-stat character-stat--hp">
+                  <dt>PV</dt>
+                  <dd id="character-hp">50/50</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>ATK</dt>
+                  <dd id="character-atk">15</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>DEF</dt>
+                  <dd id="character-def">13</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>ACC</dt>
+                  <dd id="character-acc">15%</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>EVA</dt>
+                  <dd id="character-eva">3%</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>CRIT</dt>
+                  <dd id="character-crit">5%</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>INT</dt>
+                  <dd id="character-int">5</dd>
+                </div>
+                <div class="character-stat">
+                  <dt>MDEF</dt>
+                  <dd id="character-mdef">5</dd>
+                </div>
+              </dl>
+
+              <p class="character-note">
+                Valores atuais do herói, incluindo os bônus dos equipamentos. A evolução é automática ao ganhar XP.
+              </p>
+            </div>
+
+            <footer class="ui-window-footer">
+              <span>O jogo fica pausado enquanto este painel estiver aberto.</span>
+              <button type="button" class="ui-text-button" data-action="character-close">Fechar</button>
+            </footer>
+          </div>
+        </div>
+
+        <!-- Configurações -->
+        <div
+          id="settings-overlay"
+          class="ui-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="settings-title"
+          hidden
+        >
+          <div class="ui-window settings-window">
+            <header class="ui-window-header">
+              <span class="ui-window-icon">
+                <span class="ui-icon" data-ui-icon="settings" aria-hidden="true"></span>
+              </span>
+              <div class="ui-window-heading">
+                <h2 id="settings-title" class="ui-window-title">Configurações</h2>
+                <p class="ui-window-sub">Opções de exibição e ajuda</p>
+              </div>
+              <button
+                type="button"
+                class="ui-close-button"
+                data-action="settings-close"
+                title="Fechar configurações (Esc)"
+                aria-label="Fechar configurações"
+              >
+                <span class="ui-icon" data-ui-icon="close" aria-hidden="true"></span>
+                <span class="ui-close-label">Fechar</span>
+              </button>
+            </header>
+
+            <div class="settings-body">
+              <section class="settings-section" aria-label="Depuração">
+                <h3 class="settings-heading">Painel de depuração</h3>
+                <p class="settings-text">
+                  Exibe posição, direção, estado e rota do herói em um painel separado. Fica oculto no modo normal;
+                  também pode ser ativado abrindo o jogo com <code>?debug</code> na URL.
+                </p>
+                <button
+                  type="button"
+                  id="settings-debug-toggle"
+                  class="settings-toggle"
+                  data-action="debug-toggle"
+                  aria-pressed="false"
+                >
+                  <span class="settings-toggle-track" aria-hidden="true">
+                    <span class="settings-toggle-thumb"></span>
+                  </span>
+                  <span id="settings-debug-label">Painel de depuração: desligado</span>
+                </button>
+              </section>
+
+              <section class="settings-section" aria-label="Controles">
+                <h3 class="settings-heading">Controles</h3>
+                <ul class="settings-list">
+                  <li><strong>Mouse / toque:</strong> clique ou toque no piso para mover; em um inimigo para atacar.</li>
+                  <li><strong>Cancelar:</strong> botão direito, <kbd>Esc</kbd> ou o botão Cancelar na barra inferior.</li>
+                  <li><strong>Janelas:</strong> botões <kbd>I</kbd> (inventário), Personagem e Configurações no topo; <kbd>Esc</kbd> fecha.</li>
+                  <li><strong>Câmera:</strong> botões de zoom, roda do mouse, <kbd>+</kbd>/<kbd>−</kbd> e <kbd>C</kbd> para centralizar.</li>
+                  <li><strong>Reinício:</strong> após a derrota, use <kbd>R</kbd> ou o botão Tentar novamente.</li>
+                </ul>
+              </section>
+            </div>
+
+            <footer class="ui-window-footer">
+              <span>As opções valem apenas para esta sessão.</span>
+              <button type="button" class="ui-text-button" data-action="settings-close">Fechar</button>
+            </footer>
+          </div>
+        </div>
+
+        <!-- Derrota -->
         <div
           id="defeat-overlay"
           class="overlay overlay--defeat"
@@ -290,7 +529,7 @@
         <div class="overlay-card">
           <p class="overlay-eyebrow">RPG isométrico · Phaser 4.3.0</p>
           <h1 class="overlay-title">Cripta do Portal</h1>
-          <p class="overlay-sub">Etapa 2 — Combate</p>
+          <p class="overlay-sub">Preparando a masmorra…</p>
           <div class="loading-bar" aria-hidden="true">
             <div id="loading-bar-fill" class="loading-bar-fill"></div>
           </div>

@@ -86,8 +86,8 @@ function defineEnemyType({
   frameHeight = 128,
   originY,
 }) {
-  if (!Number.isInteger(xpReward) || xpReward <= 0) {
-    throw new RangeError(`xpReward inválido para o inimigo "${id}": use um inteiro positivo.`);
+  if (!Number.isInteger(xpReward) || xpReward < 0) {
+    throw new RangeError(`xpReward inválido para o inimigo "${id}": use um inteiro não negativo.`);
   }
   if (!Number.isInteger(gpReward) || gpReward < 0) {
     throw new RangeError(`gpReward inválido para o inimigo "${id}": use um inteiro não negativo.`);
@@ -287,5 +287,46 @@ export const ENEMY_TYPES = Object.freeze({
     shadow: { offsetY: 2, width: 54, height: 17, alpha: 0.4, depthOffset: -0.1 },
     hpBar: { offsetY: -98 },
     originY: 0.8125,
+  }),
+
+  /** Vigia do Abismo: inimigo especial de perseguição persistente. */
+  abyssal_watcher: defineEnemyType({
+    id: 'abyssal_watcher',
+    name: 'Vigia do Abismo',
+    /** Extremamente poderoso: 500 PV, 60 ATK, 30 DEF, 10% EVA, 35% ACC, 10% CRIT, 30 MDEF. */
+    stats: { maxHp: 500, atk: 60, def: 30, eva: 10, acc: 35, crit: 10, int: 0, mdef: 30 },
+    /** Sem escalonamento: nível fixo, não cresce com o herói. */
+    baseLevel: 10,
+    maxScalingLevel: 10,
+    growth: {},
+    /** Sem recompensas: não concede XP nem GP. */
+    xpReward: 0,
+    gpReward: 0,
+    /** Movimento deliberado (0.45 s por célula). */
+    tileDurationSeconds: 0.45,
+    /** Visão ampla e persistente: alcança 12 células, cone de 150°. */
+    vision: { range: 12, fovDegrees: 150 },
+    /** IA especial: não abandona perseguição, memória longa, sem patrulha. */
+    ai: {
+      alertWaitTurns: 0,
+      patrolPauseTurns: 0,
+      searchPauseTurns: 0,
+      memoryTurns: 999,
+      patrolRetryTurns: 0,
+      attackRangeCells: 1,
+    },
+    animations: {
+      idleFrameRate: 4,
+      walkFrameRate: 8,
+      attackFrameRate: 12,
+      deathFrameRate: 6,
+    },
+    frames: { idle: 6, walk: 6, attack: 8, death: 6 },
+    pick: { halfWidth: 48, top: 120, bottom: 12 },
+    shadow: { offsetY: 4, width: 80, height: 24, alpha: 0.45, depthOffset: -0.2 },
+    hpBar: { offsetY: -140 },
+    frameWidth: 256,
+    frameHeight: 256,
+    originY: 1.0,
   }),
 });

@@ -4,13 +4,16 @@ import assert from 'node:assert/strict';
 import {
   Hud,
   describeLevelUp,
+  describeSelectedItem,
   describeWaitButton,
   formatCell,
+  formatCharacterXp,
   formatDirection,
   formatItemBonuses,
   formatItemSummary,
   formatProgressionText,
 } from '../js/ui/hud.js';
+import { UI_PANELS, UI_SELECTION_SOURCES } from '../js/systems/uiState.js';
 
 /**
  * Documento mínimo para exercitar o Hud sem navegador.
@@ -20,19 +23,23 @@ function createStubDocument() {
   const elements = new Map();
   const makeElement = () => {
     const attrs = {};
-    return {
-    textContent: '',
-    hidden: true,
-    dataset: {},
-    style: { setProperty(name, value) { this[name] = value; } },
-    classList: { toggle() {}, add() {}, remove() {} },
-    setAttribute(name, value) { attrs[name] = String(value); },
-    getAttribute(name) { return attrs[name] ?? null; },
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector() { return null; },
-    querySelectorAll() { return []; },
+    const node = {
+      textContent: '',
+      hidden: true,
+      dataset: {},
+      children: [],
+      style: { setProperty(name, value) { this[name] = value; } },
+      classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute(name, value) { attrs[name] = String(value); },
+      getAttribute(name) { return attrs[name] ?? null; },
+      addEventListener() {},
+      removeEventListener() {},
+      appendChild(child) { node.children.push(child); return child; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      get childElementCount() { return node.children.length; },
     };
+    return node;
   };
   const getElementById = (id) => {
     if (!elements.has(id)) {
@@ -156,7 +163,7 @@ test('describeLevelUp gera aviso único para um ou vários níveis e lista ganho
   assert.equal(describeLevelUp({ level: 0 }), null);
 });
 
-test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF', () => {
+test('Hud.setHeroVitals exibe PV no HUD e atributos no painel do personagem', () => {
   const { doc, elements } = createStubDocument();
   const hud = new Hud(doc);
   hud.setHeroVitals({
@@ -172,20 +179,23 @@ test('Hud.setHeroVitals exibe PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF', () => {
   });
 
   assert.equal(elements.get('hud-hero-hp').textContent, '73/100');
-  assert.equal(elements.get('hud-hero-atk').textContent, '18');
-  assert.equal(elements.get('hud-hero-def').textContent, '6');
-  assert.equal(elements.get('hud-hero-acc').textContent, '25%');
-  assert.equal(elements.get('hud-hero-eva').textContent, '15%');
-  assert.equal(elements.get('hud-hero-crit').textContent, '10%');
-  assert.equal(elements.get('hud-hero-int').textContent, '7');
-  assert.equal(elements.get('hud-hero-mdef').textContent, '9');
   assert.equal(elements.get('hud-hero-hp-fill').style.width, '73.0%');
+  assert.equal(elements.get('hud-hero-hp-bar').getAttribute('aria-valuenow'), '73');
+  assert.equal(elements.get('hud-hero-hp-bar').getAttribute('aria-valuemax'), '100');
+  assert.equal(elements.get('character-hp').textContent, '73/100');
+  assert.equal(elements.get('character-atk').textContent, '18');
+  assert.equal(elements.get('character-def').textContent, '6');
+  assert.equal(elements.get('character-acc').textContent, '25%');
+  assert.equal(elements.get('character-eva').textContent, '15%');
+  assert.equal(elements.get('character-crit').textContent, '10%');
+  assert.equal(elements.get('character-int').textContent, '7');
+  assert.equal(elements.get('character-mdef').textContent, '9');
 
   hud.setHeroVitals({ maxHp: 100, hp: 100, atk: 15, def: 5, eva: 10 });
-  assert.equal(elements.get('hud-hero-acc').textContent, '0%');
-  assert.equal(elements.get('hud-hero-crit').textContent, '0%');
-  assert.equal(elements.get('hud-hero-int').textContent, '0');
-  assert.equal(elements.get('hud-hero-mdef').textContent, '0');
+  assert.equal(elements.get('character-acc').textContent, '0%');
+  assert.equal(elements.get('character-crit').textContent, '0%');
+  assert.equal(elements.get('character-int').textContent, '0');
+  assert.equal(elements.get('character-mdef').textContent, '0');
 });
 
 test('Hud.setProgression atualiza nível, texto, barra e estado de nível máximo', () => {
@@ -206,6 +216,14 @@ test('Hud.setProgression atualiza nível, texto, barra e estado de nível máxim
   assert.equal(elements.get('hud-hero-xp-fill').style.width, '50.0%');
   assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuenow'), '8');
   assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuemax'), '16');
+  assert.equal(elements.get('character-level').textContent, '1');
+  assert.equal(elements.get('character-xp-total').textContent, '8 XP');
+  assert.equal(
+    elements.get('character-xp-next').textContent,
+    'Faltam 8 XP para o nível 2 (16 XP)',
+  );
+  assert.equal(elements.get('character-xp-fill').style.width, '50.0%');
+  assert.equal(elements.get('character-xp-bar').getAttribute('aria-valuenow'), '8');
 
   hud.setProgression({
     level: 99,
@@ -221,6 +239,11 @@ test('Hud.setProgression atualiza nível, texto, barra e estado de nível máxim
   assert.equal(elements.get('hud-hero-xp-fill').style.width, '100.0%');
   assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuenow'), '100');
   assert.equal(elements.get('hud-hero-xp-bar').getAttribute('aria-valuemax'), '100');
+  assert.equal(elements.get('character-level').textContent, '99');
+  assert.equal(elements.get('character-xp-total').textContent, '9999682 XP');
+  assert.equal(elements.get('character-xp-next').textContent, 'Nível máximo alcançado');
+  assert.equal(elements.get('character-xp-fill').style.width, '100.0%');
+  assert.equal(elements.get('character-xp-bar').getAttribute('aria-valuenow'), '100');
 });
 
 test('Hud.showLevelUp e clearLevelUp controlam o aviso discreto', () => {
@@ -248,6 +271,142 @@ test('Hud.spawnFloatingText aceita o tom critical com "CRÍTICO!" e destaque', (
   assert.equal(layer.children[0].style.top, '80px');
   hud.clearFloatingTexts();
   assert.equal(layer.children.length, 0);
+});
+
+test('formatCharacterXp e describeSelectedItem geram textos do painel e do inventário', () => {
+  assert.deepEqual(formatCharacterXp({
+    level: 3,
+    xp: 120,
+    xpForNext: 585,
+    xpRemaining: 465,
+    isMaxLevel: false,
+  }), {
+    accumulated: '120 XP',
+    next: 'Faltam 465 XP para o nível 4 (585 XP)',
+  });
+  assert.deepEqual(
+    formatCharacterXp({ level: 99, xp: 9999682, xpForNext: null, isMaxLevel: true }),
+    { accumulated: '9999682 XP', next: 'Nível máximo alcançado' },
+  );
+  assert.deepEqual(formatCharacterXp(null), {
+    accumulated: '0 XP',
+    next: 'Os atributos atuais do herói aparecerão aqui.',
+  });
+
+  const item = { id: 'wooden_club', name: 'Clava de madeira', bonuses: { atk: 5 } };
+  assert.equal(
+    describeSelectedItem({
+      source: UI_SELECTION_SOURCES.BAG,
+      item,
+      label: 'Mochila · espaço 1',
+    }),
+    'Selecionado: Clava de madeira — ATK +5 (Mochila · espaço 1) — clique para equipar.',
+  );
+  assert.equal(
+    describeSelectedItem({
+      source: UI_SELECTION_SOURCES.EQUIPMENT,
+      item,
+      label: 'Arma',
+    }),
+    'Selecionado: Clava de madeira — ATK +5 (Arma) — clique para guardar na mochila.',
+  );
+  assert.equal(describeSelectedItem(null), null);
+  assert.equal(describeSelectedItem({ item: null }), null);
+});
+
+test('Hud abre, alterna e fecha painéis modais e controla a seleção do inventário', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+  const inventory = {
+    equipment: {
+      sword: { id: 'wooden_club', name: 'Clava de madeira', bonuses: { atk: 5 } },
+    },
+    slots: [{ id: 'cloth_hood', name: 'Capuz de tecido', bonuses: { def: 1 } }, null],
+  };
+  hud.setInventory(inventory);
+  assert.equal(hud.activePanel, null);
+  assert.equal(hud.isInventoryOpen, false);
+  // Selecionar com o inventário fechado não cria seleção.
+  assert.equal(hud.selectInventory({ source: 'bag', key: 0 }), false);
+  assert.equal(hud.uiState.selection, null);
+
+  hud.openInventory(inventory);
+  assert.equal(hud.activePanel, UI_PANELS.INVENTORY);
+  assert.equal(hud.isInventoryOpen, true);
+  assert.equal(elements.get('inventory-overlay').hidden, false);
+  assert.equal(elements.get('character-overlay').hidden, true);
+  assert.equal(elements.get('settings-overlay').hidden, true);
+  assert.equal(elements.get('inventory-used').textContent, '1');
+
+  assert.equal(hud.selectInventory({ source: 'bag', key: 0 }), true);
+  assert.deepEqual(hud.uiState.selection, { source: 'bag', key: 0 });
+  assert.equal(hud.selectInventory({ source: 'bag', key: 0 }), false);
+  assert.equal(hud.selectInventory({ source: 'bag', key: 9 }), true);
+  assert.deepEqual(hud.uiState.selection, { source: 'bag', key: 9 });
+  assert.equal(hud.selectInventory({ source: 'bag', key: 20 }), true);
+  assert.equal(hud.uiState.selection, null);
+
+  // Trocar para o painel do personagem fecha o inventário e limpa a seleção.
+  hud.selectInventory({ source: 'bag', key: 0 });
+  hud.openCharacter();
+  assert.equal(hud.activePanel, UI_PANELS.CHARACTER);
+  assert.equal(hud.isInventoryOpen, false);
+  assert.equal(hud.uiState.selection, null);
+  assert.equal(elements.get('inventory-overlay').hidden, true);
+  assert.equal(elements.get('character-overlay').hidden, false);
+
+  hud.togglePanel(UI_PANELS.CHARACTER);
+  assert.equal(hud.activePanel, null);
+  assert.equal(elements.get('character-overlay').hidden, true);
+
+  hud.openSettings();
+  assert.equal(hud.activePanel, UI_PANELS.SETTINGS);
+  assert.equal(elements.get('settings-overlay').hidden, false);
+  hud.closeSettings();
+  assert.equal(hud.activePanel, null);
+  assert.equal(elements.get('settings-overlay').hidden, true);
+});
+
+test('Hud mantém a seleção válida ao atualizar o inventário e a limpa se o item sumir', () => {
+  const { doc } = createStubDocument();
+  const hud = new Hud(doc);
+  const item = { id: 'cloth_hood', name: 'Capuz de tecido', bonuses: { def: 1 } };
+  const inventory = { equipment: {}, slots: [item, null] };
+  hud.openInventory(inventory);
+  hud.selectInventory({ source: 'bag', key: 0 });
+  assert.deepEqual(hud.uiState.selection, { source: 'bag', key: 0 });
+
+  hud.setInventory({ equipment: {}, slots: [null, null] });
+  assert.equal(hud.uiState.selection, null);
+});
+
+test('Hud controla o painel de depuração separado do HUD principal (?debug e Configurações)', () => {
+  const { doc, elements } = createStubDocument();
+  const normal = new Hud(doc);
+  const debugPanel = elements.get('hud-debug-panel');
+  const hudRoot = elements.get('hud');
+  const toggle = elements.get('settings-debug-toggle');
+  assert.equal(normal.isDebugVisible, false);
+  assert.equal(debugPanel.hidden, true);
+  assert.equal(hudRoot.getAttribute('data-debug'), 'false');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+
+  normal.toggleDebug();
+  assert.equal(normal.isDebugVisible, true);
+  assert.equal(debugPanel.hidden, false);
+  assert.equal(hudRoot.getAttribute('data-debug'), 'true');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(elements.get('settings-debug-label').textContent, 'Painel de depuração: ligado');
+  // O painel técnico não abre nem fecha painéis modais.
+  assert.equal(normal.activePanel, null);
+
+  normal.setDebugVisible(false);
+  assert.equal(debugPanel.hidden, true);
+
+  const debugDoc = createStubDocument();
+  const fromQuery = new Hud(debugDoc.doc, { debug: true });
+  assert.equal(fromQuery.isDebugVisible, true);
+  assert.equal(debugDoc.elements.get('hud-debug-panel').hidden, false);
 });
 
 test('describeWaitButton cobre fase do herói, turno dos inimigos, espera agendada e bloqueios', () => {

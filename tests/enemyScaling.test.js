@@ -199,7 +199,7 @@ test('escalonamento não altera a configuração original nem resultados anterio
 
 test('outros tipos sem escalonamento mantêm exatamente os atributos-base em qualquer nível', () => {
   for (const [id, definition] of Object.entries(ENEMY_TYPES)) {
-    if (id === 'skeleton') continue;
+    if (id === 'skeleton' || id === 'abyssal_watcher') continue;
     assert.equal(definition.baseLevel, 1, `${id}.baseLevel`);
     assert.equal(definition.maxScalingLevel, 1, `${id}.maxScalingLevel`);
     for (const heroLevel of [1, 5, 10, 99]) {

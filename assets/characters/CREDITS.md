@@ -36,6 +36,20 @@ dos pacotes gratuitos de **elie automata**:
 Os arquivos foram gerados por `tools/import_enemies.py` (Python 3 + Pillow).
 Os pacotes originais **não** são distribuídos neste repositório.
 
+Os spritesheets `abyssal_watcher_{idle,walk,attack,death}.png` do **Vigia do
+Abismo** foram derivados dos PNGs fornecidos pelo usuário (`idle_4x6`,
+`stealth_walk_4x6`, `death_4x6` e `attacks_4x8`, com 4 direções na ordem
+`SE, SW, NE, NW`) por `tools/import_abyssal_watcher.py` (Python 3 + Pillow):
+
+- quadros originais 416×416 (seis direções/estados de 6 quadros) e ataques de 8
+  quadros; recortados, centralizados e reduzidos para 256×256;
+- 4 linhas (`SE, SW, NE, NW`) e 6/6/8/6 quadros em `idle/walk/attack/death`;
+- origem vertical `1.0` (pés alinhados à base do quadro), metadados em
+  `assets/characters/abyssal_watcher_meta.json`;
+- os arquivos originais fornecidos pelo usuário não são alterados nem
+  redistribuídos como pacote; apenas as spritesheets derivadas ficam em
+  `assets/characters/`.
+
 ## Licença dos pacotes
 
 > Free Crypt & Cavern Monster Pack / Free Forest Monster Pack — elie automata

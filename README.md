@@ -114,7 +114,7 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **267 testes** cobrindo matemática isométrica (centros, bordas, cantos,
+São **296 testes** cobrindo matemática isométrica (centros, bordas, cantos,
 células adjacentes, negativas, limites e hexágono de parede), direções, mapa
 (incluindo os seis inimigos e suas patrulhas, trilhos e lanternas), A*
 (inclusive `findPathToAdjacent`), movimento (incluindo avanço visual sem
@@ -141,8 +141,15 @@ entradas inválidas), combate, visão, IA dos inimigos (`EnemyAI`, incluindo
 ataque por iniciativa com alcance/LOS/estado), turnos (um ataque por inimigo,
 múltiplos inimigos, alvo morto/herói morto, combate central), controlador de
 ataque do herói e catálogo/origens de props (`tests/props.test.js`, incluindo
-os quatro props do pacote Village Tavern e seus PNGs). Toda a lógica testada
-roda sem Phaser e sem navegador.
+os quatro props do pacote Village Tavern e seus PNGs). O **Vigia do Abismo**
+tem testes próprios em `tests/abyssalWatcher.test.js` (atributos sem
+escalonamento e sem XP/GP, contador de turnos, avisos 100/125/140/150/155 sem
+duplicar, surgimento válido/fora da visão/distante/conectado/sem bloquear a
+saída, pendência com nova tentativa e reset por andar) e
+`tests/abyssalWatcherAI.test.js` (perseguição persistente sem visão, A* que não
+atravessa paredes, ataque por alcance/LOS, sem passo e ataque no mesmo turno,
+integração com os turnos e morte). Toda a lógica testada roda sem Phaser e sem
+navegador.
 
 ### Regerar os assets de arte (opcional)
 
@@ -190,6 +197,16 @@ python tools/import_enemies.py \
   --forest "CAMINHO/free-forest-monster-pack"
 ```
 
+As spritesheets do **Vigia do Abismo** são derivadas dos PNGs fornecidos pelo
+usuário por `tools/import_abyssal_watcher.py` (recorte, centralização em
+256×256 e geração de `abyssal_watcher_{idle,walk,attack,death}.png` + meta):
+
+```bash
+python tools/import_abyssal_watcher.py \
+  --source "CAMINHO/vigia do abismo" \
+  --out assets/characters
+```
+
 Os objetos do pacote Gridwright são importados à parte (o pacote bruto não é
 versionado):
 
@@ -225,6 +242,7 @@ python tools/import_tavern.py \
 | Aproximar / afastar a câmera | Roda do mouse, `+` / `-` ou botões `−` / `+` |
 | Recentralizar a câmera no herói | `C` ou botão **Centralizar** |
 | Inspecionar célula/inimigo | Passar o mouse sobre o mapa |
+| Depuração do Vigia (somente com `?debug`) | `F1` avança 1 turno; `F2` cicla 99/124/139/149/154; `F3` força o turno 155 e tenta o surgimento; `F4` remove o Vigia |
 
 - O clique segue o que está visível na tela: primeiro inimigos visíveis vivos;
   depois a silhueta poligonal real de paredes e objetos (da frente para trás);
@@ -594,6 +612,47 @@ animações e tamanho da área de clique, sombra e barra de vida.
   spritesheets derivadas em `assets/characters/`. Os créditos e as licenças
   estão em `assets/characters/CREDITS.md`.
 
+### Vigia do Abismo (inimigo especial)
+
+- **Contador por andar** (`js/systems/abyssalWatcher.js`, puro): cada turno
+  consumido pelo herói (passo concluído, ataque válido ou espera) incrementa o
+  contador em 1; clique em piso bloqueado, inventário, painéis, cursor, zoom,
+  pausa e o herói parado não contam. O contador nunca reinicia ao atingir um
+  aviso e os avisos são emitidos uma única vez por andar.
+- **Avisos progressivos**: turno 100 “Você escuta correntes sendo arrastadas
+  nas profundezas...”, 125 “O ar fica pesado. Algo parece observar seus
+  movimentos...”, 140 “Uma presença terrível se aproxima. É melhor encontrar a
+  saída!”, 150 “O VIGIA DO ABISMO DESPERTOU!” e 155 “ELE SABE QUE VOCÊ ESTÁ
+  AQUI!” (limiares e mensagens em `ABYSSAL_WATCHER_CONFIG`). Cada aviso aparece
+  no HUD uma vez.
+- **Surgimento**: a partir do turno 155 o sistema escolhe uma célula transitável
+  conectada ao herói, livre de inimigos vivos, diferente da célula do herói e
+  do selo de saída (`map.exit`); prioriza células fora da visão atual do herói
+  (`RoomVision.isVisible`) e, entre elas, as mais distantes. Se não houver
+  célula válida, mantém o surgimento pendente e tenta novamente a cada turno
+  seguinte sem repetir o aviso.
+- **Atributos e sprites**: 500 PV, 60 ATK, 30 DEF, 10% EVA, 35% ACC, 10% CRIT,
+  0 INT e 30 MDEF; nível-base 10 sem escalonamento, sem XP, sem GP e sem drops
+  (`ENEMY_TYPES.abyssal_watcher`). Spritesheets do usuário
+  `abyssal_watcher_{idle,walk,attack,death}.png` (256×256, 4 direções
+  `SE/SW/NE/NW`, 6/6/8/6 quadros, origem vertical `1.0`), derivadas por
+  `tools/import_abyssal_watcher.py`; pode ser derrotado normalmente (sem
+  imunidade), sem conceder XP.
+- **IA persistente** (`js/systems/abyssalWatcherAI.js`): não patrulha, entra em
+  perseguição ao surgir e não abandona o alvo por sair da visão; usa o A*
+  existente sem atravessar paredes e bloqueia a célula do herói/outros
+  inimigos; ataca quando está dentro de `attackRangeCells` (1) com linha de
+  visão livre, no máximo uma ação por turno (sem mover e atacar no mesmo turno
+  e sem duplicar passos enquanto um passo está em andamento).
+- **Troca de andar**: `DungeonScene.transitionToFloor(númeroDoAndar)` remove o
+  Vigia ativo (sem animação de morte), cancela eventos/pendências e zera
+  contador e avisos do novo andar. É apenas o ponto de integração para um
+  sistema de andares futuro — não há andares novos nesta etapa.
+- **Depuração (`?debug`)**: `F1` avança um turno do contador; `F2` define o
+  contador em 99/124/139/149/154 (ciclando e recomeçando o andar limpo); `F3`
+  força o turno 155 e tenta o surgimento; `F4` remove o Vigia. Os atalhos só
+  agem quando `window.__GAME__` existe e são removidos no `SHUTDOWN`.
+
 ### Cenário adicional (pacote Gridwright)
 
 - **Objetos derivados** da amostra gratuita *Gridwright Isometric Dungeon &
@@ -836,6 +895,8 @@ js/
     visionOverlay.js        geometria pura da vinheta de campo de visão do herói
     enemyAI.js              máquina de estados pura dos inimigos (ataque por iniciativa, patrulha, visão e perseguição)
     enemyScaling.js         escalonamento parcial puro por nível do herói (nível-base, teto, crescimento por atributo e limites)
+    abyssalWatcher.js       Vigia do Abismo: contador por andar, avisos, surgimento e reset de andar
+    abyssalWatcherAI.js     IA persistente do Vigia (sem patrulha, A*, ataque por alcance/LOS)
     turns.js                fases do turno, turnos normais da IA (passo/ataque/espera) e decisões da ampulheta
     turnFlow.js             fluxo de fases com tempo remanescente e buffer de comandos durante `enemies`
     heroCombat.js           ordem de ataque/aproximação do herói
@@ -850,7 +911,7 @@ js/
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
     hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay, estado do botão-ampulheta, nível/XP/barra e aviso de evolução
-tests/                      testes com node --test (267 testes)
+tests/                      testes com node --test (296 testes)
 assets/
   tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);
@@ -862,7 +923,8 @@ assets/
   characters/               hero_* (cavaleiro, fornecidas pelo usuário e normalizadas);
                             skeleton_* (Esqueleto Comum, derivados do pacote gratuito da
                             Pixiblop); *_idle/walk/attack/death dos 5 novos inimigos
-                            (derivados) + CREDITS.md
+                            (derivados); abyssal_watcher_* (Vigia do Abismo, derivados
+                            dos sprites fornecidos pelo usuário) + CREDITS.md
   items/                    60 ícones 32×32 de itens (armaduras e armas)
   fonts/                    PixelifySans.ttf + licença OFL
 vendor/phaser/              Phaser 4.3.0 (ESM) + licença
@@ -873,6 +935,7 @@ tools/                      geradores Python/Pillow da arte
   import_enemies.py         gera as 20 spritesheets derivadas dos pacotes de monstros
   import_gridwright.py      gera os 22 assets derivados da amostra Gridwright
   import_tavern.py          gera os 4 props derivados do pacote Village Tavern
+  import_abyssal_watcher.py gera as 4 spritesheets do Vigia do Abismo (sprites do usuário)
   art/                      módulos de desenho (tiles, props, enemy, comum)
 ```
 
@@ -947,8 +1010,9 @@ tools/                      geradores Python/Pillow da arte
   **CC0 1.0 Universal** (uso pessoal/comercial, modificação e redistribuição
   permitidos, sem atribuição obrigatória). O crédito é mantido em
   `assets/objects/CREDITS.md`; o pacote bruto não é distribuído.
-- As spritesheets do herói (cavaleiro) foram fornecidas pelo usuário e
-  normalizadas por `tools/import_hero.py`; os tiles, props e efeitos restantes
+- As spritesheets do herói (cavaleiro) e do **Vigia do Abismo**
+  (`abyssal_watcher_*`) foram fornecidas pelo usuário e normalizadas por
+  `tools/import_hero.py` e `tools/import_abyssal_watcher.py`; os tiles, props e efeitos restantes
   são originais e desenhados por código em `tools/art/` (o gerador do
   esqueleto procedural foi removido).
 - Python 3 + Pillow apenas para regerar arte; Node.js apenas para testes.

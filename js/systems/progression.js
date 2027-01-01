@@ -278,8 +278,17 @@ export function awardDefeatExperience(
   if (typeof reward !== 'number' || !Number.isFinite(reward)) {
     throw new TypeError('awardDefeatExperience: definição sem xpReward válido.');
   }
-  if (reward <= 0) {
-    throw new RangeError('awardDefeatExperience: xpReward deve ser positivo.');
+  if (reward < 0) {
+    throw new RangeError('awardDefeatExperience: xpReward não pode ser negativo.');
+  }
+  if (reward === 0) {
+    // Inimigo sem recompensa de XP (ex.: Vigia do Abismo)
+    return Object.freeze({
+      progression: current,
+      awarded: false,
+      xpGained: 0,
+      outcome: null,
+    });
   }
   const outcome = grantExperience(current, reward);
   return Object.freeze({

@@ -535,6 +535,8 @@ test('inimigos têm xpReward configurável e só pagam XP uma vez na derrota', (
   let state = createProgression();
   let total = 0;
   for (const definition of Object.values(ENEMY_TYPES)) {
+    // Vigia do Abismo não concede XP (xpReward: 0)
+    if (definition.id === 'abyssal_watcher') continue;
     const outcome = awardDefeatExperience(state, definition, { defeated: true });
     assert.equal(outcome.awarded, true);
     state = outcome.progression;
@@ -548,8 +550,9 @@ test('inimigos têm xpReward configurável e só pagam XP uma vez na derrota', (
     () => awardDefeatExperience(initial, { id: 'x' }, { defeated: true }),
     TypeError,
   );
+  // xpReward negativo ainda é inválido.
   assert.throws(
-    () => awardDefeatExperience(initial, { xpReward: 0 }, { defeated: true }),
+    () => awardDefeatExperience(initial, { xpReward: -1 }, { defeated: true }),
     RangeError,
   );
 });

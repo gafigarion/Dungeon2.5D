@@ -257,20 +257,40 @@ export class Enemy {
     const hpBar = this.definition.hpBar;
     const fraction = hpFraction(this.stats);
     const visible = this._worldVisible && !this._corpseHidden && this.alive && fraction > 0;
-    this.hpBarFill.setVisible(visible);
-    this.hpBarFill.setScale(Math.max(0, fraction), 1);
-    this.hpBarBg.setVisible(this._worldVisible && !this._corpseHidden && this.alive);
-    if (visible) {
-      const color = fraction <= hpBar.lowThreshold ? hpBar.lowColor : hpBar.highColor;
-      this.hpBarFill.setTint(color);
+    if (this.hpBarFill) {
+      this.hpBarFill.setVisible(visible);
+      this.hpBarFill.setScale(Math.max(0, fraction), 1);
+      if (visible) {
+        const color = fraction <= hpBar.lowThreshold ? hpBar.lowColor : hpBar.highColor;
+        this.hpBarFill.setTint(color);
+      }
+    }
+    if (this.hpBarBg) {
+      this.hpBarBg.setVisible(this._worldVisible && !this._corpseHidden && this.alive);
     }
   }
 
   /** Aplica visibilidade do corpo/sombra/barra respeitando morte e fade. @private */
   _applyWorldVisibility() {
     const showBody = this._worldVisible && !this._corpseHidden;
-    this.sprite.setVisible(showBody);
-    this.shadow.setVisible(showBody);
+    if (this.sprite) this.sprite.setVisible(showBody);
+    if (this.shadow) this.shadow.setVisible(showBody);
     this._refreshHpBar();
+  }
+
+  /**
+   * Remove imediatamente a entidade visual da cena (sem animação de morte).
+   * Usado em desaparecimentos instantâneos, como a troca de andar do Vigia.
+   * @returns {void}
+   */
+  destroy() {
+    this._flashToken += 1;
+    this._deadVisual = true;
+    this._corpseHidden = true;
+    for (const key of ['sprite', 'shadow', 'hpBarBg', 'hpBarFill']) {
+      const object = this[key];
+      if (object && object.scene) object.destroy();
+      this[key] = null;
+    }
   }
 }

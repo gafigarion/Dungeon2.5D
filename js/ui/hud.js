@@ -9,6 +9,19 @@ import {
   EQUIPMENT_SLOTS,
   INVENTORY_CONFIG,
 } from '../config/inventoryConfig.js';
+import {
+  UI_PANELS,
+  UI_SELECTION_SOURCES,
+  clearSelection,
+  closePanel as closeUiPanel,
+  createUiState,
+  openPanel as openUiPanel,
+  resolveSelectedItem,
+  selectSlot,
+  setDebugVisible as setUiDebugVisible,
+  toggleDebug as toggleUiDebug,
+  togglePanel as toggleUiPanel,
+} from '../systems/uiState.js';
 
 /** Silhuetas pixeladas (grade 16×16) exibidas nos espaços de equipamento vazios. */
 const EQUIPMENT_SLOT_ICONS = Object.freeze({
@@ -50,6 +63,66 @@ function itemLabelOf(item) {
 /** Texto padrão da área de detalhes do inventário. */
 const INVENTORY_HINT =
   'Clique em um item da mochila para equipar; clique em um equipado para guardar.';
+
+/** Texto de ajuda quando o painel do personagem ainda não recebeu dados. */
+const CHARACTER_HINT = 'Os atributos atuais do herói aparecerão aqui.';
+
+/**
+ * Textos do painel do personagem para nível e experiência. No nível máximo
+ * não existe próximo requisito; a XP acumulada continua sendo exibida.
+ *
+ * @param {{
+ *   level?: number,
+ *   xp?: number,
+ *   xpForNext?: number | null,
+ *   xpRemaining?: number,
+ *   isMaxLevel?: boolean,
+ * } | null | undefined} progress
+ * @returns {{ accumulated: string, next: string }}
+ */
+export function formatCharacterXp(progress) {
+  if (!progress || typeof progress !== 'object') {
+    return { accumulated: '0 XP', next: CHARACTER_HINT };
+  }
+  const xp = Number.isFinite(progress.xp) ? Math.max(0, progress.xp) : 0;
+  const accumulated = `${xp} XP`;
+  if (progress.isMaxLevel) {
+    return { accumulated, next: 'Nível máximo alcançado' };
+  }
+  const level = Number.isInteger(progress.level) && progress.level >= 1 ? progress.level : 1;
+  const threshold = Number.isFinite(progress.xpForNext) ? progress.xpForNext : null;
+  const xpInLevel = Number.isFinite(progress.xpInLevel)
+    ? Math.max(0, progress.xpInLevel)
+    : null;
+  const remaining = Number.isFinite(progress.xpRemaining)
+    ? Math.max(0, progress.xpRemaining)
+    : threshold !== null && xpInLevel !== null
+      ? Math.max(0, threshold - xpInLevel)
+      : 0;
+  const suffix = threshold === null ? '' : ` (${threshold} XP)`;
+  return {
+    accumulated,
+    next: `Faltam ${remaining} XP para o nível ${level + 1}${suffix}`,
+  };
+}
+
+/**
+ * Texto dos detalhes de um item selecionado no inventário (nome, bônus,
+ * espaço e ação disponível). Retorna null quando não há item selecionado.
+ *
+ * @param {{ item?: object | null, label?: string, source?: 'bag' | 'equipment' } | null} selection
+ * @returns {string | null}
+ */
+export function describeSelectedItem(selection) {
+  if (!selection || !selection.item) return null;
+  const summary = formatItemSummary(selection.item);
+  const label = selection.label ? ` (${selection.label})` : '';
+  const action =
+    selection.source === UI_SELECTION_SOURCES.EQUIPMENT
+      ? 'clique para guardar na mochila'
+      : 'clique para equipar';
+  return `Selecionado: ${summary}${label} — ${action}.`;
+}
 
 /**
  * Formata os bônus de um item para exibição (ex.: "ATK +1 · DEF +2 · ACC +5%
@@ -248,8 +321,10 @@ export function describeWaitButton({
 export class Hud {
   /**
    * @param {Document} [doc] Documento usado (injetável para testes).
+   * @param {{ debug?: boolean }} [options] `debug` abre o painel técnico já
+   *   visível (equivale a `?debug` na URL); no modo normal ele fica oculto.
    */
-  constructor(doc = document) {
+  constructor(doc = document, options = {}) {
     this.doc = doc;
     this.el = {
       hud: doc.getElementById('hud'),
@@ -272,13 +347,6 @@ export class Hud {
       heroHpBar: doc.getElementById('hud-hero-hp-bar'),
       heroHpFill: doc.getElementById('hud-hero-hp-fill'),
       heroHpText: doc.getElementById('hud-hero-hp'),
-      heroAtk: doc.getElementById('hud-hero-atk'),
-      heroDef: doc.getElementById('hud-hero-def'),
-      heroAcc: doc.getElementById('hud-hero-acc'),
-      heroEva: doc.getElementById('hud-hero-eva'),
-      heroCrit: doc.getElementById('hud-hero-crit'),
-      heroInt: doc.getElementById('hud-hero-int'),
-      heroMdef: doc.getElementById('hud-hero-mdef'),
       progression: doc.querySelector('#hud .hud-progression'),
       heroLevel: doc.getElementById('hud-hero-level'),
       heroXpText: doc.getElementById('hud-hero-xp'),
@@ -302,6 +370,24 @@ export class Hud {
       inventoryEquipped: doc.getElementById('inventory-equipped'),
       inventoryEquippedCapacity: doc.getElementById('inventory-equipped-capacity'),
       inventoryDetails: doc.getElementById('inventory-details'),
+      characterOverlay: doc.getElementById('character-overlay'),
+      characterLevel: doc.getElementById('character-level'),
+      characterXpTotal: doc.getElementById('character-xp-total'),
+      characterXpNext: doc.getElementById('character-xp-next'),
+      characterXpBar: doc.getElementById('character-xp-bar'),
+      characterXpFill: doc.getElementById('character-xp-fill'),
+      characterHp: doc.getElementById('character-hp'),
+      characterAtk: doc.getElementById('character-atk'),
+      characterDef: doc.getElementById('character-def'),
+      characterAcc: doc.getElementById('character-acc'),
+      characterEva: doc.getElementById('character-eva'),
+      characterCrit: doc.getElementById('character-crit'),
+      characterInt: doc.getElementById('character-int'),
+      characterMdef: doc.getElementById('character-mdef'),
+      settingsOverlay: doc.getElementById('settings-overlay'),
+      debugPanel: doc.getElementById('hud-debug-panel'),
+      debugToggle: doc.getElementById('settings-debug-toggle'),
+      debugLabel: doc.getElementById('settings-debug-label'),
       defeatOverlay: doc.getElementById('defeat-overlay'),
       buttons: Array.from(doc.querySelectorAll('#hud [data-action]')),
     };
@@ -309,6 +395,13 @@ export class Hud {
     this._levelUpTimer = null;
     this._floaterTimers = new Set();
     this._inventory = null;
+    this._heroStats = null;
+    this._progress = null;
+    this._hoveringInventory = false;
+    /** Estado puro da interface: painel ativo, seleção e painel técnico. */
+    this.uiState = createUiState({ debugVisible: Boolean(options.debug) });
+    this._applyDebugVisibility();
+    this._applyPanelVisibility();
   }
 
   /** Mostra o overlay de carregamento (estado inicial). */
@@ -387,6 +480,10 @@ export class Hud {
       restart: handlers.onRestart,
       inventory: handlers.onInventory,
       'inventory-close': handlers.onInventoryClose,
+      character: handlers.onCharacter,
+      'character-close': handlers.onCharacterClose,
+      settings: handlers.onSettings,
+      'settings-close': handlers.onSettingsClose,
     };
     const listeners = [];
     const listen = (element, type, listener) => {
@@ -394,36 +491,78 @@ export class Hud {
       element.addEventListener(type, listener);
       listeners.push([element, type, listener]);
     };
+    // Botões da UI não devem deixar o evento chegar a listeners globais do
+    // documento (evita cliques acidentais no cenário em dispositivos de toque).
+    const stopEvent = (event) => {
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
+    };
     for (const button of this.el.buttons) {
       const action = button.dataset.action;
+      if (action === 'debug-toggle') {
+        listen(button, 'click', (event) => {
+          stopEvent(event);
+          this.toggleDebug();
+        });
+        listen(button, 'pointerdown', (event) => event?.stopPropagation?.());
+        continue;
+      }
       const callback = map[action];
       if (!callback) continue;
       listen(button, 'click', (event) => {
-        event.preventDefault();
+        stopEvent(event);
         callback();
       });
+      listen(button, 'pointerdown', (event) => event?.stopPropagation?.());
     }
-    const overlay = this.el.inventoryOverlay;
-    if (overlay && handlers.onInventoryClose) {
+
+    // Clique no fundo escurecido fecha o painel correspondente.
+    const backdropHandlers = [
+      [this.el.inventoryOverlay, handlers.onInventoryClose],
+      [this.el.characterOverlay, handlers.onCharacterClose],
+      [this.el.settingsOverlay, handlers.onSettingsClose],
+    ];
+    for (const [overlay, close] of backdropHandlers) {
+      if (!overlay || !close) continue;
       listen(overlay, 'click', (event) => {
-        if (event.target === overlay) handlers.onInventoryClose();
+        if (event.target === overlay) close();
       });
+      listen(overlay, 'pointerdown', (event) => event?.stopPropagation?.());
     }
 
     const equipment = this.el.inventoryEquipment;
     const grid = this.el.inventoryGrid;
+    if (equipment) {
+      listen(equipment, 'pointerdown', (event) => event?.stopPropagation?.());
+    }
+    if (grid) {
+      listen(grid, 'pointerdown', (event) => event?.stopPropagation?.());
+    }
     if (equipment && handlers.onUnequipSlot) {
       listen(equipment, 'click', (event) => {
         const node = event.target?.closest?.('[data-equip-slot]');
-        if (node && equipment.contains(node)) handlers.onUnequipSlot(node.dataset.equipSlot);
+        if (!node || !equipment.contains(node)) return;
+        event?.preventDefault?.();
+        event?.stopPropagation?.();
+        const slotId = node.dataset.equipSlot;
+        const equipped = this._inventory?.equipment?.[slotId] ?? null;
+        if (equipped) this.selectInventory({ source: UI_SELECTION_SOURCES.EQUIPMENT, key: slotId });
+        else this.selectInventory(null);
+        handlers.onUnequipSlot(slotId);
       });
     }
     if (grid && handlers.onEquipItem) {
       listen(grid, 'click', (event) => {
         const node = event.target?.closest?.('[data-inventory-slot]');
         if (!node || !grid.contains(node)) return;
+        event?.preventDefault?.();
+        event?.stopPropagation?.();
         const index = Number(node.dataset.inventorySlot);
-        if (Number.isInteger(index)) handlers.onEquipItem(index);
+        if (!Number.isInteger(index)) return;
+        const item = this._inventory?.slots?.[index] ?? null;
+        if (item) this.selectInventory({ source: UI_SELECTION_SOURCES.BAG, key: index });
+        else this.selectInventory(null);
+        handlers.onEquipItem(index);
       });
     }
 
@@ -431,11 +570,13 @@ export class Hud {
       listen(container, 'mouseover', (event) => {
         const node = event.target?.closest?.(`[${slotAttr}]`);
         if (!node || !container.contains(node)) return;
+        this._hoveringInventory = true;
         this._setInventoryDetails(describe(node.getAttribute(slotAttr)));
       });
       listen(container, 'mouseout', (event) => {
         if (container.contains(event.relatedTarget)) return;
-        this._resetInventoryDetails();
+        this._hoveringInventory = false;
+        this._showSelectionDetails();
       });
     };
     if (equipment) {
@@ -477,9 +618,72 @@ export class Hud {
     this.setInventoryMessage(text);
   }
 
+  /**
+   * Mostra os detalhes do item selecionado (ou a dica padrão quando não há
+   * seleção válida). Não sobrescreve o texto durante um hover ativo.
+   * @private
+   */
+  _showSelectionDetails() {
+    if (this._hoveringInventory) return;
+    const selected = resolveSelectedItem(this.uiState, this._inventory);
+    this.setInventoryMessage(describeSelectedItem(selected) ?? INVENTORY_HINT);
+  }
+
   /** @private */
   _resetInventoryDetails() {
-    this.setInventoryMessage(INVENTORY_HINT);
+    this._hoveringInventory = false;
+    this._showSelectionDetails();
+  }
+
+  /**
+   * Seleciona um espaço do inventário (destaque visual e detalhes do item).
+   * Passe `null` para limpar a seleção. Só tem efeito com o inventário aberto.
+   *
+   * @param {{ source: 'bag' | 'equipment', key: number | string } | null} selection
+   * @returns {boolean} true quando a seleção mudou.
+   */
+  selectInventory(selection) {
+    const previous = this.uiState;
+    this.uiState = selection
+      ? selectSlot(this.uiState, selection.source, selection.key)
+      : clearSelection(this.uiState);
+    const changed = this.uiState !== previous;
+    if (changed) {
+      this._renderSelection();
+      this._showSelectionDetails();
+    }
+    return changed;
+  }
+
+  /** @private */
+  _renderSelection() {
+    const equipment = this.el.inventoryEquipment;
+    const grid = this.el.inventoryGrid;
+    if (equipment) {
+      for (const node of Array.from(equipment.querySelectorAll?.('[data-equip-slot]') ?? [])) {
+        const slotId = node.dataset?.equipSlot ?? node.getAttribute?.('data-equip-slot');
+        const selected = this.uiState.selection?.source === 'equipment' &&
+          this.uiState.selection?.key === slotId;
+        this._setSelectedAttr(node, selected);
+      }
+    }
+    if (grid) {
+      for (const node of Array.from(grid.querySelectorAll?.('[data-inventory-slot]') ?? [])) {
+        const rawIndex = node.dataset?.inventorySlot ?? node.getAttribute?.('data-inventory-slot');
+        const selected = this.uiState.selection?.source === 'bag' &&
+          this.uiState.selection?.key === Number(rawIndex);
+        this._setSelectedAttr(node, selected);
+      }
+    }
+  }
+
+  /** @private */
+  _setSelectedAttr(node, selected) {
+    if (!node) return;
+    const value = selected ? 'true' : 'false';
+    if (node.dataset) node.dataset.selected = value;
+    else node.setAttribute?.('data-selected', value);
+    node.setAttribute?.('aria-pressed', value);
   }
 
   /** @param {string} name Nome do mapa. */
@@ -488,8 +692,9 @@ export class Hud {
   }
 
   /**
-   * Atualiza o painel de vitais do herói (PV e atributos, incluindo ACC e
-   * CRIT em percentual, além de INT e MDEF).
+   * Atualiza o painel de vitais do herói: PV e barra no HUD compacto e os
+   * atributos (ATK, DEF, ACC, EVA, CRIT, INT e MDEF, já com bônus de
+   * equipamentos) no painel do personagem.
    *
    * @param {{
    *   maxHp: number,
@@ -505,6 +710,7 @@ export class Hud {
    */
   setHeroVitals(stats) {
     if (!stats) return;
+    this._heroStats = { ...stats };
     const fraction = stats.maxHp > 0 ? Math.max(0, Math.min(1, stats.hp / stats.maxHp)) : 0;
     if (this.el.heroHpFill) {
       this.el.heroHpFill.style.width = `${(fraction * 100).toFixed(1)}%`;
@@ -515,13 +721,24 @@ export class Hud {
       this.el.heroHpBar.setAttribute('aria-valuemax', String(stats.maxHp));
       this.el.heroHpBar.setAttribute('aria-valuenow', String(stats.hp));
     }
-    if (this.el.heroAtk) this.el.heroAtk.textContent = String(stats.atk);
-    if (this.el.heroDef) this.el.heroDef.textContent = String(stats.def);
-    if (this.el.heroAcc) this.el.heroAcc.textContent = `${stats.acc ?? 0}%`;
-    if (this.el.heroEva) this.el.heroEva.textContent = `${stats.eva}%`;
-    if (this.el.heroCrit) this.el.heroCrit.textContent = `${stats.crit ?? 0}%`;
-    if (this.el.heroInt) this.el.heroInt.textContent = String(stats.int ?? 0);
-    if (this.el.heroMdef) this.el.heroMdef.textContent = String(stats.mdef ?? 0);
+    this._syncCharacterVitals(stats);
+  }
+
+  /**
+   * Espelha os atributos atuais (já com bônus de equipamentos) no painel do
+   * personagem.
+   * @param {object} stats
+   * @private
+   */
+  _syncCharacterVitals(stats) {
+    if (this.el.characterHp) this.el.characterHp.textContent = `${stats.hp}/${stats.maxHp}`;
+    if (this.el.characterAtk) this.el.characterAtk.textContent = String(stats.atk);
+    if (this.el.characterDef) this.el.characterDef.textContent = String(stats.def);
+    if (this.el.characterAcc) this.el.characterAcc.textContent = `${stats.acc ?? 0}%`;
+    if (this.el.characterEva) this.el.characterEva.textContent = `${stats.eva ?? 0}%`;
+    if (this.el.characterCrit) this.el.characterCrit.textContent = `${stats.crit ?? 0}%`;
+    if (this.el.characterInt) this.el.characterInt.textContent = String(stats.int ?? 0);
+    if (this.el.characterMdef) this.el.characterMdef.textContent = String(stats.mdef ?? 0);
   }
 
   /**
@@ -541,6 +758,7 @@ export class Hud {
    */
   setProgression(progress) {
     if (!progress) return;
+    this._progress = { ...progress };
     const isMaxLevel = Boolean(progress.isMaxLevel);
     const fraction = Number.isFinite(progress.fraction)
       ? Math.max(0, Math.min(1, progress.fraction))
@@ -562,6 +780,40 @@ export class Hud {
     }
     if (this.el.progression) {
       this.el.progression.dataset.maxLevel = isMaxLevel ? 'true' : 'false';
+    }
+    this._syncCharacterProgression(progress);
+  }
+
+  /**
+   * Espelha nível, XP acumulada, XP para o próximo nível e barra no painel do
+   * personagem.
+   * @param {object} progress
+   * @private
+   */
+  _syncCharacterProgression(progress) {
+    const isMaxLevel = Boolean(progress.isMaxLevel);
+    const fraction = Number.isFinite(progress.fraction)
+      ? Math.max(0, Math.min(1, progress.fraction))
+      : 0;
+    const texts = formatCharacterXp(progress);
+    if (this.el.characterLevel) this.el.characterLevel.textContent = String(progress.level);
+    if (this.el.characterXpTotal) this.el.characterXpTotal.textContent = texts.accumulated;
+    if (this.el.characterXpNext) this.el.characterXpNext.textContent = texts.next;
+    if (this.el.characterXpFill) {
+      this.el.characterXpFill.style.width = `${(fraction * 100).toFixed(1)}%`;
+    }
+    if (this.el.characterXpBar) {
+      const max = isMaxLevel
+        ? 100
+        : Math.max(0, Number.isFinite(progress.xpSpan) ? progress.xpSpan : 0);
+      const now = isMaxLevel
+        ? 100
+        : Math.max(0, Number.isFinite(progress.xpInLevel) ? progress.xpInLevel : 0);
+      this.el.characterXpBar.setAttribute('aria-valuemax', String(max));
+      this.el.characterXpBar.setAttribute('aria-valuenow', String(now));
+    }
+    if (this.el.characterOverlay) {
+      this.el.characterOverlay.dataset.maxLevel = isMaxLevel ? 'true' : 'false';
     }
   }
 
@@ -813,6 +1065,106 @@ export class Hud {
     this._inventory = inventory ?? null;
     this._renderEquipmentSlots();
     this._renderInventoryGrid();
+    if (this.uiState.selection && !resolveSelectedItem(this.uiState, this._inventory)) {
+      this.uiState = clearSelection(this.uiState);
+    }
+    this._renderSelection();
+    this._showSelectionDetails();
+  }
+
+  /**
+   * Abre um painel modal (`inventory`, `character` ou `settings`). Abrir o
+   * inventário com um estado opcional atualiza a mochila antes de exibir.
+   *
+   * @param {'inventory'|'character'|'settings'} panel
+   * @param {object} [inventory]
+   * @returns {string | null} Painel ativo.
+   */
+  openPanel(panel, inventory) {
+    if (panel === UI_PANELS.INVENTORY) {
+      if (inventory) this.setInventory(inventory);
+      else if (!this._inventory) this.setInventory(null);
+    }
+    this.uiState = openUiPanel(this.uiState, panel);
+    this._applyPanelVisibility();
+    this._hoveringInventory = false;
+    if (panel === UI_PANELS.INVENTORY) {
+      this._renderSelection();
+      this._showSelectionDetails();
+    } else if (panel === UI_PANELS.CHARACTER) {
+      this._syncCharacterPanel();
+    } else if (panel === UI_PANELS.SETTINGS) {
+      this._applyDebugVisibility();
+    }
+    return this.uiState.activePanel;
+  }
+
+  /**
+   * Fecha o painel modal ativo e limpa a seleção do inventário.
+   * @returns {null}
+   */
+  closePanel() {
+    this.uiState = closeUiPanel(this.uiState);
+    this._applyPanelVisibility();
+    this._hoveringInventory = false;
+    this._renderSelection();
+    this._showSelectionDetails();
+    return this.uiState.activePanel;
+  }
+
+  /**
+   * Alterna um painel modal (abre se fechado, fecha se já estiver aberto).
+   * @param {'inventory'|'character'|'settings'} panel
+   * @param {object} [inventory]
+   * @returns {string | null}
+   */
+  togglePanel(panel, inventory) {
+    if (this.uiState.activePanel === panel) return this.closePanel();
+    return this.openPanel(panel, inventory);
+  }
+
+  /** @returns {string | null} Painel modal ativo (`inventory`, `character`, `settings` ou null). */
+  get activePanel() {
+    return this.uiState.activePanel;
+  }
+
+  /** @private */
+  _applyPanelVisibility() {
+    const active = this.uiState.activePanel;
+    const pairs = [
+      [this.el.inventoryOverlay, UI_PANELS.INVENTORY],
+      [this.el.characterOverlay, UI_PANELS.CHARACTER],
+      [this.el.settingsOverlay, UI_PANELS.SETTINGS],
+    ];
+    for (const [overlay, panel] of pairs) {
+      if (overlay) overlay.hidden = active !== panel;
+    }
+  }
+
+  /** @private */
+  _syncCharacterPanel() {
+    if (this._heroStats) this._syncCharacterVitals(this._heroStats);
+    if (this._progress) this._syncCharacterProgression(this._progress);
+  }
+
+  /** Abre o painel do personagem (pausa o mundo via cena). */
+  openCharacter() {
+    return this.openPanel(UI_PANELS.CHARACTER);
+  }
+
+  /** Fecha o painel do personagem. */
+  closeCharacter() {
+    if (this.uiState.activePanel === UI_PANELS.CHARACTER) this.closePanel();
+  }
+
+  /** Abre o painel de configurações. */
+  openSettings() {
+    return this.openPanel(UI_PANELS.SETTINGS);
+  }
+
+  /** Fecha o painel de configurações. */
+  closeSettings() {
+    if (this.uiState.activePanel === UI_PANELS.SETTINGS) this.closePanel();
   }
 
   /**
@@ -821,18 +1173,16 @@ export class Hud {
    * @param {object} [inventory]
    */
   openInventory(inventory) {
-    if (inventory) this.setInventory(inventory);
-    else if (!this._inventory) this.setInventory(null);
-    this._resetInventoryDetails();
-    const overlay = this.el.inventoryOverlay;
-    if (overlay) overlay.hidden = false;
+    this.openPanel(UI_PANELS.INVENTORY, inventory);
   }
 
   /** Fecha a tela de inventário/equipamentos. */
   closeInventory() {
-    const overlay = this.el.inventoryOverlay;
-    if (overlay) overlay.hidden = true;
-    this._resetInventoryDetails();
+    if (this.uiState.activePanel === UI_PANELS.INVENTORY) {
+      this.closePanel();
+    } else if (this.el.inventoryOverlay) {
+      this.el.inventoryOverlay.hidden = true;
+    }
   }
 
   /**
@@ -853,6 +1203,47 @@ export class Hud {
   /** @returns {boolean} true enquanto a tela de inventário estiver visível. */
   get isInventoryOpen() {
     return Boolean(this.el.inventoryOverlay && !this.el.inventoryOverlay.hidden);
+  }
+
+  /**
+   * Liga/desliga o painel técnico de depuração (posição, direção, estado e
+   * rota). O painel fica oculto no modo normal e não interfere no HUD
+   * principal.
+   *
+   * @param {boolean} visible
+   */
+  setDebugVisible(visible) {
+    this.uiState = setUiDebugVisible(this.uiState, visible);
+    this._applyDebugVisibility();
+  }
+
+  /** Alterna o painel técnico de depuração. */
+  toggleDebug() {
+    this.uiState = toggleUiDebug(this.uiState);
+    this._applyDebugVisibility();
+  }
+
+  /** @returns {boolean} true quando o painel de depuração está visível. */
+  get isDebugVisible() {
+    return this.uiState.debugVisible;
+  }
+
+  /** @private */
+  _applyDebugVisibility() {
+    const visible = this.uiState.debugVisible;
+    if (this.el.debugPanel) this.el.debugPanel.hidden = !visible;
+    if (this.el.hud?.setAttribute) {
+      this.el.hud.setAttribute('data-debug', visible ? 'true' : 'false');
+    }
+    const toggle = this.el.debugToggle;
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', visible ? 'true' : 'false');
+      if (toggle.dataset) toggle.dataset.state = visible ? 'on' : 'off';
+      toggle.classList?.toggle?.('is-active', visible);
+    }
+    if (this.el.debugLabel) {
+      this.el.debugLabel.textContent = `Painel de depuração: ${visible ? 'ligado' : 'desligado'}`;
+    }
   }
 
   /** @private */

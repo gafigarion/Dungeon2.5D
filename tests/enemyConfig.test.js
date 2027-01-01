@@ -6,7 +6,7 @@ import { EnemyAI } from '../js/systems/enemyAI.js';
 
 const MAP = { cols: 5, rows: 5, isWalkable: () => true };
 
-test('ENEMY_TYPES reúne o esqueleto original e os cinco novos inimigos', () => {
+test('ENEMY_TYPES reúne o esqueleto original, os cinco novos inimigos e o Vigia do Abismo', () => {
   assert.deepEqual(Object.keys(ENEMY_TYPES), [
     'skeleton',
     'goblin_scout',
@@ -14,6 +14,7 @@ test('ENEMY_TYPES reúne o esqueleto original e os cinco novos inimigos', () => 
     'wandering_zombie',
     'corrupted_forest_wolf',
     'stonehide_ogre',
+    'abyssal_watcher',
   ]);
   assert.deepEqual(ENEMY_ANIMATION_STATES, ['idle', 'walk', 'attack', 'death']);
 
@@ -49,10 +50,15 @@ test('configurações dos inimigos têm atributos, IA, animações e caixas vál
       `${key}.crit`,
     );
 
-    assert.ok(
-      Number.isInteger(definition.xpReward) && definition.xpReward > 0,
-      `${key}.xpReward`,
-    );
+    // Vigia do Abismo não concede XP (xpReward: 0), demais devem ser positivos.
+    if (key === 'abyssal_watcher') {
+      assert.equal(definition.xpReward, 0, `${key}.xpReward deve ser 0`);
+    } else {
+      assert.ok(
+        Number.isInteger(definition.xpReward) && definition.xpReward > 0,
+        `${key}.xpReward`,
+      );
+    }
     assert.ok(definition.tileDurationSeconds > 0, `${key}.tileDurationSeconds`);
     assert.ok(vision.range > 0, `${key}.vision.range`);
     assert.ok(vision.fovDegrees > 0 && vision.fovDegrees <= 360, `${key}.vision.fovDegrees`);
@@ -75,7 +81,7 @@ test('configurações dos inimigos têm atributos, IA, animações e caixas vál
     }
 
     assert.ok(definition.frameWidth > 0 && definition.frameHeight > 0);
-    assert.ok(definition.originY > 0 && definition.originY < 1, `${key}.originY`);
+    assert.ok(definition.originY > 0 && definition.originY <= 1, `${key}.originY`);
     assert.ok(definition.pick.halfWidth > 0 && definition.pick.top > 0 && definition.pick.bottom >= 0);
     assert.ok(definition.shadow.width > 0 && definition.shadow.height > 0);
     assert.ok(definition.shadow.alpha > 0 && definition.shadow.alpha <= 1);
@@ -109,9 +115,12 @@ test('inimigos preservam PV/ATK/DEF/EVA e recebem ACC/CRIT moderados', () => {
     assert.ok(stats.acc >= 5 && stats.acc <= 20, `${key}.acc moderado`);
     assert.ok(stats.crit >= 0 && stats.crit <= 15, `${key}.crit moderado`);
   }
+  // Vigia do Abismo tem atributos extremos (fora da faixa "moderada"); não incluído acima.
+
   // O lobo e o esqueleto dividem a maior precisão; o zumbi é o menos preciso.
-  const accs = Object.values(ENEMY_TYPES).map((definition) => definition.stats.acc);
-  const crits = Object.values(ENEMY_TYPES).map((definition) => definition.stats.crit);
+  const regularTypes = Object.entries(ENEMY_TYPES).filter(([k]) => k !== 'abyssal_watcher');
+  const accs = regularTypes.map(([, def]) => def.stats.acc);
+  const crits = regularTypes.map(([, def]) => def.stats.crit);
   assert.equal(Math.max(...accs), ENEMY_TYPES.corrupted_forest_wolf.stats.acc);
   assert.equal(Math.min(...accs), ENEMY_TYPES.wandering_zombie.stats.acc);
   assert.equal(Math.max(...crits), ENEMY_TYPES.corrupted_forest_wolf.stats.crit);
@@ -143,7 +152,7 @@ test('esqueleto comum configura nível-base, teto 10, crescimento, XP 4 e GP 2',
 
   // Os demais tipos permanecem sem escalonamento e sem GP por enquanto.
   for (const [key, definition] of Object.entries(ENEMY_TYPES)) {
-    if (key === 'skeleton') continue;
+    if (key === 'skeleton' || key === 'abyssal_watcher') continue;
     assert.equal(definition.baseLevel, 1, `${key}.baseLevel`);
     assert.equal(definition.maxScalingLevel, 1, `${key}.maxScalingLevel`);
     assert.deepEqual(definition.growth, {}, `${key}.growth`);

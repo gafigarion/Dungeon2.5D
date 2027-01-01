@@ -11,6 +11,7 @@
 import Phaser from "phaser";
 
 import { DUNGEON_ONE } from "../config/dungeon1.js";
+import { ENEMY_TYPES } from "../config/enemyConfig.js";
 import { CAMERA_CONFIG } from "../config/cameraConfig.js";
 import { DEPTH_LAYERS, WALL_ORIGIN_Y } from "../config/gridConfig.js";
 import { MOVEMENT_CONFIG } from "../config/movementConfig.js";
@@ -49,6 +50,15 @@ import {
   AI_STATES,
   AI_STATE_LABELS,
 } from "../systems/enemyAI.js";
+import { AbyssalWatcherAI } from "../systems/abyssalWatcherAI.js";
+import {
+  createAbyssalWatcherState,
+  advanceTurn,
+  trySpawnWatcher,
+  removeWatcher,
+  resetForNewFloor,
+  setTurnCountForDebug,
+} from "../systems/abyssalWatcher.js";
 import {
   HeroCombatController,
   HERO_COMBAT_EVENTS,
@@ -98,6 +108,7 @@ import { formatItemSummary } from "../ui/hud.js";
 import { Hero } from "../entities/Hero.js";
 import { Enemy } from "../entities/Enemy.js";
 import { formatCell } from "../ui/hud.js";
+import { UI_PANELS, UI_SELECTION_SOURCES } from "../systems/uiState.js";
 
 /** Altura (px do mundo) do ponto de impacto em relação aos pés do personagem. */
 const HIT_SPARK_OFFSET_Y = 34;
@@ -125,8 +136,10 @@ export class DungeonScene extends Phaser.Scene {
     this.progression = null;
     this.heroCombat = null;
     this.inventory = null;
-    /** true enquanto a tela de inventário estiver aberta (mundo pausado). */
+    /** true enquanto qualquer painel modal (inventário, personagem ou configurações) estiver aberto (mundo pausado). */
     this.inventoryOpen = false;
+    /** Painel modal ativo no HUD (`inventory`, `character`, `settings`) ou null. */
+    this.uiPanel = null;
     this.defeated = false;
     this._restarting = false;
     /** Fase do turno: o herói age ou os inimigos executam suas ações. */
@@ -146,6 +159,9 @@ export class DungeonScene extends Phaser.Scene {
      * conclusão por quadro mesmo com deltas grandes e turnos vazios encadeados.
      */
     this._stepCompletedThisFrame = false;
+
+    /** Estado do sistema do Vigia do Abismo (contador de turnos, avisos, surgimento). */
+    this.abyssalWatcher = null;
 
     /** Visão restrita à sala atual + memória do mapa (criada em `create`). */
     this.vision = null;
@@ -173,8 +189,9 @@ export class DungeonScene extends Phaser.Scene {
     this._stepCompletedThisFrame = false;
     this.inventory = createStarterInventory();
     this.inventoryOpen = false;
+    this.uiPanel = null;
     this.hud?.hideDefeat();
-    this.hud?.closeInventory();
+    this.hud?.closePanel();
     this.hud?.setInventory(this.inventory);
     this.hud?.clearFloatingTexts();
     this.hud?.clearLevelUp();
@@ -217,6 +234,9 @@ export class DungeonScene extends Phaser.Scene {
     );
     this.wallOccluders = [];
     this._wallOccluderByKey = new Map();
+
+    // --- Vigia do Abismo: inicializa estado do contador de turnos ------------
+    this.abyssalWatcher = createAbyssalWatcherState();
 
     // --- Cenário -----------------------------------------------------------
     this._createBackground();
@@ -537,11 +557,38 @@ export class DungeonScene extends Phaser.Scene {
    * de ataque de qualquer turno são resolvidos por `_handleEnemyAttack` (dano,
    * feedback e derrota) e os passos iniciados são animados durante a fase de
    * inimigos, mantendo o hold máximo das animações de ataque.
+   * Também avança o contador do Vigia do Abismo e processa avisos/surgimento.
    * @param {{attackTargetId?: string | null, wait?: boolean}} [options]
    * @private
    */
   _startWorldTurn({ attackTargetId = null, wait = false } = {}) {
     if (this.defeated) return;
+
+    // --- Avança contador do Vigia do Abismo ---
+    if (this.abyssalWatcher) {
+      const heroCell = this._heroTurnCell();
+      const { newState, events } = advanceTurn(this.abyssalWatcher, {
+        heroCell,
+        map: this.map,
+        enemies: this.enemies,
+      });
+      this.abyssalWatcher = newState;
+
+      // Processa eventos de aviso/surgimento
+      for (const event of events) {
+        if (event.type === 'warning') {
+          this.hud?.setStatus(event.message, { tone: 'warn', durationMs: 4000 });
+        } else if (event.type === 'watcher_spawn') {
+          this.hud?.setStatus(event.message, { tone: 'warn', durationMs: 5000 });
+        }
+      }
+      // Enquanto o surgimento estiver pendente, tenta posicionar o Vigia a cada
+      // turno (inclusive após falhas anteriores), sem repetir o aviso do turno 155.
+      if (this.abyssalWatcher.pendingSpawn && !this.abyssalWatcher.spawned) {
+        this._trySpawnAbyssalWatcher();
+      }
+    }
+
     this.turnPhase = TURN_PHASES.ENEMIES;
     this._worldTurnHoldMs = 0;
     const heroCell = this._heroTurnCell();
@@ -591,6 +638,128 @@ export class DungeonScene extends Phaser.Scene {
     this.navigator?.cancel({ dropUnstarted: true });
     this._syncRouteVisuals();
     this._startWorldTurn({ wait: true });
+  }
+
+  /**
+   * Tenta fazer o Vigia do Abismo surgir no mapa.
+   * Busca uma célula válida (caminhável, não ocupada, distância mínima do herói).
+   * Se falhar, mantém o spawn pendente para tentar no próximo turno.
+   * @private
+   */
+  _trySpawnAbyssalWatcher() {
+    if (!this.abyssalWatcher?.pendingSpawn || this.abyssalWatcher?.spawned) return;
+
+    const heroCell = this._heroTurnCell();
+    const { newState, spawnCell } = trySpawnWatcher(this.abyssalWatcher, {
+      heroCell,
+      map: this.map,
+      enemies: this.enemies,
+      // A visão real da cena prioriza células fora do que o jogador enxerga.
+      isVisibleToHero: (x, y) => Boolean(this.vision?.isVisible(x, y)),
+    });
+    this.abyssalWatcher = newState;
+
+    if (!spawnCell) {
+      // Falha no posicionamento: mantém pendente para próximo turno
+      return;
+    }
+
+    // Sucesso: cria a IA e entidade do Vigia
+    const watcherId = this.abyssalWatcher.watcherId;
+    const definition = ENEMY_TYPES.abyssal_watcher;
+    const ai = new AbyssalWatcherAI({
+      id: watcherId,
+      x: spawnCell.x,
+      y: spawnCell.y,
+      facing: 'nw',
+      map: this.map,
+      config: definition.ai,
+      tileDuration: definition.tileDurationSeconds,
+    });
+    const stats = createStats(definition.stats); // Sem escalonamento
+    const entity = new Enemy(this, { ai, definition, stats });
+
+    const watcherData = {
+      id: watcherId,
+      type: 'abyssal_watcher',
+      definition,
+      ai,
+      entity,
+      stats,
+      xpAwarded: true, // Marca como já "premiado" (sem XP)
+    };
+
+    this.enemies.push(watcherData);
+    this._refreshHud(true);
+
+    // Feedback visual: efeito de surgimento
+    const world = gridToWorld(spawnCell.x, spawnCell.y);
+    this._spawnFloatingText('O VIGIA CHEGOU!', world.x, world.y - 40, {
+      tone: 'critical',
+      durationMs: 2000,
+    });
+    this.cameras.main.shake(300, 0.006);
+  }
+
+  /**
+   * Remove o Vigia do Abismo do andar atual (derrota, desaparecimento ou
+   * depuração). Com `death: true` toca a animação de morte e fade; com
+   * `death: false` remove a entidade visual imediatamente.
+   *
+   * @param {{death?: boolean, direction?: string}} [options]
+   * @private
+   */
+  _removeAbyssalWatcher({ death = false, direction = 'se' } = {}) {
+    const watcherId = this.abyssalWatcher?.watcherId ?? null;
+    const watcherEnemies = this.enemies.filter(
+      (enemy) => enemy.type === 'abyssal_watcher',
+    );
+    for (const watcher of watcherEnemies) {
+      watcher.ai.kill();
+      if (death) {
+        watcher.entity.playDeath(direction);
+      } else {
+        watcher.entity.destroy();
+      }
+    }
+    if (watcherEnemies.length > 0 || watcherId) {
+      this.enemies = this.enemies.filter(
+        (enemy) => enemy.type !== 'abyssal_watcher' && enemy.id !== watcherId,
+      );
+    }
+    if (this.abyssalWatcher) {
+      this.abyssalWatcher = removeWatcher(this.abyssalWatcher);
+    }
+    this._refreshHud(true);
+  }
+
+  /**
+   * Prepara a troca de andar para o Vigia do Abismo: remove o Vigia ativo (se
+   * houver), cancela eventos/avisos pendentes e zera contador e avisos do andar.
+   * Ponto de integração para um sistema de andares futuro — não cria andares.
+   *
+   * @param {number | null} [floorNumber] Número do novo andar (incrementa o atual se omitido).
+   * @returns {ReturnType<typeof createAbyssalWatcherState>}
+   */
+  transitionToFloor(floorNumber = null) {
+    const base = this.abyssalWatcher ?? createAbyssalWatcherState();
+    const nextFloor = Number.isInteger(floorNumber)
+      ? floorNumber
+      : (base.currentFloor ?? 0) + 1;
+    // Remove o Vigia (se ativo) e qualquer entidade dele sem animação de morte.
+    this._removeAbyssalWatcher({ death: false });
+    // Cancela avisos/surgimento pendentes e zera contador do novo andar.
+    this.abyssalWatcher = resetForNewFloor(base, nextFloor);
+    this._refreshHud(true);
+    return this.abyssalWatcher;
+  }
+
+  /**
+   * Reinicia o sistema do Vigia para um novo andar (chamado na transição).
+   * @private
+   */
+  _resetAbyssalWatcherForNewFloor() {
+    return this.transitionToFloor();
   }
 
   /**
@@ -802,18 +971,27 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     if (result.defeated) {
-      enemy.ai.kill();
-      enemy.entity.playDeath(event.direction);
-      const award = this._awardEnemyXp(enemy);
-      const xpText = award?.awarded ? ` +${award.xpGained} XP.` : "";
-      const criticalPrefix = result.critical ? "CRÍTICO! " : "";
-      this.hud?.setStatus(
-        `${criticalPrefix}${enemy.definition.name} derrotado!${xpText}`,
-        {
-          tone: "good",
-          durationMs: award?.outcome?.levelsGained > 0 ? 3200 : 2400,
-        },
-      );
+      // Vigia do Abismo: não concede XP, remove permanentemente do andar
+      if (enemy.type === 'abyssal_watcher') {
+        this._removeAbyssalWatcher({ death: true, direction: event.direction });
+        this.hud?.setStatus(
+          `${enemy.definition.name} foi banido de volta ao abismo!`,
+          { tone: 'good', durationMs: 3000 },
+        );
+      } else {
+        enemy.ai.kill();
+        enemy.entity.playDeath(event.direction);
+        const award = this._awardEnemyXp(enemy);
+        const xpText = award?.awarded ? ` +${award.xpGained} XP.` : "";
+        const criticalPrefix = result.critical ? "CRÍTICO! " : "";
+        this.hud?.setStatus(
+          `${criticalPrefix}${enemy.definition.name} derrotado!${xpText}`,
+          {
+            tone: "good",
+            durationMs: award?.outcome?.levelsGained > 0 ? 3200 : 2400,
+          },
+        );
+      }
     } else {
       enemy.ai.onAttacked(this._heroTurnCell());
       const criticalPrefix = result.critical ? "CRÍTICO! " : "";
@@ -930,7 +1108,7 @@ export class DungeonScene extends Phaser.Scene {
     this.defeated = true;
     this.waitQueued = false;
     this.pendingCommand = null;
-    this._setInventoryOpen(false);
+    this._closeUiPanel();
     this.heroCombat.cancel();
     this.hero.markDefeated();
     this._hideCursor();
@@ -954,7 +1132,7 @@ export class DungeonScene extends Phaser.Scene {
     this._restarting = true;
     this.waitQueued = false;
     this.pendingCommand = null;
-    this._setInventoryOpen(false);
+    this._closeUiPanel();
     this.hud?.hideDefeat();
     this.hud?.clearFloatingTexts();
     this.scene.restart();
@@ -1659,6 +1837,11 @@ export class DungeonScene extends Phaser.Scene {
       keyboard.on("keydown-NUMPAD_ADD", this._onZoomInKey, this);
       keyboard.on("keydown-MINUS", this._onZoomOutKey, this);
       keyboard.on("keydown-NUMPAD_SUBTRACT", this._onZoomOutKey, this);
+      // Depuração do Vigia do Abismo (apenas com ?debug)
+      keyboard.on("keydown-F1", this._debugAdvanceWatcherTurn, this);
+      keyboard.on("keydown-F2", this._debugSetWatcherTurn, this);
+      keyboard.on("keydown-F3", this._debugSpawnWatcher, this);
+      keyboard.on("keydown-F4", this._debugRemoveWatcher, this);
     }
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this._onResize, this);
@@ -1676,7 +1859,11 @@ export class DungeonScene extends Phaser.Scene {
       onWait: () => this._onWait(),
       onRestart: () => this._restart(),
       onInventory: () => this._toggleInventory(),
-      onInventoryClose: () => this._setInventoryOpen(false),
+      onInventoryClose: () => this._closeUiPanel(),
+      onCharacter: () => this._toggleUiPanel(UI_PANELS.CHARACTER),
+      onCharacterClose: () => this._closeUiPanel(),
+      onSettings: () => this._toggleUiPanel(UI_PANELS.SETTINGS),
+      onSettingsClose: () => this._closeUiPanel(),
       onEquipItem: (index) => this._equipInventoryItem(index),
       onUnequipSlot: (slotId) => this._unequipEquipmentSlot(slotId),
     });
@@ -2012,7 +2199,7 @@ export class DungeonScene extends Phaser.Scene {
   /** @private */
   _onCancelKey() {
     if (this.inventoryOpen) {
-      this._setInventoryOpen(false);
+      this._closeUiPanel();
       return;
     }
     if (!this.defeated) this._cancelCurrentOrder();
@@ -2040,37 +2227,132 @@ export class DungeonScene extends Phaser.Scene {
     this._zoomBy(-1);
   }
 
+  /** @private */
+  _debugAdvanceWatcherTurn() {
+    if (!this.abyssalWatcher || !window.__GAME__) return;
+    const { newState, events } = advanceTurn(this.abyssalWatcher, {
+      heroCell: this._heroTurnCell(),
+      map: this.map,
+      enemies: this.enemies,
+    });
+    this.abyssalWatcher = newState;
+    let lastMessage = null;
+    for (const event of events) {
+      lastMessage = event.message;
+      if (event.type === 'warning') {
+        this.hud?.setStatus(`[DEBUG] ${event.message}`, { tone: 'info', durationMs: 3500 });
+      } else if (event.type === 'watcher_spawn') {
+        this.hud?.setStatus(`[DEBUG] ${event.message}`, { tone: 'warn', durationMs: 4000 });
+      }
+    }
+    if (this.abyssalWatcher.pendingSpawn && !this.abyssalWatcher.spawned) {
+      this._trySpawnAbyssalWatcher();
+    }
+    if (!lastMessage) {
+      this.hud?.setStatus(`Turno do Vigia: ${this.abyssalWatcher.turnCount}`, { tone: 'info', durationMs: 2000 });
+    }
+  }
+
+  /** @private */
+  _debugSetWatcherTurn() {
+    if (!this.abyssalWatcher || !window.__GAME__) return;
+    // Cicla entre turnos-chave: 99, 124, 139, 149, 154
+    const keyTurns = [99, 124, 139, 149, 154];
+    const current = this.abyssalWatcher.turnCount;
+    const idx = keyTurns.findIndex((t) => t > current);
+    const nextTurn = idx >= 0 ? keyTurns[idx] : keyTurns[0];
+    // Recomeça um andar limpo para repetir os limiares do zero, removendo um
+    // Vigia ativo sem animação de morte.
+    this._removeAbyssalWatcher({ death: false });
+    const fresh = resetForNewFloor(this.abyssalWatcher, this.abyssalWatcher.currentFloor);
+    this.abyssalWatcher = setTurnCountForDebug(fresh, nextTurn);
+    this.hud?.setStatus(`[DEBUG] Turno do Vigia definido para: ${nextTurn}`, { tone: 'info', durationMs: 2000 });
+  }
+
+  /** @private */
+  _debugSpawnWatcher() {
+    if (!this.abyssalWatcher || !window.__GAME__) return;
+    this._removeAbyssalWatcher({ death: false });
+    const fresh = resetForNewFloor(this.abyssalWatcher, this.abyssalWatcher.currentFloor);
+    this.abyssalWatcher = setTurnCountForDebug(fresh, 155);
+    this._trySpawnAbyssalWatcher();
+  }
+
+  /** @private */
+  _debugRemoveWatcher() {
+    if (!this.abyssalWatcher || !window.__GAME__) return;
+    this._removeAbyssalWatcher({ death: false });
+    this.hud?.setStatus('[DEBUG] Vigia removido', { tone: 'info', durationMs: 2000 });
+  }
+
   /**
    * Alterna a tela de inventário/equipamentos (tecla I ou botão do HUD).
    * @private
    */
   _toggleInventory() {
     if (this.defeated) return;
-    this._setInventoryOpen(!this.inventoryOpen);
+    this._toggleUiPanel(UI_PANELS.INVENTORY);
   }
 
   /**
-   * Abre ou fecha o inventário; ao abrir, pausa o mundo e oculta o cursor do
-   * mapa. A derrota bloqueia a abertura, mas permite fechar a tela.
+   * Abre/fecha um painel modal do HUD (inventário, personagem ou
+   * configurações). Só há um painel aberto por vez; abrir outro troca o painel.
+   * @param {string} panel
+   * @private
+   */
+  _toggleUiPanel(panel) {
+    if (this.defeated) return;
+    if (this.inventoryOpen && this.uiPanel === panel) {
+      this._closeUiPanel();
+      return;
+    }
+    this._openUiPanel(panel);
+  }
+
+  /**
+   * Abre um painel modal e pausa o mundo. Limpa as pendências do turno (espera
+   * agendada e comando guardado) para que ao fechar o jogador retome sem uma
+   * ação extra.
+   * @param {string} panel
+   * @private
+   */
+  _openUiPanel(panel) {
+    if (this.defeated) return;
+    this.inventoryOpen = true;
+    this.uiPanel = panel;
+    this.waitQueued = false;
+    this.pendingCommand = null;
+    this._hideCursor();
+    this.hud?.openPanel(panel, panel === UI_PANELS.INVENTORY ? this.inventory : undefined);
+    this._refreshHud(true);
+  }
+
+  /**
+   * Fecha o painel modal ativo e retoma o mundo (se houver um painel aberto).
+   * @private
+   */
+  _closeUiPanel() {
+    const wasOpen = this.inventoryOpen;
+    this.inventoryOpen = false;
+    this.uiPanel = null;
+    this.hud?.closePanel();
+    if (wasOpen) this._refreshHud(true);
+  }
+
+  /**
+   * Abre ou fecha o inventário (compatibilidade). Abrir mantém o mundo pausado
+   * e limpa o cursor do mapa; a derrota bloqueia a abertura, mas permite
+   * fechar.
    * @param {boolean} open
    * @private
    */
   _setInventoryOpen(open) {
-    const next = Boolean(open);
-    if (next && this.defeated) return;
-    this.inventoryOpen = next;
-    if (next) {
-      // Abrir o inventário pausa o mundo e limpa as pendências do turno
-      // (espera agendada e comando guardado): ao fechar a tela o jogador
-      // retoma a ordem anterior, sem uma ação extra.
-      this.waitQueued = false;
-      this.pendingCommand = null;
-      this._hideCursor();
-      this.hud?.openInventory(this.inventory);
-    } else {
-      this.hud?.closeInventory();
+    if (open) {
+      if (this.defeated) return;
+      this._openUiPanel(UI_PANELS.INVENTORY);
+    } else if (this.uiPanel === UI_PANELS.INVENTORY) {
+      this._closeUiPanel();
     }
-    this._refreshHud(true);
   }
 
   /**
@@ -2092,6 +2374,10 @@ export class DungeonScene extends Phaser.Scene {
     }
     this.inventory = result.inventory;
     this._recomputeHeroStats();
+    this.hud?.selectInventory({
+      source: UI_SELECTION_SOURCES.EQUIPMENT,
+      key: result.slotId,
+    });
     const slotLabel = getEquipmentSlot(result.slotId)?.label ?? result.slotId;
     const message =
       result.reason === EQUIP_RESULT.SWAPPED && result.previousItem
@@ -2118,6 +2404,10 @@ export class DungeonScene extends Phaser.Scene {
     }
     this.inventory = result.inventory;
     this._recomputeHeroStats();
+    this.hud?.selectInventory({
+      source: UI_SELECTION_SOURCES.BAG,
+      key: result.index,
+    });
     const slotLabel = getEquipmentSlot(slotId)?.label ?? slotId;
     this._syncInventoryUi(
       `Guardado: ${formatItemSummary(result.item)} (${slotLabel}) foi para o espaço ${result.index + 1}.`,
@@ -2527,6 +2817,10 @@ export class DungeonScene extends Phaser.Scene {
       keyboard.off("keydown-NUMPAD_ADD", this._onZoomInKey, this);
       keyboard.off("keydown-MINUS", this._onZoomOutKey, this);
       keyboard.off("keydown-NUMPAD_SUBTRACT", this._onZoomOutKey, this);
+      keyboard.off("keydown-F1", this._debugAdvanceWatcherTurn, this);
+      keyboard.off("keydown-F2", this._debugSetWatcherTurn, this);
+      keyboard.off("keydown-F3", this._debugSpawnWatcher, this);
+      keyboard.off("keydown-F4", this._debugRemoveWatcher, this);
     }
 
     this.scale.off(Phaser.Scale.Events.RESIZE, this._onResize, this);
@@ -2546,8 +2840,10 @@ export class DungeonScene extends Phaser.Scene {
     this.pendingCommand = null;
     this._stepCompletedThisFrame = false;
     this.inventoryOpen = false;
+    this.uiPanel = null;
+    this.abyssalWatcher = null;
     this.heroCombat?.cancel();
-    this.hud?.closeInventory();
+    this.hud?.closePanel();
     this.hud?.clearFloatingTexts();
     this.hud?.clearLevelUp();
     this.hud?.hideDefeat();

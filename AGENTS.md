@@ -75,7 +75,7 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (nível 1 derivado de `progressionConfig.js`: 50 PV, 15 ATK, 13 DEF, 3% EVA, 15% ACC, 5 INT, 5 MDEF, 5% CRIT), `HERO_BASE_CRIT = 5` (CRIT independente do nível) e `COMBAT_CONFIG` (fórmulas/limites: base de acerto 80%, acerto 5..95%, crítico 0..50%, multiplicador 1,5×; cooldowns, recálculo, tempos de feedback, tints). |
 | `js/config/progressionConfig.js` | Tabela oficial congelada de 99 níveis (`HERO_LEVEL_TABLE`: `level`, `xp`, `maxHp`, `atk`, `acc`, `def`, `eva`, `int`, `mdef` + referência `con`, `wis`, `hit`), `MAX_LEVEL = 99`, `MIN_XP = 0`; valores exatos da tabela do herói (sem fórmulas ou arredondamento), sem registro para o nível 100. |
-| `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (6 tipos) via `defineEnemyType` (congela e valida `baseLevel`, `maxScalingLevel`, `stats`, `growth`, `xpReward` inteiro positivo, `gpReward` inteiro ≥ 0): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. O `skeleton` (Esqueleto Comum) tem `baseLevel: 1`, `maxScalingLevel: 10`, stats `35/23/8/5/15/2/0/0` (PV/ATK/DEF/EVA/ACC/CRIT/INT/MDEF), `growth` `{maxHp: +5/1, atk: +1/1, def: +1/2, acc: +1/3, eva: +1/5}`, `xpReward: 4`, `gpReward: 2` (GP reservado), quadros 80×80, 6/6/6/6 e `originY: 55.5/80`; os demais tipos têm `baseLevel: 1`, `maxScalingLevel: 1`, `growth: {}`, `gpReward: 0`. |
+| `js/config/enemyConfig.js` | `ENEMY_ANIMATION_STATES` e `ENEMY_TYPES` (7 tipos, incluindo o Vigia) via `defineEnemyType` (congela e valida `baseLevel`, `maxScalingLevel`, `stats`, `growth`, `xpReward` inteiro não negativo, `gpReward` inteiro ≥ 0): atributos, velocidade, visão (alcance/cone), tempos de IA, animações/FPS, quadros por estado, dimensões do quadro, origem vertical, pick, sombra e barra de vida. O `skeleton` (Esqueleto Comum) tem `baseLevel: 1`, `maxScalingLevel: 10`, stats `35/23/8/5/15/2/0/0` (PV/ATK/DEF/EVA/ACC/CRIT/INT/MDEF), `growth` `{maxHp: +5/1, atk: +1/1, def: +1/2, acc: +1/3, eva: +1/5}`, `xpReward: 4`, `gpReward: 2` (GP reservado), quadros 80×80, 6/6/6/6 e `originY: 55.5/80`; os demais tipos comuns têm `baseLevel: 1`, `maxScalingLevel: 1`, `growth: {}`, `gpReward: 0`. O `abyssal_watcher` (Vigia do Abismo, seção 4.12) tem stats `500/60/30/10/35/10/0/30` (PV/ATK/DEF/EVA/ACC/CRIT/INT/MDEF), `baseLevel: 10`, `maxScalingLevel: 10`, `growth: {}`, `xpReward: 0`, `gpReward: 0`, passo 0,45 s, visão 12/150°, quadros 256×256, 6/6/8/6 e `originY: 1.0`. |
 | `js/config/inventoryConfig.js` | `INVENTORY_CONFIG` (20 espaços, 5×4) e `EQUIPMENT_SLOTS` (10 espaços com id, rótulo e categoria aceita). |
 | `js/config/items.js` | `ITEMS` (60 itens: 50 armaduras de Idylwild's Armory + 10 armas do pacote Weapons, com id, nome, categoria, ícone e `bonuses` congelados), `ITEMS_BY_ID`, `STARTER_EQUIPMENT` e `STARTER_BACKPACK`. |
 | `js/config/movementConfig.js` | Duração do passo e FPS de idle/walk. |
@@ -92,6 +92,8 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/visionOverlay.js` | `computeVisionOverlayLayout`: geometria pura da vinheta do campo de visão (posição do herói em tela, raios em px e opacidades; sem Phaser/DOM). |
 | `js/systems/enemyAI.js` | `AI_STATES`, `AI_STATE_LABELS`, `AI_EVENTS`, `facingToward` e `EnemyAI` (um turno por chamada com no máximo uma ação principal: ataque por iniciativa em `CHASE` dentro de `attackRangeCells` com LOS, passo, investigação/espera; patrulha, alerta, perseguição, busca, retorno, morte; `onAttacked` vira para o agressor e alerta; sem `retaliate` separado). |
 | `js/systems/enemyScaling.js` | Escalonamento parcial puro (sem Phaser/DOM): `ENEMY_SCALING_FIELDS` (congelado: `maxHp`, `atk`, `def`, `eva`, `acc`, `crit`, `int`, `mdef`), `resolveEnemyScaling` (retorna congelado `{baseLevel, maxScalingLevel, heroLevel, effectiveLevel, additionalLevels}` com `effectiveLevel = max(baseLevel, min(heroLevel, maxScalingLevel))`), `getEffectiveEnemyLevel` e `computeScaledEnemyStats` (resultado congelado `{maxHp, hp, atk, def, eva, acc, crit, int, mdef}` com `hp = maxHp`; cresce `floor(additionalLevels / everyLevels) * amount` por atributo em `growth`; ACC/EVA 0..100, CRIT 0..50, ATK/DEF/INT/MDEF ≥ 0; valida definição, nível e stats lançando `TypeError`/`RangeError`, inclusive para `NaN`, níveis fracionários, `maxScalingLevel < baseLevel`, `everyLevels < 1` e crescimento negativo/desconhecido). |
+| `js/systems/abyssalWatcher.js` | Sistema puro do Vigia do Abismo (sem Phaser/DOM): `ABYSSAL_WATCHER_TYPE`, `WARNING_KEYS`, `ABYSSAL_WATCHER_CONFIG` (limiares 100/125/140/150/155, mensagens, `enabled`), `createAbyssalWatcherState`, `resetForNewFloor`, `advanceTurn` (incrementa 1 turno e emite cada aviso/surgimento uma vez), `trySpawnWatcher` (célula transitável, conectada ao herói via BFS, livre de herói/inimigos vivos/saída; prioriza fora da visão e mais distante; mantém pendente se falhar), `removeWatcher`, `isWatcherActive`, `getWatcherId`, `getTurnCount`, `wasWarningShown`, `isEnabled`, `setTurnCountForDebug`. |
+| `js/systems/abyssalWatcherAI.js` | `WATCHER_AI_STATES`, `WATCHER_AI_CONFIG` e `AbyssalWatcherAI`: perseguição persistente sem patrulha, usa `findPath`/`findPathToAdjacent` existentes (sem atravessar paredes), bloqueia herói/outros inimigos, ataca uma vez por turno quando `attackRangeCells` + LOS, `onAttacked` registra a posição e vira para o agressor, `kill` interrompe movimento; ignora turno enquanto um passo está em andamento. |
 | `js/systems/turns.js` | `TURN_PHASES`, `TURN_ACTIONS` (`MOVE`/`ATTACK`/`WAIT`), `WAIT_DECISIONS`, `runEnemyMoveTurn`, `runWaitTurn`, `runHeroAttackTurn`, `resolveWaitRequest` e `shouldConsumeQueuedWait`: orquestração pura dos turnos e das decisões da ampulheta; todos os turnos executam o turno normal da IA (`EnemyAI.takeTurn`) uma única vez por inimigo vivo. |
 | `js/systems/turnFlow.js` | Fluxo puro de transição de fases e buffer de comandos: `COMMAND_TYPES`, `COMMAND_REQUEST_DECISIONS`, `createMoveCommand`, `createAttackCommand`, `isValidCommand`, `resolveCommandRequest`, `shouldApplyBufferedCommand`, `getEnemyTurnRemainingSeconds`, `resolveEnemyPhaseTiming` (tempo restante da fase `enemies` = máximo entre passos animados e hold de ataque, com excedente do quadro). |
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
@@ -100,9 +102,9 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables com polígonos de silhueta (paredes por `WALL_PICK_POLYGON` e props por `PROP_TYPES[].pick`), `buildEnemyPickable`, `findPickableAt` (com opção `translucentWalls`), `resolvePointerTarget` (inimigos → pickables → fora → célula), `describeCell`. |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), progressão (`progression`, `_buildHeroBaseStats`, `_computeHeroStats`, `_recomputeHeroStats`, `_awardEnemyXp`, `_applyLevelUp` com HP parcial e flag `xpAwarded` por inimigo), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta, inimigo em destaque e nível/XP), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
+| `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), progressão (`progression`, `_buildHeroBaseStats`, `_computeHeroStats`, `_recomputeHeroStats`, `_awardEnemyXp`, `_applyLevelUp` com HP parcial e flag `xpAwarded` por inimigo), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), Vigia do Abismo (`abyssalWatcher`, avanço do contador em `_startWorldTurn`, `_trySpawnAbyssalWatcher` com retry por pendência e visão real, `_removeAbyssalWatcher`, `transitionToFloor`, teclas `F1`–`F4` só com `?debug`), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta, inimigo em destaque e nível/XP), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; a cena avança o `HeroMovement` e o `Hero` sincroniza sprite/sombra e animação pelo movimento real (`movement.isMoving`, `walk` contínuo inclusive no avanço visual da fase `enemies`; ataque e morte prioritários); ataque, clarão de dano e derrota com animação de queda (`hero_death`). |
-| `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `EnemyAI`; ataque, clarão de dano, morte com fade e área de clique dinâmica. |
+| `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `EnemyAI`/`AbyssalWatcherAI`; ataque, clarão de dano, morte com fade, área de clique dinâmica e `destroy()` para desaparecimento imediato (troca de andar/remoção). |
 | `js/ui/hud.js` | `Hud`: textos do HUD, vitais (PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF), progressão (`setProgression`: nível, XP acumulada, requisito seguinte/nível máximo, barra), aviso de evolução (`showLevelUp`/`clearLevelUp`, não bloqueante), painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botão-ampulheta (`describeWaitButton`/`setTurnState`), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`/`formatProgressionText`/`describeLevelUp`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
@@ -817,6 +819,89 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   escalonamento aos cinco tipos sem `growth`; criar fórmula global rígida para
   todos os tipos; ultrapassar o teto.
 
+## 4.12 Vigia do Abismo (inimigo especial — não quebrar)
+
+- **Configuração** (`enemyConfig.js`): tipo `abyssal_watcher` (nome “Vigia do
+  Abismo”) com stats `maxHp: 500, atk: 60, def: 30, eva: 10, acc: 35, crit: 10,
+  int: 0, mdef: 30`, `baseLevel: 10`, `maxScalingLevel: 10`, `growth: {}`,
+  `xpReward: 0`, `gpReward: 0`, passo 0,45 s, visão 12/150°, animações próprias,
+  quadros 256×256 com `6/6/8/6` em `idle/walk/attack/death`, `originY: 1.0`,
+  pick/sombra/barra próprios. `defineEnemyType` aceita `xpReward` inteiro não
+  negativo (0 é válido para o Vigia; os demais tipos continuam com XP > 0) e
+  `awardDefeatExperience` não paga XP quando `xpReward` é 0.
+- **Sprites** (`assets/characters/abyssal_watcher_{idle,walk,attack,death}.png`
+  e `abyssal_watcher_meta.json`): derivados dos PNGs fornecidos pelo usuário
+  (`idle_4x6`, `stealth_walk_4x6`, `death_4x6` e `attacks_4x8`, 416×416, 4
+  direções `SE, SW, NE, NW`) por `tools/import_abyssal_watcher.py`, reduzidos a
+  256×256 e centralizados; os originais não são alterados nem versionados como
+  pacote. Créditos em `assets/characters/CREDITS.md` e no `README.md`. Não
+  editar os PNGs derivados à mão nem inventar sprites.
+- **Regras puras** (`js/systems/abyssalWatcher.js`, sem Phaser/DOM):
+  - estado imutável `createAbyssalWatcherState(config)` com `turnCount: 0`,
+    `warningsShown: {}`, `awakened`, `spawned`, `watcherId`, `pendingSpawn`,
+    `currentFloor: 0`.
+  - `advanceTurn` só é chamado em `_startWorldTurn` (passo concluído, ataque
+    válido ou espera): incrementa `turnCount` em 1 e emite **uma única vez por
+    andar** os eventos nos turnos 100 (`first`: “Você escuta correntes sendo
+    arrastadas nas profundezas...”), 125 (`second`: “O ar fica pesado. Algo
+    parece observar seus movimentos...”), 140 (`final`: “Uma presença terrível
+    se aproxima. É melhor encontrar a saída!”), 150 (`awakening`: “O VIGIA DO
+    ABISMO DESPERTOU!”) e 155 (`spawn`: “ELE SABE QUE VOCÊ ESTÁ AQUI!”,
+    evento `watcher_spawn`); o contador nunca reinicia ao disparar aviso.
+    Cliques, inventário, painéis, cursor, zoom, pausa e herói parado não
+    incrementam.
+  - `trySpawnWatcher` só age com `pendingSpawn && !spawned`; escolhe célula
+    transitável, conectada ao herói (BFS ortogonal), fora do herói, de
+    inimigos vivos e do selo de saída (`map.exit`); prioriza fora da visão
+    (`isVisibleToHero`/`RoomVision.isVisible`, fallback por alcance+LOS) e depois
+    a maior distância Manhattan, de forma determinística. Sem célula válida
+    devolve o mesmo estado (`pendingSpawn` permanece) para nova tentativa nos
+    turnos seguintes, sem repetir o aviso (que já está marcado em
+    `warningsShown`).
+  - `resetForNewFloor(state, floorNumber)` zera contador, avisos, `awakened`,
+    `spawned`, `watcherId` e `pendingSpawn` para o novo andar; `removeWatcher`
+    limpa `watcherId` mantendo `spawned: true` (não re-spawna no mesmo andar).
+    `setTurnCountForDebug` ajusta o contador e marca os avisos já vencidos.
+- **IA** (`js/systems/abyssalWatcherAI.js`, pura): sem patrulha; persegue o
+  herói em todos os turnos (inclusive sem linha de visão; usa `lastKnownHero`
+  quando o herói está ausente/morto), usa o A* existente (`findPath`/
+  `findPathToAdjacent`) sem atravessar paredes e bloqueia a célula do herói e
+  `isCellBlocked`; ataca uma única vez quando Manhattan ≤ `attackRangeCells`
+  (1) e `hasLineOfSight`; nunca move e ataca no mesmo turno; `takeTurn` retorna
+  `[]` se `!alive` ou `movement.isMoving` (sem passos/ataques duplicados);
+  `onAttacked` registra a célula do agressor e vira para ele; `kill` interrompe
+  o movimento. O runner genérico de `turns.js` (`runEnemyMoveTurn`/`runWaitTurn`/
+  `runHeroAttackTurn`) já aceita a IA sem alterar o algoritmo global.
+- **Cena** (`DungeonScene`): `abyssalWatcher` criado em `create`; em
+  `_startWorldTurn` avança o contador, mostra avisos no HUD e, enquanto
+  `pendingSpawn && !spawned`, chama `_trySpawnAbyssalWatcher` (retry a cada
+  turno). O spawn cria `AbyssalWatcherAI` (com `definition.tileDurationSeconds`)
+  + `Enemy` via `createStats(definition.stats)` (sem escalonamento), com id
+  `abyssal_watcher-<andar>-<turno>`, `xpAwarded: true` e feedback de surgimento.
+  A derrota do Vigia em `_handleHeroAttack` o remove do andar sem XP/GP;
+  `_removeAbyssalWatcher({ death, direction })` toca morte/fade ou destrói a
+  entidade (`Enemy.destroy`) e limpa `watcherId`. `transitionToFloor(número)`
+  (e o atalho privado `_resetAbyssalWatcherForNewFloor`) remove o Vigia sem
+  animação de morte, cancela pendências e reseta o estado — ponto de integração
+  para andares futuros, sem criar sistema de andares. `SHUTDOWN`, `create` e
+  `_restart` descartam o estado.
+- **Depuração** (somente com `window.__GAME__`/`?debug`): `F1` avança 1 turno
+  (retry de spawn incluído), `F2` cicla os turnos-chave 99/124/139/149/154
+  recomeçando um andar limpo e removendo o Vigia ativo, `F3` força o turno 155
+  e tenta o surgimento, `F4` remove o Vigia; listeners removidos no `SHUTDOWN`.
+- **Testes**: `tests/abyssalWatcher.test.js` (atributos fixos sem
+  escalonamento, sem XP, contador 1×/turno, avisos únicos 100/125/140/150/155,
+  prioridade fora da visão > distância, conectividade, exclusão de
+  herói/inimigos/saída, pendência com retry, reset de andar, debug de turnos) e
+  `tests/abyssalWatcherAI.test.js` (perseguição persistente sem LOS, A* sem
+  cruzar paredes, ataque com alcance/LOS, sem passo+ataque no mesmo turno,
+  integração com turnos, `onAttacked`, herói ausente/morto, `kill`).
+- **Não fazer**: conceder XP/GP/drops ao Vigia; escaloná-lo; criar imunidade;
+  duplicar avisos ou turnos; reiniciar o contador ao emitir aviso; surgir sobre
+  herói/inimigo/saída ou em célula desconectada; abandonar a perseguição ao
+  sair da visão; atravessar paredes; alterar o A*/IA global dos inimigos
+  comuns; adicionar andares, equipamentos, magias, fórmulas ou dependências.
+
 ## 5. Compatibilidade com Phaser 4.3.0
 
 Consulte os tipos oficiais em `vendor/phaser`/documentação da versão antes de
@@ -1076,6 +1161,14 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       pago uma única vez; sprites `skeleton_*` 480×320 (6 quadros 80×80), origem
       `55.5/80`, pés alinhados à grade, direções corretas, profundidade, pick,
       sombra, barra de vida, idle/walk/attack/death visíveis no navegador.
+- [ ] Vigia do Abismo validado: `tests/abyssalWatcher.test.js` e
+      `tests/abyssalWatcherAI.test.js` verdes; no navegador (`?debug`), `F1`/
+      `F2` simulam os limiares 99/124/139/149/154 sem duplicar avisos, `F3`
+      surge o Vigia em célula válida fora da visão (retry se falhar), ele
+      persegue sem atravessar paredes e ataca ao alcance, a derrota o remove
+      sem XP/GP, `F4` e `transitionToFloor` removem e resetam contador/avisos,
+      e o console fica limpo. Sprites `abyssal_watcher_*` 256×256 com 4 direções
+      e pés alinhados.
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

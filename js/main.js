@@ -10,7 +10,8 @@ import { BootScene } from './scenes/BootScene.js';
 import { DungeonScene } from './scenes/DungeonScene.js';
 import { Hud } from './ui/hud.js';
 
-const hud = new Hud(document);
+const debugEnabled = new URLSearchParams(window.location.search).has('debug');
+const hud = new Hud(document, { debug: debugEnabled });
 
 const gameConfig = {
   type: Phaser.AUTO,
@@ -35,8 +36,8 @@ const gameConfig = {
 const game = new Phaser.Game(gameConfig);
 
 // Gancho opcional de depuração: abra com ?debug na URL para inspecionar o jogo
-// pelo console (não é usado por nenhuma regra do jogo).
-if (new URLSearchParams(window.location.search).has('debug')) {
+// pelo console e exibir o painel técnico (não é usado por nenhuma regra do jogo).
+if (debugEnabled) {
   window.__GAME__ = game;
 }
 

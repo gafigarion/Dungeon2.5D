@@ -1,0 +1,17 @@
+{
+  "type": "abyssal_watcher",
+  "frameSize": 256,
+  "originY": 1.0,
+  "frames": {
+    "idle": 6,
+    "walk": 6,
+    "attack": 8,
+    "death": 6
+  },
+  "directions": [
+    "se",
+    "sw",
+    "ne",
+    "nw"
+  ]
+}
