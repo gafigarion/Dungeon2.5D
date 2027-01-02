@@ -109,6 +109,11 @@ import { Hero } from "../entities/Hero.js";
 import { Enemy } from "../entities/Enemy.js";
 import { formatCell } from "../ui/hud.js";
 import { UI_PANELS, UI_SELECTION_SOURCES } from "../systems/uiState.js";
+import { directionBetween } from "../systems/directions.js";
+import {
+  canTraverseDoor,
+  isHeroAdjacentToDoor,
+} from "../systems/doors.js";
 
 /** Altura (px do mundo) do ponto de impacto em relação aos pés do personagem. */
 const HIT_SPARK_OFFSET_Y = 34;
@@ -140,6 +145,10 @@ export class DungeonScene extends Phaser.Scene {
     this.inventoryOpen = false;
     /** Painel modal ativo no HUD (`inventory`, `character`, `settings`) ou null. */
     this.uiPanel = null;
+    /** true enquanto o diálogo de confirmação de porta estiver aberto (mundo pausado). */
+    this.doorPromptOpen = false;
+    this._activeDoorId = null;
+    this._doorTraversalInProgress = false;
     this.defeated = false;
     this._restarting = false;
     /** Fase do turno: o herói age ou os inimigos executam suas ações. */
@@ -190,8 +199,12 @@ export class DungeonScene extends Phaser.Scene {
     this.inventory = createStarterInventory();
     this.inventoryOpen = false;
     this.uiPanel = null;
+    this.doorPromptOpen = false;
+    this._activeDoorId = null;
+    this._doorTraversalInProgress = false;
     this.hud?.hideDefeat();
     this.hud?.closePanel();
+    this.hud?.closeDoorPrompt();
     this.hud?.setInventory(this.inventory);
     this.hud?.clearFloatingTexts();
     this.hud?.clearLevelUp();
@@ -288,9 +301,10 @@ export class DungeonScene extends Phaser.Scene {
     const clampedMs = Math.min(rawDeltaMs, 250);
     const dtSeconds = clampedMs / 1000;
 
-    // Com o inventário aberto o mundo fica pausado (turnos, passos e animações
-    // de movimento não avançam); a cena volta ao estado anterior ao fechar.
-    if (this.inventoryOpen) {
+    // Com o inventário ou diálogo de porta aberto o mundo fica pausado (turnos,
+    // passos e animações de movimento não avançam); a cena volta ao estado
+    // anterior ao fechar.
+    if (this.inventoryOpen || this.doorPromptOpen) {
       this._syncVisionOverlay();
       return;
     }
@@ -1108,6 +1122,7 @@ export class DungeonScene extends Phaser.Scene {
     this.defeated = true;
     this.waitQueued = false;
     this.pendingCommand = null;
+    this._closeDoorPrompt();
     this._closeUiPanel();
     this.heroCombat.cancel();
     this.hero.markDefeated();
@@ -1132,6 +1147,7 @@ export class DungeonScene extends Phaser.Scene {
     this._restarting = true;
     this.waitQueued = false;
     this.pendingCommand = null;
+    this._closeDoorPrompt();
     this._closeUiPanel();
     this.hud?.hideDefeat();
     this.hud?.clearFloatingTexts();
@@ -1290,6 +1306,22 @@ export class DungeonScene extends Phaser.Scene {
         wall.depth,
         wall.x,
         wall.y,
+        image,
+        1,
+      );
+    }
+
+    for (const door of this.sceneModel.doors) {
+      const image = this.add
+        .image(door.x, door.y, door.texture)
+        .setOrigin(0.5, WALL_ORIGIN_Y)
+        .setDepth(door.depth);
+      this._registerWallItem(
+        door.tileX,
+        door.tileY,
+        door.depth,
+        door.x,
+        door.y,
         image,
         1,
       );
@@ -1866,6 +1898,8 @@ export class DungeonScene extends Phaser.Scene {
       onSettingsClose: () => this._closeUiPanel(),
       onEquipItem: (index) => this._equipInventoryItem(index),
       onUnequipSlot: (slotId) => this._unequipEquipmentSlot(slotId),
+      onDoorConfirm: () => this._onDoorConfirm(),
+      onDoorCancel: () => this._onDoorCancel(),
     });
   }
 
@@ -1880,7 +1914,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onPointerDown(pointer) {
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.doorPromptOpen) return;
     if (pointer.rightButtonDown()) {
       if (!this.defeated) this._cancelCurrentOrder();
       return;
@@ -1925,6 +1959,17 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     if (target.kind === "blocked") {
+      if (target.doorId && !target.hidden) {
+        if (decision === COMMAND_REQUEST_DECISIONS.QUEUE) {
+          this.hud?.setStatus(
+            "Aguarde o turno dos inimigos terminar para interagir com a porta.",
+            { tone: "info", durationMs: 1800 },
+          );
+          return;
+        }
+        this._tryDoorInteraction(target.doorId, target.cell);
+        return;
+      }
       this._showBlockedMarker(target.cell.x, target.cell.y);
       this.hud?.setStatus(
         target.hidden
@@ -2154,7 +2199,7 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onPointerMove(pointer) {
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.doorPromptOpen) return;
     const world = this._worldPointFromPointer(pointer);
     const rawTarget = resolvePointerTarget(
       this.map,
@@ -2186,18 +2231,22 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onWheel(_pointer, _over, _deltaX, deltaY) {
-    if (this.inventoryOpen || !deltaY) return;
+    if (this.inventoryOpen || this.doorPromptOpen || !deltaY) return;
     this._zoomBy(deltaY > 0 ? -1 : 1);
   }
 
   /** @private */
   _onRecenterKey() {
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.doorPromptOpen) return;
     this._recenter();
   }
 
   /** @private */
   _onCancelKey() {
+    if (this.doorPromptOpen) {
+      this._onDoorCancel();
+      return;
+    }
     if (this.inventoryOpen) {
       this._closeUiPanel();
       return;
@@ -2217,13 +2266,13 @@ export class DungeonScene extends Phaser.Scene {
 
   /** @private */
   _onZoomInKey() {
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.doorPromptOpen) return;
     this._zoomBy(1);
   }
 
   /** @private */
   _onZoomOutKey() {
-    if (this.inventoryOpen) return;
+    if (this.inventoryOpen || this.doorPromptOpen) return;
     this._zoomBy(-1);
   }
 
@@ -2318,6 +2367,7 @@ export class DungeonScene extends Phaser.Scene {
    */
   _openUiPanel(panel) {
     if (this.defeated) return;
+    if (this.doorPromptOpen) this._closeDoorPrompt();
     this.inventoryOpen = true;
     this.uiPanel = panel;
     this.waitQueued = false;
@@ -2699,7 +2749,7 @@ export class DungeonScene extends Phaser.Scene {
     };
     const remaining = isMoving ? this.movement.remainingCells.length : 0;
     const targeting = Boolean(this.heroCombat?.isTargeting);
-    const waitDisabled = this.defeated || this.inventoryOpen;
+    const waitDisabled = this.defeated || this.inventoryOpen || this.doorPromptOpen;
     const waitPending = Boolean(this.waitQueued);
 
     let stateLabel = "Parado";
@@ -2794,6 +2844,153 @@ export class DungeonScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------------------
+  // Portas interativas e travessia entre salas
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Trata clique/toque em uma porta. Se o herói estiver adjacente e parado,
+   * abre o diálogo de confirmação; caso contrário, orienta o jogador a se
+   * aproximar sem atravessar automaticamente.
+   *
+   * @param {string} doorId
+   * @param {{x: number, y: number}} cell
+   * @private
+   */
+  _tryDoorInteraction(doorId, cell) {
+    if (this.defeated || this.doorPromptOpen || this.inventoryOpen) return;
+    const door = this.map.getDoorById(doorId);
+    if (!door) return;
+
+    if (!door.enabled) {
+      this._showBlockedMarker(cell.x, cell.y);
+      this.hud?.setStatus("Esta porta está trancada.", {
+        tone: "warn",
+        durationMs: 2200,
+      });
+      return;
+    }
+
+    const heroCell = this._heroTurnCell();
+    if (this.movement.isMoving || !isHeroAdjacentToDoor(heroCell.x, heroCell.y, door)) {
+      this._showBlockedMarker(cell.x, cell.y);
+      this.hud?.setStatus(
+        "Aproxime-se da porta para atravessá-la.",
+        { tone: "info", durationMs: 2200 },
+      );
+      return;
+    }
+
+    this._openDoorPrompt(door);
+  }
+
+  /**
+   * Abre o diálogo de confirmação para atravessar a porta sem consumir turno.
+   * @param {object} door
+   * @private
+   */
+  _openDoorPrompt(door) {
+    if (this.defeated || this.doorPromptOpen) return;
+    this.doorPromptOpen = true;
+    this._activeDoorId = door.id;
+    this.waitQueued = false;
+    this.pendingCommand = null;
+    this._hideCursor();
+    this.hud?.openDoorPrompt("Deseja atravessar esta porta?");
+    this._refreshHud(true);
+  }
+
+  /**
+   * Fecha o diálogo de porta e restaura o estado de interação normal.
+   * @private
+   */
+  _closeDoorPrompt() {
+    const wasOpen = this.doorPromptOpen;
+    this.doorPromptOpen = false;
+    this._activeDoorId = null;
+    this.hud?.closeDoorPrompt();
+    if (wasOpen) this._refreshHud(true);
+  }
+
+  /**
+   * Confirma a travessia da porta: revalida posição, porta e destino livre,
+   * reposiciona o herói, atualiza visão/câmera e consome exatamente 1 turno.
+   * @private
+   */
+  _onDoorConfirm() {
+    if (!this.doorPromptOpen || this._doorTraversalInProgress || this.defeated) {
+      return;
+    }
+    const doorId = this._activeDoorId;
+    this._closeDoorPrompt();
+
+    if (!doorId || this.turnPhase !== TURN_PHASES.HERO || this.movement.isMoving) {
+      return;
+    }
+    const door = this.map.getDoorById(doorId);
+    if (!door) return;
+
+    const heroCell = this._heroTurnCell();
+    const traversal = canTraverseDoor(door, heroCell.x, heroCell.y, this.map, {
+      isOccupied: (x, y) => this._isCellOccupiedByEnemy(x, y),
+    });
+
+    if (!traversal.valid || !traversal.destination) {
+      this._showBlockedMarker(door.x, door.y);
+      this.hud?.setStatus(traversal.reason || "Não foi possível atravessar a porta.", {
+        tone: "warn",
+        durationMs: 2500,
+      });
+      return;
+    }
+
+    this._doorTraversalInProgress = true;
+    try {
+      const dest = traversal.destination;
+      // A célula da porta fica entre origem e destino (distância 2); a direção
+      // correta é a do passo em direção à porta, e não a do salto completo.
+      const facing =
+        directionBetween(heroCell, { x: door.x, y: door.y }) ?? this.movement.direction;
+
+      this.heroCombat?.cancel();
+      this.navigator?.cancel({ dropUnstarted: true });
+      this.movement.teleport(dest.x, dest.y, facing);
+      this.hero.refresh();
+
+      this._setTargetMarker(null);
+      this._resetRouteVisuals();
+      this.cameraController?.recenter();
+
+      this.vision?.update(dest);
+      this._updateVisibility(true);
+      this._updateWallOcclusion(1);
+      this._syncVisionOverlay();
+
+      this.hud?.setStatus(`Atravessou: ${door.label}.`, {
+        tone: "good",
+        durationMs: 2000,
+      });
+
+      this._startWorldTurn();
+      this._refreshHud(true);
+    } finally {
+      this._doorTraversalInProgress = false;
+    }
+  }
+
+  /**
+   * Cancela a travessia da porta sem mover o herói nem consumir turno.
+   * @private
+   */
+  _onDoorCancel() {
+    if (!this.doorPromptOpen) return;
+    this._closeDoorPrompt();
+    this.hud?.setStatus("Travessia cancelada.", {
+      tone: "info",
+      durationMs: 1400,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Encerramento
   // ---------------------------------------------------------------------------
 
@@ -2841,8 +3038,12 @@ export class DungeonScene extends Phaser.Scene {
     this._stepCompletedThisFrame = false;
     this.inventoryOpen = false;
     this.uiPanel = null;
+    this.doorPromptOpen = false;
+    this._activeDoorId = null;
+    this._doorTraversalInProgress = false;
     this.abyssalWatcher = null;
     this.heroCombat?.cancel();
+    this.hud?.closeDoorPrompt();
     this.hud?.closePanel();
     this.hud?.clearFloatingTexts();
     this.hud?.clearLevelUp();

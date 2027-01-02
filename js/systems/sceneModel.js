@@ -68,7 +68,7 @@ export function torchAnchor(torch) {
  * Constrói todas as listas de desenho da dungeon.
  *
  * @param {import('./dungeonMap.js').DungeonMap} map Mapa já validado.
- * @returns {{floors: Array, decals: Array, rails: Array, walls: Array, props: Array, torches: Array, lanterns: Array, portals: Array}}
+ * @returns {{floors: Array, decals: Array, rails: Array, walls: Array, props: Array, torches: Array, lanterns: Array, portals: Array, doors: Array}}
  */
 export function buildSceneModel(map) {
   const floors = [];
@@ -79,6 +79,7 @@ export function buildSceneModel(map) {
   const torches = [];
   const lanterns = [];
   const portals = [];
+  const doors = [];
 
   for (const tile of map.tiles) {
     const center = gridToWorld(tile.x, tile.y);
@@ -101,6 +102,10 @@ export function buildSceneModel(map) {
           depth: DEPTH_LAYERS.DECAL,
         });
       }
+      continue;
+    }
+
+    if (map.getDoorAt?.(tile.x, tile.y)) {
       continue;
     }
 
@@ -225,7 +230,21 @@ export function buildSceneModel(map) {
     });
   }
 
-  return { floors, decals, rails, walls, props, torches, lanterns, portals };
+  // Portas: sprites de parede com sprite especial
+  for (const door of map.doors) {
+    const center = gridToWorld(door.x, door.y);
+    doors.push({
+      x: center.x,
+      y: center.y,
+      tileX: door.x,
+      tileY: door.y,
+      side: door.side,
+      texture: door.sprite,
+      depth: cellDepth(door.x, door.y, DEPTH_LAYERS.WALL),
+    });
+  }
+
+  return { floors, decals, rails, walls, props, torches, lanterns, portals, doors };
 }
 
 /**
@@ -240,8 +259,29 @@ export function buildSceneModel(map) {
 export function buildPickables(map) {
   const pickables = [];
 
+  // Portas: adicionadas ANTES das paredes para capturar cliques com a mesma profundidade
+  for (const door of map.doors) {
+    const center = gridToWorld(door.x, door.y);
+    pickables.push({
+      kind: "door",
+      doorId: door.id,
+      tileX: door.x,
+      tileY: door.y,
+      label: door.label || "Porta",
+      depth: cellDepth(door.x, door.y, DEPTH_LAYERS.WALL),
+      shape: {
+        type: "polygon",
+        points: WALL_PICK_POLYGON.map((point) => ({
+          x: center.x + point.x,
+          y: center.y + point.y,
+        })),
+      },
+    });
+  }
+
   for (const tile of map.tiles) {
     if (tile.type !== "wall") continue;
+    if (map.getDoorAt?.(tile.x, tile.y)) continue;
     const center = gridToWorld(tile.x, tile.y);
     let label = TILE_LABELS.wall;
     if (tile.wallFeature === "gate") label = TILE_LABELS.gate;
@@ -467,6 +507,15 @@ export function resolvePointerTarget(
 
   const hit = findPickableAt(worldX, worldY, sortedPickables, options);
   if (hit) {
+    if (hit.kind === "door") {
+      return {
+        kind: "blocked",
+        cell: { x: hit.tileX, y: hit.tileY },
+        label: hit.label || "Porta",
+        pickable: hit,
+        doorId: hit.doorId,
+      };
+    }
     return {
       kind: "blocked",
       cell: { x: hit.tileX, y: hit.tileY },
@@ -498,6 +547,13 @@ export function describeCell(map, x, y) {
   }
   const tile = map.getTile(x, y);
   if (tile.type === "wall") {
+    // Porta: verificar se há porta nesta célula de parede
+    if (map.getDoorAt) {
+      const door = map.getDoorAt(x, y);
+      if (door) {
+        return { label: door.label || TILE_LABELS.door, walkable: false, inBounds: true };
+      }
+    }
     let label = TILE_LABELS.wall;
     if (tile.wallFeature === "gate") label = TILE_LABELS.gate;
     if (tile.wallFeature === "portal") label = TILE_LABELS.portal;

@@ -423,3 +423,27 @@ test('update continua concluindo e consumindo o tempo excedente de um passo pend
   assert.equal(movement.progress, 0.25);
   assert.deepEqual(movement.position, { x: 1.25, y: 0 });
 });
+
+test('teleport limpa a fila, posiciona na célula e não conta passo', () => {
+  const movement = createMovement();
+  movement.setPath(cells([[0, 0], [1, 0], [2, 0]]));
+  movement.advanceVisual(DURATION * 0.5);
+  const completedBefore = movement.completedSteps;
+
+  movement.teleport(3, 5, 'sw');
+  assert.equal(movement.isMoving, false);
+  assert.equal(movement.isStepPending, false);
+  assert.deepEqual(movement.cell, { x: 3, y: 5 });
+  assert.deepEqual(movement.position, { x: 3, y: 5 });
+  assert.deepEqual(movement.remainingCells, []);
+  assert.equal(movement.progress, 0);
+  assert.equal(movement.direction, 'sw');
+  assert.equal(movement.completedSteps, completedBefore);
+
+  // Sem direção informada, mantém a orientação atual.
+  movement.teleport(4, 5);
+  assert.equal(movement.direction, 'sw');
+  assert.deepEqual(movement.position, { x: 4, y: 5 });
+  assert.throws(() => movement.teleport(1.5, 2), TypeError);
+  assert.throws(() => movement.teleport(1, 2.5), TypeError);
+});

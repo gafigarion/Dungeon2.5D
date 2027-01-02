@@ -49,6 +49,7 @@ export const TILE_LABELS = Object.freeze({
   cave_water: "Água da caverna",
   exit: "Selo da saída",
   floor: "Piso livre",
+  door: "Porta",
 });
 
 /** Quantidade de variações visuais geradas para pisos e paredes. */

@@ -64,6 +64,9 @@ export class DungeonMap {
     this.torches = [];
     this.lanterns = [];
     this.enemies = [];
+    this.doors = [];
+    this._doorById = new Map();
+    this._doorByCell = new Map();
     this.exit = null;
     this.rooms = [];
     this._roomByCell = new Map();
@@ -76,6 +79,7 @@ export class DungeonMap {
     this._placeObjects(data.objects ?? []);
     this._resolveTorches(data.torches ?? []);
     this._resolveLanterns(data.lanterns ?? []);
+    this._resolveDoors(data.doors ?? []);
     this._resolveHeroStart(data.heroStart);
     this._resolveEnemies(data.enemies ?? []);
     this._freeze();
@@ -478,6 +482,7 @@ export class DungeonMap {
     Object.freeze(this.torches);
     Object.freeze(this.lanterns);
     Object.freeze(this.enemies);
+    Object.freeze(this.doors);
     Object.freeze(this.rooms);
   }
 
@@ -522,6 +527,124 @@ export class DungeonMap {
    */
   inBounds(x, y) {
     return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < this.cols && y >= 0 && y < this.rows;
+  }
+
+  /**
+   * Valida e armazena as portas interativas. Cada porta é uma parede simples `#`
+   * com um sprite especial. Células adjacentes (deInteraction) são pisos
+   * transitáveis pertencentes a salas e são validadas como parte da porta.
+   *
+   * @param {Array<{id:string,x:number,y:number,side:'left'|'right',sprite?:string,enabled?:boolean,allowReturn?:boolean,label?:string}>} doors
+   * @private
+   */
+  _resolveDoors(doors) {
+    if (!Array.isArray(doors)) return;
+    const seenIds = new Set();
+    const seenCells = new Set();
+
+    for (const door of doors) {
+      // Id único
+      if (!door.id || typeof door.id !== 'string' || door.id.trim().length === 0) {
+        throw new Error(`DungeonMap: porta sem id válido.`);
+      }
+      if (seenIds.has(door.id)) {
+        throw new Error(`DungeonMap: porta duplicada "${door.id}".`);
+      }
+      seenIds.add(door.id);
+
+      // Posição e tipo de parede
+      if (!Number.isInteger(door.x) || !Number.isInteger(door.y)) {
+        throw new Error(`DungeonMap: porta "${door.id}" com coordenadas inválidas.`);
+      }
+      const wallTile = this.getTile(door.x, door.y);
+      if (!wallTile || wallTile.type !== 'wall') {
+        throw new Error(`DungeonMap: porta "${door.id}" em (${door.x},${door.y}) precisa estar sobre uma parede.`);
+      }
+      if (wallTile.wallFeature != null) {
+        throw new Error(`DungeonMap: porta "${door.id}" não pode estar sobre grade/portal (wallFeature já definido).`);
+      }
+      const cellKeyStr = `${door.x},${door.y}`;
+      if (seenCells.has(cellKeyStr)) {
+        throw new Error(`DungeonMap: porta sobreposta em (${door.x}, ${door.y}).`);
+      }
+      seenCells.add(cellKeyStr);
+
+      // Lado
+      const side = door.side === 'left' || door.side === 'right' ? door.side : null;
+      if (!side) {
+        throw new Error(`DungeonMap: porta "${door.id}" lado inválido "${door.side}".`);
+      }
+
+      // Sprite coerente com o lado
+      const expectedSprite = 'wall_porta_0';
+      const expectedSpriteR = 'wall_porta_1';
+      const sprite = door.sprite || null;
+      if (sprite && sprite !== (side === 'left' ? expectedSprite : expectedSpriteR)) {
+        throw new Error(`DungeonMap: porta "${door.id}" sprite inconsistente com lado.`);
+      }
+      const resolvedSprite = sprite || (side === 'left' ? expectedSprite : expectedSpriteR);
+
+      // Células de interação
+      const { fromCell, toCell } = side === 'left'
+        ? { fromCell: { x: door.x, y: door.y + 1 }, toCell: { x: door.x, y: door.y - 1 } }
+        : { fromCell: { x: door.x + 1, y: door.y }, toCell: { x: door.x - 1, y: door.y } };
+
+      for (const cell of [fromCell, toCell]) {
+        const tile = this.getTile(cell.x, cell.y);
+        if (!tile || tile.type !== 'floor') {
+          throw new Error(`DungeonMap: porta "${door.id}" célula adjacente (${cell.x},${cell.y}) não é piso.`);
+        }
+        if (!tile.walkable) {
+          throw new Error(`DungeonMap: porta "${door.id}" célula adjacente (${cell.x},${cell.y}) não é transitável.`);
+        }
+        if (!this.getRoomId(cell.x, cell.y)) {
+          throw new Error(`DungeonMap: porta "${door.id}" célula adjacente (${cell.x},${cell.y}) não pertence a uma sala.`);
+        }
+      }
+
+      // Configurações booleanas
+      const enabled = door.enabled !== undefined ? Boolean(door.enabled) : true;
+      const allowReturn = door.allowReturn !== undefined ? Boolean(door.allowReturn) : true;
+      const label = door.label || 'Porta';
+
+      const resolvedDoor = Object.freeze({
+        id: door.id,
+        x: door.x,
+        y: door.y,
+        side,
+        sprite: resolvedSprite,
+        enabled,
+        allowReturn,
+        label,
+        fromCell: Object.freeze(fromCell),
+        toCell: Object.freeze(toCell),
+      });
+
+      this.doors.push(resolvedDoor);
+      this._doorById.set(door.id, resolvedDoor);
+      this._doorByCell.set(`${door.x},${door.y}`, resolvedDoor);
+    }
+  }
+
+  /**
+   * Retorna a porta posicionada em uma célula de parede, ou null.
+   *
+   * @param {number} x Coluna.
+   * @param {number} y Linha.
+   * @returns {object | null}
+   */
+  getDoorAt(x, y) {
+    return this._doorByCell.get(`${x},${y}`) ?? null;
+  }
+
+  /**
+   * Retorna uma porta pelo seu id, ou null.
+   *
+   * @param {string} id
+   * @returns {object | null}
+   */
+  getDoorById(id) {
+    return this._doorById.get(id) ?? null;
   }
 
   /**

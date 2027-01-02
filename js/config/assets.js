@@ -55,6 +55,8 @@ export const ASSET_MANIFEST = Object.freeze([
   image("wall_block_2", "assets/tiles/wall_block_2.png"),
   image("wall_gate", "assets/tiles/wall_gate.png"),
   image("wall_portal", "assets/tiles/wall_portal.png"),
+  image("wall_porta_0", "assets/tiles/wall_porta_0.png"),
+  image("wall_porta_1", "assets/tiles/wall_porta_1.png"),
 
   // Objetos de cenário
   image("prop_barrel", "assets/objects/barrel.png"),

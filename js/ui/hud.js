@@ -389,6 +389,8 @@ export class Hud {
       debugToggle: doc.getElementById('settings-debug-toggle'),
       debugLabel: doc.getElementById('settings-debug-label'),
       defeatOverlay: doc.getElementById('defeat-overlay'),
+      doorOverlay: doc.getElementById('door-overlay'),
+      doorMessage: doc.getElementById('door-message'),
       buttons: Array.from(doc.querySelectorAll('#hud [data-action]')),
     };
     this._toastTimer = null;
@@ -471,6 +473,8 @@ export class Hud {
    * @returns {Function} Função para remover os listeners.
    */
   bind(handlers = {}) {
+    this._doorConfirm = handlers.onDoorConfirm ?? null;
+    this._doorCancel = handlers.onDoorCancel ?? null;
     const map = {
       center: handlers.onCenter,
       'zoom-in': handlers.onZoomIn,
@@ -484,6 +488,8 @@ export class Hud {
       'character-close': handlers.onCharacterClose,
       settings: handlers.onSettings,
       'settings-close': handlers.onSettingsClose,
+      'door-confirm': handlers.onDoorConfirm ?? null,
+      'door-cancel': handlers.onDoorCancel ?? null,
     };
     const listeners = [];
     const listen = (element, type, listener) => {
@@ -521,6 +527,7 @@ export class Hud {
       [this.el.inventoryOverlay, handlers.onInventoryClose],
       [this.el.characterOverlay, handlers.onCharacterClose],
       [this.el.settingsOverlay, handlers.onSettingsClose],
+      [this.el.doorOverlay, handlers.onDoorCancel],
     ];
     for (const [overlay, close] of backdropHandlers) {
       if (!overlay || !close) continue;
@@ -1113,7 +1120,24 @@ export class Hud {
   }
 
   /**
-   * Alterna um painel modal (abre se fechado, fecha se já estiver aberto).
+   * Abre o prompt de confirmação de travessia de porta.
+   * @param {string} message Mensagem a exibir.
+   */
+  openDoorPrompt(message) {
+    if (this.el.doorMessage) this.el.doorMessage.textContent = message;
+    if (this.el.doorOverlay) this.el.doorOverlay.hidden = false;
+  }
+
+  /**
+   * Fecha o prompt de porta e limpa os callbacks.
+   */
+  closeDoorPrompt() {
+    if (this.el.doorOverlay) this.el.doorOverlay.hidden = true;
+    this._doorConfirm = null;
+    this._doorCancel = null;
+  }
+
+  /**
    * @param {'inventory'|'character'|'settings'} panel
    * @param {object} [inventory]
    * @returns {string | null}
@@ -1397,6 +1421,7 @@ export class Hud {
   destroy() {
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = null;
+    this.closeDoorPrompt();
     this.clearLevelUp();
     this.clearFloatingTexts();
   }

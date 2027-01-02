@@ -179,6 +179,26 @@ export class HeroMovement {
   }
 
   /**
+   * Reposiciona o herói instantaneamente em uma célula (usado na travessia de
+   * portas). Limpa a fila de movimento sem incrementar `completedSteps`, pois o
+   * turno da travessia é controlado separadamente pela cena.
+   *
+   * @param {number} x Coluna de destino.
+   * @param {number} y Linha de destino.
+   * @param {string} [facing] Direção opcional após o reposicionamento.
+   */
+  teleport(x, y, facing) {
+    if (!Number.isInteger(x) || !Number.isInteger(y)) {
+      throw new TypeError('HeroMovement.teleport: x e y devem ser inteiros.');
+    }
+    this.queue = [];
+    this.from = { x, y };
+    this.to = { x, y };
+    this.progress = 0;
+    if (facing) this.direction = facing;
+  }
+
+  /**
    * Avança a simulação. Aceita deltas grandes (ex.: após uma aba em segundo
    * plano) e conclui quantos passos forem necessários no intervalo.
    *

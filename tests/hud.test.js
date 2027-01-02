@@ -445,3 +445,28 @@ test('describeWaitButton cobre fase do herói, turno dos inimigos, espera agenda
     assert.match(state.title, /indisponível/);
   }
 });
+
+test('Hud abre e fecha o prompt de porta sem mexer no painel modal ativo', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+  const overlay = elements.get('door-overlay');
+  assert.equal(overlay.hidden, true);
+
+  hud.openDoorPrompt('Deseja atravessar esta porta?');
+  assert.equal(overlay.hidden, false);
+  assert.equal(elements.get('door-message').textContent, 'Deseja atravessar esta porta?');
+  assert.equal(hud.activePanel, null);
+
+  hud.closeDoorPrompt();
+  assert.equal(overlay.hidden, true);
+  assert.equal(hud._doorConfirm, null);
+  assert.equal(hud._doorCancel, null);
+});
+
+test('Hud.destroy fecha o prompt de porta pendente', () => {
+  const { doc, elements } = createStubDocument();
+  const hud = new Hud(doc);
+  hud.openDoorPrompt('Atravessar?');
+  hud.destroy();
+  assert.equal(elements.get('door-overlay').hidden, true);
+});

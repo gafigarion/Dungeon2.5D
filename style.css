@@ -162,6 +162,7 @@ img,
 .ui-icon[data-ui-icon='center'] { --ui-icon-col: 4; --ui-icon-row: 3; }
 .ui-icon[data-ui-icon='debug'] { --ui-icon-col: 0; --ui-icon-row: 4; }
 .ui-icon[data-ui-icon='shield'] { --ui-icon-col: 0; --ui-icon-row: 3; }
+.ui-icon[data-ui-icon='door'] { --ui-icon-col: 3; --ui-icon-row: 2; }
 
 /* Botão quadrado 22×23 de Buttons.png em escala 2× (44×46 dentro de 48×48). */
 .hud-icon-button {
@@ -1963,6 +1964,60 @@ img,
 .hud-button--danger:hover,
 .hud-button--danger:focus-visible {
   background: linear-gradient(180deg, #d15e50 0%, #a63b33 60%, #7a2826 100%);
+}
+
+/* ------------------------------------------------------------------ */
+/* Prompt de porta                                                     */
+/* ------------------------------------------------------------------ */
+
+#door-overlay {
+  z-index: 16;
+}
+
+.door-window {
+  width: min(400px, 100%);
+  background: var(--ui-beige);
+  border: 3px solid var(--ui-brown-deep);
+  border-radius: 0;
+  box-shadow:
+    0 0 0 2px #0d0705,
+    0 0 0 5px var(--ui-beige-dark),
+    0 0 0 7px #0d0705,
+    0 20px 54px rgba(0, 0, 0, 0.78);
+}
+
+.door-window .ui-window-header {
+  background:
+    linear-gradient(180deg, var(--ui-green-light) 0%, var(--ui-green-light) 14%, var(--ui-green) 14%, var(--ui-green) 82%, #3f8f68 82%, #3f8f68 100%);
+  border-bottom: 3px solid var(--ui-green-dark);
+  min-height: 52px;
+}
+
+.door-body {
+  padding: 20px 22px 18px;
+  background: var(--ui-beige);
+  border-top: 2px solid var(--ui-brown);
+}
+
+.door-message {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #2a1c12;
+  text-align: center;
+}
+
+.door-footer-buttons {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  padding: 8px 12px 10px;
+  background: var(--ui-beige-dark);
+  border-top: 2px solid var(--ui-brown);
+}
+
+.door-ok-btn {
+  min-width: 110px;
 }
 
 /* ------------------------------------------------------------------ */

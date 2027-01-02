@@ -8,7 +8,8 @@ loot/uso de itens) só devem ser iniciadas com autorização explícita do usuá
 
 ## 1. Visão geral e princípios
 
-- Jogo: RPG isométrico 2D em pixel art, mapa 25×19, tile lógico 64×32 (2:1).
+- Jogo: RPG isométrico 2D em pixel art, mapa atual 30×30 (duas salas ligadas por
+  porta interativa), tile lógico 64×32 (2:1).
 - Stack: HTML5, CSS3, JavaScript moderno (módulos ES6 nativos), **Phaser 4.3.0**
   vendorizado em `vendor/phaser/phaser.esm.min.js` e resolvido por `importmap`
   com o nome `"phaser"`. Não há bundler nem dependências npm de runtime.
@@ -53,10 +54,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 ```
 
 - `js/systems/isoMath.js`, `directions.js`, `dungeonMap.js`, `pathfinder.js`,
-  `movement.js`, `navigator.js`, `sceneModel.js`, `stats.js`, `combat.js`,
-  `vision.js`, `visionOverlay.js`, `enemyAI.js`, `turns.js`, `turnFlow.js`,
-  `heroCombat.js`, `inventory.js` e `progression.js` **não podem** importar
-  `'phaser'` nem acessar `document`/`window`.
+  `movement.js`, `navigator.js`, `doors.js`, `sceneModel.js`, `stats.js`,
+  `combat.js`, `vision.js`, `visionOverlay.js`, `enemyAI.js`, `turns.js`,
+  `turnFlow.js`, `heroCombat.js`, `inventory.js` e `progression.js` **não
+  podem** importar `'phaser'` nem acessar `document`/`window`.
 - `js/config/*` também não importa `'phaser'`; `animations.js` recebe a cena
   como parâmetro em `registerAnimations(scene)`.
 - Apenas `js/systems/cameraController.js`, `js/entities/Hero.js`,
@@ -68,9 +69,9 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | --- | --- |
 | `js/config/gridConfig.js` | Dimensões do tile, origens de herói/parede, origem do mundo, camadas de profundidade (inclui `FLOOR_OVERLAY = -880` e `LANTERN = 3.45`). |
 | `js/config/mapConfig.js` | `MAP_LEGEND` (símbolo → tipo/piso/decalque/feição; `w` é piso com `walkable: false` e decalque `cave_water`), `TILE_LABELS` (inclui os props Gridwright, a água da caverna e os móveis da taverna), contagem de variações. |
-| `js/config/dungeon1.js` | Dados do mapa (id, nome, cols, rows, `layout`, `heroStart`, `objects`, `rails`, `torches`, `lanterns`, `enemies`), com 24 objetos (duas mesas de 1 célula em `(3, 17)` e `(10, 8)`), incluindo o suporte de barris em `(3, 8)`; a água são duas células `w` em `(4, 14)` e `(5, 14)`. |
+| `js/config/dungeon1.js` | Mapa atual de teste **30×30**: id, nome, `cols`, `rows`, `layout` (duas salas separadas pela linha de paredes `y = 24`), `rooms` (`area_inicio` em `{x:1,y:25,w:5,h:4}` e `area_norte` em `{x:1,y:19,w:5,h:5}`), `heroStart` em `(2, 27)` `facing: 'se'`, `doors` (`porta-norte` em `(3, 24)`, `side: 'left'`, `sprite: 'wall_porta_0'`, `enabled: true`, `allowReturn: true`, `label: 'Porta da Câmara Norte'`) e listas vazias de `objects`/`rails`/`torches`/`lanterns`/`enemies` (os catálogos e assets de objetos/inimigos continuam no projeto e cobertos por testes). |
 | `js/config/props.js` | `PROP_TYPES` (origem, footprint, `depthOffset`, clique poligonal fiel à silhueta do sprite, rótulo, `animation`; a mesa da taverna tem footprint 1×1, escala 0,5 e pick poligonal com x de -20 a +36; inclui mesa, banco, barril e suporte de barris — o banco fica no catálogo, fora do mapa atual; a água é decalque, não prop), `RAIL_JOIN_BITS`, `railTextureKey`, `railOriginY`. |
-| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright, `decal_cave_water` de `assets/tiles/cavewater.png` e os props da taverna). |
+| `js/config/assets.js` | `ASSET_MANIFEST`: única fonte de chaves e caminhos carregados no boot (inclui os 15 trilhos, imagens e spritesheets Gridwright, `decal_cave_water` de `assets/tiles/cavewater.png`, os props da taverna e as portas `wall_porta_0`/`wall_porta_1` de `assets/tiles/wall_porta_0.png`/`wall_porta_1.png`). |
 | `js/config/animations.js` | Chaves, quadros e FPS das animações do herói (`idle`, `walk`, `attack`, `kneel`, `death`), de todos os inimigos e dos props/decalques animados (`decal_cave_water_flow`, `prop_lantern_burn`); `heroAnimationKey`, `enemyTextureKey`, `enemyAnimationKey`, `skeletonAnimationKey` (compatível), `registerAnimations`. |
 | `js/config/cameraConfig.js` | Lerp, zoom inicial/min/max, passo, margens e `computeDefaultZoom`/`clampZoom`. |
 | `js/config/combatConfig.js` | `HERO_COMBAT_STATS` (nível 1 derivado de `progressionConfig.js`: 50 PV, 15 ATK, 13 DEF, 3% EVA, 15% ACC, 5 INT, 5 MDEF, 5% CRIT), `HERO_BASE_CRIT = 5` (CRIT independente do nível) e `COMBAT_CONFIG` (fórmulas/limites: base de acerto 80%, acerto 5..95%, crítico 0..50%, multiplicador 1,5×; cooldowns, recálculo, tempos de feedback, tints). |
@@ -82,10 +83,11 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/config/sceneConfig.js` | Posicionamento de tochas/lanternas/portal, `WALL_PICK_POLYGON` (hexágono da silhueta real da parede 64×88, relativo ao centro da célula), `PROP_SHADOWS`, marcadores, oclusão, ambiência e `HERO_FIELD_OF_VIEW` (raios/opacidades da vinheta de campo de visão). |
 | `js/systems/isoMath.js` | Projeção e inversa, célula sob ponto, losango, polígono, profundidade, bounds do mundo. |
 | `js/systems/directions.js` | `DIRECTIONS` (se/sw/ne/nw), deltas, ordem das linhas, oposto, `directionFromDelta`/`directionBetween`, rótulos. |
-| `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), saída, início, inimigos (`enemies`), `isWalkable` (exige `tile.walkable === true`: água com `walkable: false` bloqueia), vizinhos. |
+| `js/systems/dungeonMap.js` | Validação do mapa, tiles, objetos (footprint), trilhos (`rails`, joins por vizinhança), tochas/lanternas (face em parede `#`), salas (`rooms`: cada piso em exatamente uma sala; `getRoomId`/`getRoom`/`getRoomTiles`), portas (`doors`: id único, sobre parede `#` sem portal/grade, `side` `'left'`/`'right'`, sprite coerente `wall_porta_0`/`wall_porta_1`, células de interação transitáveis em salas; `getDoorAt`/`getDoorById`/`doors`), saída, início, inimigos (`enemies`), `isWalkable` (exige `tile.walkable === true`: água com `walkable: false` e a célula da porta bloqueiam), vizinhos. |
 | `js/systems/pathfinder.js` | A* ortogonal com heap binário e `findPathToAdjacent`; aceita qualquer objeto `{cols, rows, isWalkable}`. |
-| `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, `cancelPath({ dropUnstarted })` (descarta passo com `progress === 0`), `halt`, `isStepPending`, `advanceVisual` (avança só a interpolação, teto 1, sem concluir, devolve o excedente), `completePendingStep` (conclusão lógica adiada única) e `advanceStep` (um quadro da fase do herói, no máximo uma conclusão). `update` permanece compatível. |
+| `js/systems/movement.js` | `HeroMovement`: fila de células, interpolação, célula de referência, troca de rota sem salto, `cancelPath({ dropUnstarted })` (descarta passo com `progress === 0`), `halt`, `isStepPending`, `advanceVisual` (avança só a interpolação, teto 1, sem concluir, devolve o excedente), `completePendingStep` (conclusão lógica adiada única), `advanceStep` (um quadro da fase do herói, no máximo uma conclusão) e `teleport(x, y, facing)` (limpa fila/rota, posiciona no centro da célula sem contar passo, mantém `completedSteps`). `update` permanece compatível. |
 | `js/systems/navigator.js` | `HeroNavigator`: pedido de movimento, bloqueio (inclui `isOccupied`), `cancel(options)` repassando `dropUnstarted`, chegada, sem rota; `MOVE_STATUS`. |
+| `js/systems/doors.js` | Sistema puro de portas: `DOOR_SIDES`, `DOOR_SPRITES` (`left` → `wall_porta_0`, `right` → `wall_porta_1`), `getDoorSideSprite`, `doorSideCells` (células de interação: `left` → `(x, y+1)`/`(x, y-1)`; `right` → `(x+1, y)`/`(x-1, y)`), `isHeroAdjacentToDoor`, `getDoorHeroSide`, `getDoorInteractionResult`, `canTraverseDoor` (bidirecional; bloqueia `enabled: false`, retorno com `allowReturn: false`, destino fora do mapa/não transitável/ocupado por inimigo) e `describeDoor`. Sem Phaser/DOM. |
 | `js/systems/stats.js` | `createStats` imutável (acc/crit/int/mdef opcionais com padrão 0; int/mdef não negativos), `withStatBonuses` (bônus de itens em atk/def/eva/acc/crit/int/mdef e em PV máximo via `maxHp`/alias `hp`, preservando PV atuais limitados ao novo máximo, clamps de EVA/ACC e CRIT 0..50), `carryHpOnMaxHpIncrease` (evolução soma ao HP atual apenas o aumento positivo do máximo), `computeDamage`, `computeHitChance` (80 + ACC − EVA, 5..95), `computeCritChance` (CRIT, 0..50), `computeCriticalDamage` (`Math.round` × multiplicador, mínimo 1), `applyDamage`, `isDefeated`, `hpFraction`. |
 | `js/systems/combat.js` | `ATTACK_OUTCOMES`, `canMeleeAttack`, `resolveAttack` (acerto com ACC/EVA, dano base, crítico sorteado só após acerto, PV antes/depois, derrota; devolve `critical`, `critChance`, `critRoll`). |
 | `js/systems/vision.js` | `angleBetweenDegrees`, `isWithinVisionCone`, `hasLineOfSight` (Bresenham), `canSeeTarget`. |
@@ -99,21 +101,27 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 | `js/systems/heroCombat.js` | `HERO_COMBAT_EVENTS` e `HeroCombatController` (ordem de ataque, aproximação, recálculo, cancelamento). |
 | `js/systems/inventory.js` | Modelo imutável de inventário/equipamentos: `createInventory`, `createStarterInventory`, getters/setters, `canEquipItem`, `equipItemFromInventory` (`EQUIP_RESULT`), `unequipSlot` (`UNEQUIP_RESULT`), `computeEquipmentBonuses` (soma `maxHp`/alias `hp`, `atk`, `def`, `eva`, `acc`, `crit`, `int`, `mdef` de itens equipados), primeiro espaço livre e contadores. |
 | `js/systems/progression.js` | Progressão pura: `LEVEL_STAT_FIELDS`, `createProgression` (`{level: 1, xp: 0}` congelado), `getLevelEntry`, `getXpThreshold`, `getXpToNextLevel` (`null` no 99), `getLevelForXp`, `getXpProgress` (XP no nível, próximo requisito, fração e `isMaxLevel`), `grantExperience` (acumula XP, sobe vários níveis, preserva excedente, teto 99), `getLevelStatDeltas` (sem CRIT) e `awardDefeatExperience` (paga `xpReward` uma única vez só com derrota confirmada). |
-| `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `props`, `torches`, `lanterns`, `portals`), pickables com polígonos de silhueta (paredes por `WALL_PICK_POLYGON` e props por `PROP_TYPES[].pick`), `buildEnemyPickable`, `findPickableAt` (com opção `translucentWalls`), `resolvePointerTarget` (inimigos → pickables → fora → célula), `describeCell`. |
+| `js/systems/sceneModel.js` | Listas de desenho da cena (`floors`, `decals`, `rails`, `walls`, `doors`, `props`, `torches`, `lanterns`, `portals` — portas ficam fora de `walls`), pickables com polígonos de silhueta (paredes/portas por `WALL_PICK_POLYGON` e props por `PROP_TYPES[].pick`; pickables de porta com `kind: 'door'` e `doorId`), `buildEnemyPickable`, `findPickableAt` (com opção `translucentWalls`), `resolvePointerTarget` (inimigos → pickables → fora → célula; bloqueio de porta devolve `doorId`), `describeCell` (porta mostra `door.label`). |
 | `js/systems/cameraController.js` | Adaptador da câmera: bounds, follow com lerp, zoom acumulado com tween, recentralizar. |
 | `js/scenes/BootScene.js` | Preload pelo manifesto, progresso/erro no HUD, registro de animações, início da DungeonScene. |
-| `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), progressão (`progression`, `_buildHeroBaseStats`, `_computeHeroStats`, `_recomputeHeroStats`, `_awardEnemyXp`, `_applyLevelUp` com HP parcial e flag `xpAwarded` por inimigo), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), Vigia do Abismo (`abyssalWatcher`, avanço do contador em `_startWorldTurn`, `_trySpawnAbyssalWatcher` com retry por pendência e visão real, `_removeAbyssalWatcher`, `transitionToFloor`, teclas `F1`–`F4` só com `?debug`), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta, inimigo em destaque e nível/XP), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
+| `js/scenes/DungeonScene.js` | Montagem visual (decalque de água animado, trilhos, props estáticos/animados, lanternas, portas), tochas/portal, oclusão de paredes, herói, inimigos (IA/combate em turnos), progressão (`progression`, `_buildHeroBaseStats`, `_computeHeroStats`, `_recomputeHeroStats`, `_awardEnemyXp`, `_applyLevelUp` com HP parcial e flag `xpAwarded` por inimigo), turnos e espera agendada (`waitQueued`/ampulheta), buffer de comando (`pendingCommand`), fluxo de fases em laço com tempo remanescente (`update`/`_finishFrame`, `_updateHeroPhase`, `_updateEnemyPhase` via `resolveEnemyPhaseTiming`, `_completePendingStepAtTransition`, `_advanceHeroVisual`, `_applyBufferedCommand`, `_stepCompletedThisFrame`), Vigia do Abismo (`abyssalWatcher`, avanço do contador em `_startWorldTurn`, `_trySpawnAbyssalWatcher` com retry por pendência e visão real, `_removeAbyssalWatcher`, `transitionToFloor`, teclas `F1`–`F4` só com `?debug`), portas interativas (`doorPromptOpen`, `_tryDoorInteraction`, `_openDoorPrompt`, `_closeDoorPrompt`, `_onDoorConfirm` com `movement.teleport` + atualização de visão/oclusão/vinheta/câmera + `_startWorldTurn`, `_onDoorCancel`; pause do mundo e bloqueio de entrada com o prompt aberto; `Esc` fecha o prompt antes dos painéis), marcadores, entrada, HUD sincronizado ao fim do quadro (inclui estado da ampulheta, inimigo em destaque e nível/XP), campo de visão (sincroniza a vinheta), inventário (abre/fecha, pausa o mundo, limpa espera e comando guardado, equipa/desequipa e recalcula atributos), derrota/reinício, loop. |
 | `js/entities/Hero.js` | Sprite + sombra + animações; a cena avança o `HeroMovement` e o `Hero` sincroniza sprite/sombra e animação pelo movimento real (`movement.isMoving`, `walk` contínuo inclusive no avanço visual da fase `enemies`; ataque e morte prioritários); ataque, clarão de dano e derrota com animação de queda (`hero_death`). |
 | `js/entities/Enemy.js` | Entidade visual genérica de inimigo (dirigida por `definition`): sprite + sombra + barra de vida; sincroniza `EnemyAI`/`AbyssalWatcherAI`; ataque, clarão de dano, morte com fade, área de clique dinâmica e `destroy()` para desaparecimento imediato (troca de andar/remoção). |
-| `js/ui/hud.js` | `Hud`: textos do HUD, vitais (PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF), progressão (`setProgression`: nível, XP acumulada, requisito seguinte/nível máximo, barra), aviso de evolução (`showLevelUp`/`clearLevelUp`, não bloqueante), painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botão-ampulheta (`describeWaitButton`/`setTurnState`), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`/`formatProgressionText`/`describeLevelUp`. |
+| `js/ui/hud.js` | `Hud`: textos do HUD, vitais (PV, ATK, DEF, ACC, EVA, CRIT, INT e MDEF), progressão (`setProgression`: nível, XP acumulada, requisito seguinte/nível máximo, barra), aviso de evolução (`showLevelUp`/`clearLevelUp`, não bloqueante), painel do inimigo, floaters, overlay de derrota, tela de inventário/equipamentos (ícones dos itens, cliques para equipar/desequipar, detalhes, contadores), vinheta de campo de visão (variáveis CSS), botão-ampulheta (`describeWaitButton`/`setTurnState`), prompt de porta (`openDoorPrompt`/`closeDoorPrompt`, botões `door-confirm`/`door-cancel` ligados em `bind`), botões, toast, loading/erro; `formatCell`/`formatDirection`/`formatItemBonuses`/`formatItemSummary`/`formatProgressionText`/`describeLevelUp`. |
 | `js/main.js` | Cria `Hud`, configura `Phaser.Game`, registra HUD no `registry`, hook `?debug`. |
 
 ## 4. Regras de jogo da Etapa 1 (não quebrar)
 
-- Mapa 25×19, base 0. `heroStart` em `(4, 15)` com `facing: 'se'`; saída em
-  `(3, 6)`; portal em `(3, 5)`; grade em `(16, 5)`; mesa cobre `(10, 8)` e `(11, 8)`;
-  a água ocupa as células `(4, 14)` e `(5, 14)` como piso não transitável
-  (`w`, decalque `cave_water` animado; o cogumelo brilhante fica sobre `(5, 14)`).
+- Mapa atual de teste **30×30**, base 0. `heroStart` em `(2, 27)` com
+  `facing: 'se'`; duas salas (`area_inicio` rect `{x:1,y:25,w:5,h:4}` e
+  `area_norte` rect `{x:1,y:19,w:5,h:5}`) separadas pela linha de paredes
+  `y = 24`; porta interativa `porta-norte` em `(3, 24)` (`side: 'left'`,
+  `sprite: 'wall_porta_0'`, `enabled: true`, `allowReturn: true`,
+  `label: 'Porta da Câmara Norte'`), com células de interação `(3, 25)` e
+  `(3, 23)`. O mapa não posiciona objetos, trilhos, tochas, lanternas, água,
+  saída nem inimigos; os catálogos/assets e as regras das seções 4.1–4.5 e 4.11
+  continuam no projeto e cobertos pelos testes (a célula da porta é parede `#`
+  com `walkable: false`, o A* não atravessa; ver seção 4.13).
 - Projeção: `worldX = (x - y) * 32`, `worldY = (x + y) * 16`. Inversa em
   `worldToFractionalGrid`; célula por arredondamento `floor(v + 0.5)`.
 - Direções: `SE=(+1,0)`, `SW=(0,+1)`, `NE=(0,-1)`, `NW=(-1,0)`. A ordem das
@@ -121,7 +129,10 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 - Movimento é por células ortogonais (sem diagonais). Cada passo dura
   `MOVEMENT_CONFIG.stepDurationSeconds`. Trocar de rota no meio do passo mantém
   o passo atual e planeja a partir de `movement.cell`; cancelar conclui o passo
-  atual e para no centro de uma célula. Nunca “teleportar” a posição lógica.
+  atual e para no centro de uma célula. A posição lógica nunca “teleporta” por
+  movimento/rota; a única exceção é `movement.teleport(x, y, facing)` na
+  travessia confirmada de porta (seção 4.13), que limpa a fila e não conta
+  passo.
   O avanço visual e a conclusão lógica do passo são separados (`isStepPending`,
   `advanceVisual`, `completePendingStep`, `advanceStep`; ver seção 4.7).
 - A* usa Manhattan e ordem fixa de expansão das direções; é determinístico.
@@ -155,14 +166,17 @@ js/main.js         composição: Hud + Phaser.Game + importmap
 
 ## 4.1 Regras da Etapa 2 (combate — não quebrar)
 
-- **Inimigos** em `DUNGEON_ONE.enemies` (6 tipos, na ordem):
+- **Inimigos** no catálogo `ENEMY_TYPES` (6 tipos comuns, na ordem original de
+  posicionamento):
   `skeleton` em `(20, 14)` `nw`, `goblin_scout` em `(9, 2)` `sw`,
   `corrupted_forest_wolf` em `(13, 7)` `nw`, `wandering_zombie` em `(6, 9)`
   `nw`, `skeleton_guard` em `(22, 16)` `nw` e `stonehide_ogre` em `(20, 4)`
-  `sw`; cada um com sua patrulha em ciclo (ver `js/config/dungeon1.js`). Id
-  derivado `<tipo>-<índice>` (`skeleton-0`). `DungeonMap` valida tipo em
-  `ENEMY_TYPES`, piso livre, sem sobreposição com objetos/herói e patrulha em
-  piso livre.
+  `sw`; cada um com sua patrulha em ciclo. No `dungeon1.js` atual (mapa de teste
+  30×30, seção 4.13) `DUNGEON_ONE.enemies` está vazio; as regras de posição e
+  patrulha continuam validadas por `tests/dungeonMap.test.js` com mapas de
+  teste. Id derivado `<tipo>-<índice>` (`skeleton-0`). `DungeonMap` valida tipo
+  em `ENEMY_TYPES`, piso livre, sem sobreposição com objetos/herói e patrulha
+  em piso livre.
 - **Catálogo `ENEMY_TYPES`** (`enemyConfig.js`, congelado): `skeleton`
   (**Esqueleto Comum**, nível-base 1: `35 PV, 23 ATK, 8 DEF, 5% EVA, 15% ACC,
   2% CRIT, 0 INT, 0 MDEF`, 4 XP, 2 GP reservado, passo 0,36 s, visão 8/120°;
@@ -408,11 +422,12 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   e exibem rótulo/hover; são imagens estáticas com sombra em `PROP_SHADOWS`. O
   baú e o carrinho são apenas visuais: **não** há loot, interação nem novas
   regras.
-- **Mapa atual**: 24 objetos (24 células bloqueadas), 295 tiles de piso (270
-  transitáveis, todos alcançáveis a partir de `(4, 15)`), 2 deles de água não
-  transitável em `(4, 14)`/`(5, 14)` (um com o cogumelo brilhante por cima);
-  patrulhas dos 6 inimigos e saída continuam válidas (`tests/dungeonData.test.js`,
-  `tests/dungeonMap.test.js`, `tests/props.test.js`).
+- **Mapa atual**: o `dungeon1.js` vigente é o mapa de teste 30×30 com duas
+  salas e a porta (seção 4.13); os 24 objetos, a água, os trilhos, as tochas, as
+  lanternas, a saída e os 6 inimigos descritos nas seções 4.1–4.5 **não estão
+  posicionados** no mapa atual — permanecem nos catálogos/assets e nos testes
+  (`tests/dungeonMap.test.js`, `tests/props.test.js`,
+  `tests/animations.test.js`); `tests/dungeonData.test.js` cobre o mapa atual.
 
 ## 4.5 Mobiliário da taverna (pacote Village Tavern — não quebrar)
 
@@ -444,14 +459,16 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   1×1, pick poligonal, rótulo **Suporte de barris**) permanece em `(3, 8)`, ao
   lado do barril em `(2, 8)`. Quando posicionados, ambos bloqueiam movimento,
   entram em `pickables` e têm sombra em `PROP_SHADOWS`.
-- **Mapa atual**: 24 objetos (24 células bloqueadas), 295 tiles de piso (270
-  transitáveis, todos alcançáveis a partir de `(4, 15)`), mais as 2 células de
-  água não transitável da seção 4.4; as patrulhas dos seis inimigos e o selo de
-  saída continuam válidos. O banco nunca pode voltar para `(10, 7)`/`(11, 7)`
-  (isolava o corredor superior) nem bloquear passagens estreitas.
+- **Mapa atual**: o `dungeon1.js` vigente é o mapa de teste 30×30 com duas
+  salas e a porta (seção 4.13); os props da taverna (mesa, barril, suporte de
+  barris), a água, os trilhos, as tochas, as lanternas e os inimigos descritos
+  acima **não estão posicionados** no mapa atual — permanecem no catálogo, no
+  manifesto e nos testes. O banco nunca pode voltar para `(10, 7)`/`(11, 7)`
+  (isolava o corredor superior) nem bloquear passagens estreitas quando o mapa
+  completo for restaurado.
 - `tests/props.test.js` valida dimensões dos PNGs, origens, footprint, rótulos e
-  manifesto; `tests/dungeonData.test.js`, `tests/sceneModel.test.js` e
-  `tests/animations.test.js` cobrem posicionamento, clique e chaves.
+  manifesto; `tests/sceneModel.test.js` e `tests/animations.test.js` cobrem
+  clique/modelo e chaves, e `tests/dungeonData.test.js` cobre o mapa atual.
 
 ## 4.6 Turnos, indicador de turno e espera (ampulheta — não quebrar)
 
@@ -902,6 +919,80 @@ js/main.js         composição: Hud + Phaser.Game + importmap
   sair da visão; atravessar paredes; alterar o A*/IA global dos inimigos
   comuns; adicionar andares, equipamentos, magias, fórmulas ou dependências.
 
+## 4.13 Portas interativas e travessia entre salas (não quebrar)
+
+- **Mapa atual** (`js/config/dungeon1.js`): 30×30, duas salas declaradas em
+  `rooms` (`area_inicio` rect `{x:1,y:25,w:5,h:4}` e `area_norte` rect
+  `{x:1,y:19,w:5,h:5}`), separadas pela linha de paredes `y = 24`. `heroStart`
+  em `(2, 27)` com `facing: 'se'`. `doors` contém `porta-norte` em `(3, 24)`,
+  `side: 'left'`, `sprite: 'wall_porta_0'`, `label: 'Porta da Câmara Norte'`,
+  `enabled: true`, `allowReturn: true`. A célula da porta continua sendo parede
+  `#` (`walkable: false`): o A* e o movimento comum **não** atravessam nem
+  incluem a porta como piso. Objetos, trilhos, tochas, lanternas, água, saída e
+  inimigos não são posicionados neste mapa de teste, mas catálogos/assets e
+  regras continuam cobertos por testes.
+- **Regras puras** (`js/systems/doors.js`, sem Phaser/DOM):
+  `DOOR_SIDES` (`left`/`right`), `DOOR_SPRITES` (`left` → `wall_porta_0`,
+  `right` → `wall_porta_1`), `getDoorSideSprite`, `doorSideCells` (`side:
+  'left'` → células `(x, y+1)` e `(x, y-1)`; `side: 'right'` → `(x+1, y)` e
+  `(x-1, y)`), `isHeroAdjacentToDoor`, `getDoorHeroSide`, `canTraverseDoor` e
+  `describeDoor`. A travessia é **bidirecional**: da célula de um lado o
+  destino é a célula oposta; `enabled: false` bloqueia a porta; no lado `to`
+  (retorno) `allowReturn: false` bloqueia; destino fora do mapa, não
+  transitável ou ocupado por inimigo vivo falha sem mover o herói.
+- **Validação do mapa** (`js/systems/dungeonMap.js`): `_resolveRooms` exige
+  que, quando `rooms` é declarado, cada piso pertença a exatamente uma sala,
+  sem sobreposição, retângulos dentro do mapa e apenas sobre piso;
+  `_resolveDoors` exige id único, célula de parede `#` sem portal/grade, `side`
+  válido, sprite coerente com o lado (`wall_porta_0`/`wall_porta_1`) e ambas as
+  células de interação como piso transitável pertencente a uma sala. Expõe
+  `map.rooms`, `map.doors`, `getRoomId`/`getRoom`/`getRoomTiles` e
+  `getDoorAt`/`getDoorById`.
+- **Cena e modelo** (`sceneModel.js`, `DungeonScene.js`): `buildSceneModel`
+  separa as portas de `walls` (lista `doors` própria), com a mesma origem
+  vertical de parede (`72/88`), profundidade `(x + y) * 10 + DEPTH_LAYERS.WALL`
+  e pick `WALL_PICK_POLYGON` (`kind: 'door'`, `doorId`); `resolvePointerTarget`
+  devolve bloqueio com `doorId` e `describeCell` mostra o rótulo da porta. Com
+  o herói parado em uma das células de interação e na fase `hero`, o clique
+  esquerdo/toque abre o prompt `#door-overlay` (sem consumir turno), cancela
+  espera/comando guardados, pausa o mundo (`doorPromptOpen` faz `update`
+  retornar cedo e bloqueia cliques/teclas de jogo/ampulheta/inventário),
+  mostrando “Deseja atravessar esta porta?”. Longe da porta, em movimento ou em
+  porta desabilitada, apenas mostra marcador + mensagem (“Aproxime-se da porta
+  para atravessá-la.” / “Esta porta está trancada.”), sem criar rota. Na fase
+  `enemies`, apenas avisa para aguardar o turno dos inimigos.
+- **Confirmação** (`_onDoorConfirm`): revalida com `canTraverseDoor`; se válido,
+  chama `movement.teleport(destino, direção)`, onde a direção é
+  `directionBetween(célulaDoHerói, célulaDaPorta)` (passo em direção à porta,
+  não o salto de 2 células), atualiza `hero.refresh`, marcador/rota, câmera
+  (`recenter`), visão/neblina da sala (`vision.update` + `_updateVisibility`),
+  oclusão (`_updateWallOcclusion`) e vinheta (`_syncVisionOverlay`), mostra
+  “Atravessou: <label>.” e chama `_startWorldTurn()` para consumir exatamente
+  **1 turno** (o contador do Vigia continua de onde estava; o contador de
+  passos `completedSteps` não muda). Se a revalidação falhar, mostra marcador e
+  mensagem sem mover nem gastar turno. Cancelar (`Cancelar`, `Esc` ou clique
+  fora do prompt) apenas fecha o prompt com “Travessia cancelada.” (0 turnos).
+- **Interações**: `Esc` fecha o prompt de porta antes de painéis/ordens;
+  `inventoryOpen`/`doorPromptOpen`/derrota bloqueiam novo prompt; abrir painel
+  modal (`_openUiPanel`) e `SHUTDOWN`/reinício/`create` fecham o prompt e
+  limpam `_activeDoorId`. O prompt usa `.ui-overlay`/`.ui-window`
+  (`#door-overlay` dentro de `#hud`), botões `data-action="door-confirm"` e
+  `"door-cancel"`, métodos `Hud.openDoorPrompt`/`closeDoorPrompt` (não alteram
+  `uiState.activePanel`) e ícone CSS `.ui-icon[data-ui-icon='door']`.
+- **Testes**: `tests/doors.test.js` (lados, células, adjacência, bidirecional,
+  `enabled`/`allowReturn`, bloqueios), `tests/dungeonData.test.js` (mapa 30×30,
+  salas, porta e conectividade interna de cada sala), `tests/dungeonMap.test.js`
+  (validação de salas/portas), `tests/sceneModel.test.js` (pickable de porta,
+  bloqueio com `doorId`, descrição), `tests/navigator.test.js` (A* não
+  atravessa a porta), `tests/movement.test.js` (`teleport`) e
+  `tests/hud.test.js` (prompt de porta).
+- **Não fazer**: tornar a célula da porta transitável ou incluir a porta no A*;
+  atravessar sem confirmação; gastar mais de 1 turno ou 0 turno ao confirmar
+  (0 só ao cancelar/falhar); reiniciar o contador do Vigia; teleportar sem
+  atualizar visão/oclusão/câmera; ignorar `allowReturn`/`enabled`; usar
+  direção do salto completo em vez da direção até a porta; adicionar
+  navegação automática pela porta.
+
 ## 5. Compatibilidade com Phaser 4.3.0
 
 Consulte os tipos oficiais em `vendor/phaser`/documentação da versão antes de
@@ -963,20 +1054,31 @@ usar APIs novas. Regras específicas já validadas:
    fantasma, `Esc`/botão direito cancelando pendência+rota na hora, pendência
    única entre espera e comando, inventário/derrota/reinício limpando o buffer,
    HUD/ampulheta refletindo a fase ao fim do quadro e hold de ataque dos
-   inimigos preservado em paralelo aos passos deles).
+   inimigos preservado em paralelo aos passos deles) e portas (clique/toque com
+   o herói adjacente abre o prompt e pausa o mundo; clique distante só orienta;
+   confirmar atravessa, atualiza visão/oclusão/vinheta/câmera, aponta a direção
+   até a porta e consome exatamente 1 turno mantendo o contador do Vigia;
+   cancelar/`Esc`/backdrop fecha com 0 turnos; bidirecionalidade,
+   `enabled`/`allowReturn` e A* sem atravessar a porta; console limpo).
 6. Atualize `README.md`/`AGENTS.md` quando mudar comportamento, estrutura ou
    controles.
 
 ### Editar o mapa com segurança
 
-- Altere `DUNGEON_ONE.layout`, `objects`, `rails`, `torches`, `lanterns` ou
-  `heroStart` em `js/config/dungeon1.js`. Cada linha deve ter exatamente `cols`
-  caracteres e usar apenas símbolos de `MAP_LEGEND`.
+- Altere `DUNGEON_ONE.layout`, `rooms`, `doors`, `objects`, `rails`, `torches`,
+  `lanterns` ou `heroStart` em `js/config/dungeon1.js`. Cada linha deve ter
+  exatamente `cols` caracteres e usar apenas símbolos de `MAP_LEGEND`.
 - Objetos precisam ficar sobre piso, sem sobreposição, fora do selo de saída;
   cada footprint conta como célula bloqueada. Trilhos ficam sobre piso livre e
   não bloqueiam. Lanternas seguem a mesma regra de face das tochas.
-- `tests/dungeonData.test.js` verifica conectividade total, contagem de células
-  livres, objetos/trilhos/lanternas/tochas e pontos-chave. Se o mapa mudar de
+- Salas (`rooms`, quando declaradas) precisam cobrir todos os pisos em
+  retângulos sem sobreposição e sem paredes. Portas (`doors`) precisam de id
+  único, célula de parede `#` sem portal/grade, `side` `'left'`/`'right'`,
+  sprite coerente (`wall_porta_0`/`wall_porta_1`) e ambas as células de
+  interação como piso transitável pertencente a uma sala; a porta não entra no
+  A*.
+- `tests/dungeonData.test.js` verifica conectividade de cada sala, contagem de
+  células livres, salas/porta e pontos-chave do mapa atual. Se o mapa mudar de
   propósito, atualize as expectativas desse teste (ex.: `reachable.size`) com
   intenção.
 - Tochas e lanternas novas precisam de uma parede `#` com piso na face
@@ -1169,6 +1271,16 @@ Requisitos já conhecidos que devem orientar a extensão da arquitetura e que
       sem XP/GP, `F4` e `transitionToFloor` removem e resetam contador/avisos,
       e o console fica limpo. Sprites `abyssal_watcher_*` 256×256 com 4 direções
       e pés alinhados.
+- [ ] Portas interativas validadas no navegador: sprite da porta na parede
+      (`wall_porta_0`/`wall_porta_1`), hover/rótulo com o nome da porta, clique
+      distante só orienta (sem prompt/turno/rota), clique adjacente abre o
+      prompt e pausa o mundo (contador do Vigia parado), cancelar/`Esc`/backdrop
+      fecha com 0 turnos, confirmar teleporta para a célula oposta com direção
+      até a porta, atualiza visão/neblina/oclusão/vinheta/câmera, consome
+      exatamente 1 turno (contador do Vigia contínuo, `completedSteps`
+      inalterado), travessia bidirecional funciona, `enabled`/`allowReturn`
+      bloqueiam corretamente e o A*/movimento comum não atravessa a porta;
+      console limpo.
 - [ ] Assets referenciados existem em `assets/` e estão no manifesto (ícones
       DOM de `assets/items/` validados por `tests/items.test.js`).
 - [ ] Comentários/JSDoc em português e documentação atualizada.

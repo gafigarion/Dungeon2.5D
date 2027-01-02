@@ -82,6 +82,19 @@ min(nivelHeroi, teto))`, com acréscimos por nível adicional (no Esqueleto
 Comum: +5 PV e +1 ATK por nível; +1 DEF a cada 2; +1 ACC a cada 3; +1 EVA a
 cada 5; CRIT/INT/MDEF não crescem e o XP de 4 é fixo).
 
+O **mapa atual** foi reorganizado em uma dungeon de teste **30×30** com **duas
+salas** (`area_inicio`, 5×4, e `area_norte`, 5×5) separadas pela linha de
+paredes `y = 24` e ligadas por uma **porta interativa** (`porta-norte`, em
+`(3, 24)`): a célula da porta é uma parede `#` não transitável com sprite
+próprio (`wall_porta_0` para `side: 'left'`, `wall_porta_1` para
+`side: 'right'`). Clicar na porta com o herói adjacente abre um prompt de
+confirmação; confirmar reposiciona o herói do lado oposto, atualiza visão,
+oclusão e câmera e consome exatamente **1 turno** (o contador do Vigia continua
+de onde estava), enquanto cancelar não consome turno. A regra pura fica em
+`js/systems/doors.js` e o A*/movimento comum não atravessa a porta. Neste mapa
+de teste os objetos, trilhos, lanternas, água, saída e inimigos não estão
+posicionados — seus catálogos, assets, regras e testes continuam no projeto.
+
 A liberação da saída, objetivos, introdução narrativa, tela de vitória, loot e
 drops continuam **fora do escopo** e não foram implementados. Escolha de bônus,
 distribuição de pontos, classes, magias, mana e dano mágico também ficam para
@@ -114,11 +127,14 @@ npm test
 node --test tests/*.test.js
 ```
 
-São **296 testes** cobrindo matemática isométrica (centros, bordas, cantos,
+São **308 testes** cobrindo matemática isométrica (centros, bordas, cantos,
 células adjacentes, negativas, limites e hexágono de parede), direções, mapa
-(incluindo os seis inimigos e suas patrulhas, trilhos e lanternas), A*
+(30×30, duas salas, porta interativa e ausência de objetos/inimigos no mapa de
+teste; catálogos de inimigos, trilhos e lanternas continuam cobertos), sistema
+de portas (`tests/doors.test.js`: lados, células de interação, bidirecionalidade,
+`enabled`/`allowReturn`, bloqueios e descrições), A*
 (inclusive `findPathToAdjacent`), movimento (incluindo avanço visual sem
-conclusão, conclusão adiada e preservação do tempo excedente), navegador
+conclusão, conclusão adiada, preservação do tempo excedente e `teleport`), navegador
 (células ocupadas por inimigos), reserva de células da rota do herói nos turnos,
 decisões de espera (ampulheta) e descarte de passo não iniciado, fluxo de fases
 e buffer de comandos com `dt` fixo (`tests/turnFlow.test.js`, incluindo
@@ -233,6 +249,7 @@ python tools/import_tavern.py \
 | Mover o herói até um piso livre | Clique esquerdo no piso |
 | Trocar a rota no meio do caminho | Clique esquerdo em outro piso livre |
 | Ordenar ataque a um inimigo | Clique esquerdo no inimigo (aproxima e tenta **um** ataque) |
+| Atravessar uma porta | Clique esquerdo na porta com o herói adjacente e confirme em **Atravessar** (cancelar com **Cancelar**, `Esc` ou clique fora) |
 | Cancelar ordem de ataque / rota | Botão direito, `Esc` ou botão **Cancelar ordem** |
 | Cancelar apenas a ordem de ataque | Clique esquerdo em qualquer ponto do cenário |
 | Esperar um turno com o herói parado | Botão **Esperar** (ampulheta) no HUD |
@@ -256,6 +273,16 @@ python tools/import_tavern.py \
 - Clicar em parede, portal, grade, mesa, barril, suporte de barris, caixote,
   pilar e nos props novos (baú, carrinho de mina, estalagmite, cristais,
   cogumelos) mostra o marcador de bloqueio e **não** altera a rota em andamento.
+- A **porta** segue a mesma silhueta de parede, mas é interativa: com o herói
+  parado em uma das duas células adjacentes ao lado configurado, o clique abre o
+  prompt de confirmação e pausa o mundo; longe da porta (ou em movimento), mostra
+  “Aproxime-se da porta para atravessá-la.” sem criar rota. Durante o turno dos
+  inimigos, o clique apenas avisa para aguardar. Confirmar teleporta o herói
+  para a célula oposta (sem contar passo em `completedSteps`), aponta a direção
+  do passo através da porta, atualiza visão/oclusão/vinheta, recentraliza a
+  câmera e abre um turno normal (`_startWorldTurn`). `allowReturn: false`
+  bloqueia o retorno e `enabled: false` bloqueia a porta; cancelar/fechar o
+  prompt não gasta turno.
   A água da caverna em `(4, 14)` e `(5, 14)` é piso não transitável (decalque
   animado): clicar nela também mostra o bloqueio, com o rótulo “Água da
   caverna”, e preserva a rota. Os trilhos são apenas visuais: clicar sobre eles
@@ -304,18 +331,56 @@ python tools/import_tavern.py \
 
 ## O que foi implementado
 
+### Portas interativas e travessia entre salas (mapa atual 30×30)
+
+- **Sistema puro** (`js/systems/doors.js`, sem Phaser/DOM): `DOOR_SIDES`
+  (`left`/`right`), `DOOR_SPRITES` (`wall_porta_0`/`wall_porta_1`),
+  `getDoorSideSprite`, `doorSideCells`, `isHeroAdjacentToDoor`,
+  `getDoorHeroSide`, `getDoorInteractionResult`, `canTraverseDoor` e
+  `describeDoor`. Para `side: 'left'` as células de interação são `(x, y-1)` e
+  `(x, y+1)`; para `side: 'right'`, `(x-1, y)` e `(x+1, y)`. A travessia é
+  bidirecional, bloqueada por `enabled: false`, por `allowReturn: false` no
+  retorno, por destino não transitável/fora do mapa ou ocupado.
+- **Mapa e validação** (`js/config/dungeon1.js`, `js/systems/dungeonMap.js`):
+  mapa 30×30 com `rooms` (`area_inicio` e `area_norte`) e `doors`
+  (`porta-norte` em `(3, 24)`, `side: 'left'`, `sprite: 'wall_porta_0'`). Cada
+  porta exige parede simples `#` (sem portal/grade), id único, sprite coerente
+  com o lado e células de interação transitáveis pertencentes a salas; a célula
+  da porta continua sendo parede (A* não atravessa). `getDoorAt`/`getDoorById`
+  consultam as portas validadas.
+- **Cena e clique** (`sceneModel.js`, `DungeonScene.js`): `buildSceneModel`
+  separa portas das paredes comuns (mesma origem/depth de parede e
+  `WALL_PICK_POLYGON`); `resolvePointerTarget` devolve `blocked` com `doorId` e
+  `describeCell` mostra o rótulo da porta. Com o herói adjacente e parado, o
+  clique abre `#door-overlay` (reaproveitando `.ui-overlay`/`.ui-window`),
+  pausa o mundo e bloqueia cliques/teclas de jogo; longe da porta ou em
+  movimento, apenas orienta a se aproximar; na fase `enemies` apenas avisa para
+  aguardar. Confirmar chama `movement.teleport(destino, direção do passo até a
+  porta)`, atualiza `hero`, visão da sala, oclusão, vinheta e câmera, e abre
+  exatamente **1 turno** via `_startWorldTurn()` (o contador do Vigia continua
+  de onde estava). Cancelar/`Esc`/clique fora fecham sem turno.
+- **HUD** (`index.html`/`style.css`/`hud.js`): prompt `#door-overlay` com
+  mensagem e botões **Atravessar**/**Cancelar** (`data-action="door-confirm"`/
+  `"door-cancel"`), bind via `Hud.bind` e métodos `openDoorPrompt`/
+  `closeDoorPrompt`; `destroy()` fecha o prompt.
+- **Testes**: `tests/doors.test.js`, `tests/dungeonData.test.js`,
+  `tests/sceneModel.test.js` e `tests/navigator.test.js` cobrem lados, células
+  de interação, bidirecionalidade, bloqueios, clique na porta, mapa 30×30 e
+  adjacência; `tests/movement.test.js` cobre `teleport` e `tests/hud.test.js` o
+  prompt de porta.
+
 ### Etapa 1 — Fundação
 
 - **Inicialização Phaser 4.3.0** com `Phaser.AUTO` (WebGL com fallback Canvas),
   `pixelArt: true`, escala `RESIZE` e ESM via `importmap`.
 - **Carregamento** (`BootScene`): manifesto único de recursos, barra de
   progresso e mensagem de erro amigável, registro das animações.
-- **Dungeon isométrica** 25×19 células (tile 64×32) com 295 pisos (270
-  transitáveis, incluindo 2 células de água não transitável), 180 paredes,
-  24 objetos de cenário (incluindo os 5 props do Gridwright e os móveis do
-  pacote Village Tavern), 18 tochas animadas com brilho, 4 lanternas, 8 trilhos,
-  portal com brilho pulsante e decalques (musgo, poça, rachadura, entulho,
-  ossos, selo de saída e a água animada).
+- **Dungeon isométrica** 30×30 células (tile 64×32) no mapa atual de teste:
+  45 pisos transitáveis (20 em `area_inicio` e 25 em `area_norte`), 855 paredes
+  e 1 porta interativa (`porta-norte` em `(3, 24)`); a porta aparece em sprite
+  próprio e separa as duas salas. Os catálogos de objetos, trilhos, lanternas,
+  tochas, animações e inimigos seguem disponíveis e validados pelos testes,
+  mas o `dungeon1.js` atual não posiciona nenhum deles.
 - **Grade lógica separada da renderização**: `gridToWorld`, projeção inversa
   `worldToFractionalGrid`/`worldToGrid` e teste de losango.
 - **Colisão**: validação do mapa em tempo de carga (dimensões, símbolos,
@@ -349,9 +414,12 @@ python tools/import_tavern.py \
 
 ### Etapa 2 — Inimigos, IA e combate
 
-- **Esqueleto Comum (primeiro inimigo definitivo)**: nasce em `(20, 14)`
-  olhando para `NW`, com patrulha em ciclo por `(20, 15) → (17, 14) → (20, 12)
-  → (22, 13)` e pausas de 1 s nos pontos. Usa sprites isométricos do pacote
+- **Esqueleto Comum (primeiro inimigo definitivo)**: em sua configuração de
+  origem nasce em `(20, 14)` olhando para `NW`, com patrulha em ciclo por
+  `(20, 15) → (17, 14) → (20, 12) → (22, 13)` e pausas de 1 s nos pontos (no
+  `dungeon1.js` atual, mapa de teste 30×30, `enemies` está vazio; os tipos,
+  patrulhas e regras continuam no catálogo e nos testes). Usa sprites
+  isométricos do pacote
   gratuito *Skeleton | FREE* (Pixiblop): quadros 80×80, 6 colunas por direção,
   origem vertical `55.5/80` (pivô do pacote), linhas `SE, SW, NE, NW`;
   spritesheets derivadas para `idle`, `walk`, `attack` e `death`, sombra e
@@ -686,12 +754,13 @@ animações e tamanho da área de clique, sombra e barra de vida.
   exige `tile.walkable === true`, então a água bloqueia movimento e A*; clicar
   nela mostra o bloqueio com o rótulo “Água da caverna” (o cogumelo brilhante
   fica sobre `(5, 14)` e prevalece no clique).
-- **Estado do mapa**: os 5 props do Gridwright e os móveis da taverna somam
-  24 objetos (24 células bloqueadas) e 295 pisos, dos quais 270 são transitáveis
-  e alcançáveis a partir de `(4, 15)` (2 células de água não transitável); as
-  patrulhas dos seis inimigos continuam válidas e o selo de saída segue
-  transitável. Sombras elípticas em `PROP_SHADOWS`; todas as peças usam a âncora
-  2x do pacote alinhada ao centro do losango.
+- **Estado do mapa (era o mapa 25×19 anterior)**: os 5 props do Gridwright e os
+  móveis da taverna somavam 24 objetos (24 células bloqueadas) e 295 pisos,
+  dos quais 270 eram transitáveis a partir de `(4, 15)` (2 células de água não
+  transitável), com as patrulhas dos seis inimigos e o selo de saída válidos.
+  Esses posicionamentos **não estão no `dungeon1.js` atual** (mapa de teste
+  30×30 com duas salas e a porta); os assets, catálogos, âncoras 2x e regras
+  permanecem no projeto e nos testes. Sombras elípticas em `PROP_SHADOWS`.
 
 ### Mobiliário da taverna (pacote Village Tavern)
 
@@ -708,10 +777,9 @@ animações e tamanho da área de clique, sombra e barra de vida.
   bordas nítidas. Créditos e licença em `assets/objects/CREDITS.md`.
 - **Substituições**: `prop_barrel` (42×56, origem `0,5, 50/56`) e `prop_table`
   (112×95, origem `40/112, 59/95`, escala `0,5`, footprint 1×1, pick poligonal
-  fiel à silhueta, com x de -20 a +36) agora usam os sprites da taverna. O
-  barril continua com footprint 1×1 e mantém suas posições no mapa (por exemplo
-  `(2, 13)`, `(2, 8)` e `(15, 9)`); a mesa tem duas instâncias de uma célula em
-  `(3, 17)` e `(10, 8)`, com `depthOffset = 1`.
+  fiel à silhueta, com x de -20 a +36) usam os sprites da taverna. O barril
+  mantém footprint 1×1, a mesa tem footprint 1×1 com `depthOffset = 1`, e ambos
+  permanecem no catálogo/manifesto (sem instância no mapa de teste 30×30 atual).
 - **Props da taverna bloqueantes**: o **Suporte de barris** (`keg_rack`, 52×59,
   origem `0,5, 54/59`, rótulo **Suporte de barris**) tem footprint 1×1 em
   `(3, 8)`, ao lado do barril da Câmara do Portal, com área de clique poligonal
@@ -726,10 +794,12 @@ animações e tamanho da área de clique, sombra e barra de vida.
   (`sceneConfig.js`), hexágono de 64×88 relativo ao centro da célula. Os
   polígonos evitam que cantos transparentes dos PNGs roubem cliques de pisos
   vizinhos e garantem que toda a parte visível do objeto/parede seja clicável.
-- **Estado do mapa**: 24 objetos no total (24 células bloqueadas) e 295 pisos
-  (270 transitáveis, mais as 2 células de água não transitável da seção
-  anterior), todos alcançáveis a partir de `(4, 15)`; as patrulhas dos seis
-  inimigos continuam válidas e o selo de saída segue transitável.
+- **Estado do mapa (era o mapa 25×19 anterior)**: 24 objetos (24 células
+  bloqueadas) e 295 pisos (270 transitáveis, mais as 2 células de água não
+  transitável), com as patrulhas dos seis inimigos e o selo de saída válidos.
+  Esses posicionamentos **não estão no `dungeon1.js` atual** (mapa de teste
+  30×30 com duas salas e a porta); catálogo, manifesto, polígonos de clique e
+  regras continuam no projeto e nos testes.
 
 ### Inventário e equipamentos
 
@@ -829,8 +899,10 @@ animações e tamanho da área de clique, sombra e barra de vida.
 
 ### Limitações e escopo
 
-- O **selo de saída** em `(3, 6)` continua transitável: ainda não há regra de
-  liberação após derrotar os inimigos nem condição de vitória.
+- A regra de **saída/vitória** não existe: o símbolo `S` no mapa continua
+  transitável quando presente (no mapa de teste 30×30 atual não há selo de
+  saída posicionado); ainda não há liberação após derrotar inimigos nem
+  condição de vitória.
 - O **campo de visão** do herói é uma vinheta visual em tela: escurece pela
   distância, mas ainda não bloqueia a luz por paredes/objetos (linha de visão)
   nem esconde inimigos; evoluir para escuridão por células fica para depois.
@@ -872,7 +944,7 @@ js/
     cameraConfig.js         parâmetros de câmera, zoom e limites
     combatConfig.js         atributos do herói (nível 1 derivado da tabela), cooldowns e efeitos de combate
     progressionConfig.js    tabela oficial de 99 níveis (XP/atributos exatos), MAX_LEVEL e MIN_XP
-    dungeon1.js             mapa 25×19 + objetos + trilhos + tochas + lanternas + início + inimigos
+    dungeon1.js             mapa atual 30×30 (duas salas, porta) + início; objetos/trilhos/tochas/lanternas/inimigos vazios neste mapa de teste
     enemyConfig.js          catálogo dos 6 tipos de inimigo (baseLevel, stats, growth, teto, xpReward, gpReward, visão, IA, frames, pick, sombra)
     gridConfig.js           dimensões do tile, origens e camadas de profundidade
     inventoryConfig.js      espaços de equipamento (10) e mochila (20)
@@ -884,10 +956,11 @@ js/
   systems/                  lógica pura/testável (sem DOM; só câmera usa Phaser)
     isoMath.js              conversões grade ↔ mundo, losango, polígono
     directions.js           SE/SW/NE/NW, deltas, opostos e rótulos
-    dungeonMap.js           validação do mapa, colisão, objetos, trilhos, tochas/lanternas, inimigos
+    dungeonMap.js           validação do mapa, colisão, objetos, trilhos, tochas/lanternas, salas, portas e inimigos
     pathfinder.js           A* em grade com heap binário e `findPathToAdjacent`
-    movement.js             fila de passos, interpolação, avanço visual sem conclusão, conclusão adiada, cancelamento e `halt`
+    movement.js             fila de passos, interpolação, avanço visual sem conclusão, conclusão adiada, cancelamento, `halt` e `teleport` (travessia de porta)
     navigator.js            orquestra clique → A* → movimento (células ocupadas)
+    doors.js                sistema puro de portas: lados/sprite, células de interação, adjacência, validação de travessia (`canTraverseDoor`), `allowReturn`/`enabled` e descrições
     stats.js                atributos imutáveis (inclui INT/MDEF), dano, bônus de itens e HP parcial na evolução
     progression.js          XP acumulada, níveis 1–99, barra/próximo nível, deltas e premiação de derrota
     combat.js               resolução de ataques (acerto, dano, derrota)
@@ -901,19 +974,19 @@ js/
     turnFlow.js             fluxo de fases com tempo remanescente e buffer de comandos durante `enemies`
     heroCombat.js           ordem de ataque/aproximação do herói
     inventory.js            modelo imutável, equipar/desequipar, bônus e starter (inclui campos futuros maxHp/int/mdef)
-    sceneModel.js           listas de desenho (piso/decalque/trilho/parede/tocha/lanterna/prop), áreas de clique
+    sceneModel.js           listas de desenho (piso/decalque/trilho/parede/prop/porta/tocha/lanterna), áreas de clique (inclui porta)
     cameraController.js     adaptador da câmera Phaser 4.3
   scenes/
     BootScene.js            carregamento e registro de animações
-    DungeonScene.js         cenário (decalque de água animado, trilhos/lanternas/props), IA, progressão/level-up e XP por derrota, turnos e espera (ampulheta), fluxo de fases com excedente e comando guardado, interpolação contínua, combate, entrada, loop, campo de visão e HUD
+    DungeonScene.js         cenário (portas interativas + prompt/travessia, decalque de água animado, trilhos/lanternas/props), IA, progressão/level-up e XP por derrota, turnos e espera (ampulheta), fluxo de fases com excedente e comando guardado, interpolação contínua, combate, entrada, loop, campo de visão e HUD
   entities/
     Hero.js                 sprite, sombra, animações, ataque e derrota
     Enemy.js                sprite genérico por tipo, sombra, barra de vida, ataque e morte
   ui/
-    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay, estado do botão-ampulheta, nível/XP/barra e aviso de evolução
-tests/                      testes com node --test (296 testes)
+    hud.js                  ligação com elementos HTML do HUD/inventário/floaters/overlay, estado do botão-ampulheta, nível/XP/barra, aviso de evolução e prompt de porta (`openDoorPrompt`/`closeDoorPrompt`)
+tests/                      testes com node --test (308 testes)
 assets/
-  tiles/                    pisos, decalques, paredes e água (cavewater.png, Gridwright)
+  tiles/                    pisos, decalques, paredes, portas (wall_porta_0/1.png) e água (cavewater.png, Gridwright)
   objects/                  mesa, banco, suporte de barris e barril (Village Tavern);
                             caixote, pilar, pilar quebrado e tocha (originais);
                             trilhos, lanterna, baú, carrinho, estalagmite, cristais
@@ -941,31 +1014,38 @@ tools/                      geradores Python/Pillow da arte
 
 ## Modelo do mapa e da cena
 
-- Grade lógica 25 colunas × 19 linhas, coordenadas base 0 (`x` direita,
-  `y` baixo). O HUD mostra base 1.
+- Grade lógica 30 colunas × 30 linhas no mapa atual (`dungeon1.js`), coordenadas
+  base 0 (`x` direita, `y` baixo). O HUD mostra base 1.
 - Projeção 2:1: `worldX = (x - y) * 32`, `worldY = (x + y) * 16` (centro do
   losango da célula).
 - Direções e deltas: `SE (+1,0)`, `SW (0,+1)`, `NE (0,-1)`, `NW (-1,0)` — mesma
   ordem das linhas dos spritesheets do herói e de todos os inimigos.
 - Legenda: `#` parede, `G` parede com grade, `P` parede com portal, `.` piso,
   `,` musgo, `~` poça, `%` rachadura, `r` entulho, `b` ossos, `S` selo de saída
-  e `w` água da caverna (piso `walkable: false` com decalque animado).
-- Ambiente único com Salão de Entrada, Câmara do Portal, Salão Principal, Sala
-  da Grade e Cripta ligados por corredores; 24 objetos (24 células bloqueadas),
-  295 pisos, dos quais 270 são transitáveis e alcançáveis a partir do início
-  `(4, 15)` (as outras 2 células de piso são a água não transitável em
-  `(4, 14)`/`(5, 14)`). Os seis inimigos ocupam seis células ao iniciar —
-  `(20, 14)`, `(9, 2)`, `(13, 7)`, `(6, 9)`, `(22, 16)` e `(20, 4)` — e cada
-  patrulha passa apenas por células de piso livres. Os 8 trilhos são overlay de
-  piso não bloqueante e as 4 lanternas ficam em paredes simples com piso na
-  face.
+  e `w` água da caverna (piso `walkable: false` com decalque animado). A lista
+  `doors` do mapa define portas interativas sobre células `#` (id único, `x`, `y`,
+  `side`, `sprite`, `enabled`, `allowReturn`, `label`).
+- **Mapa atual (30×30, duas salas)**: `area_inicio` (`rect {x:1,y:25,w:5,h:4}`)
+  e `area_norte` (`rect {x:1,y:19,w:5,h:5}`), separadas pela linha de paredes
+  `y = 24`; são 45 pisos transitáveis (20 + 25), 855 paredes e a porta
+  `porta-norte` em `(3, 24)` (`side: 'left'`, `sprite: 'wall_porta_0'`,
+  `enabled: true`, `allowReturn: true`). O herói inicia em `(2, 27)` olhando
+  `se`; as células de interação da porta são `(3, 23)` (norte, `area_norte`) e
+  `(3, 25)` (sul, `area_inicio`). A célula da porta é parede (`isWalkable`
+  falso; o A* não atravessa) e sua travessia só ocorre por confirmação do
+  prompt. O mapa de teste não posiciona objetos, trilhos, tochas, lanternas,
+  água, saída nem inimigos; os catálogos, assets e regras correspondentes
+  continuam no projeto e cobertos por testes.
 - Profundidade: piso (`-1000`), decalques (`-900`, incluindo a água) e trilhos
-  (`-880`) em camadas fixas negativas; paredes, tochas/lanternas, objetos,
-  inimigos (`4.8`), herói (`5`) e barras de vida usam `(x + y) * 10 + camada`;
-  objetos usam `max(x + y) * 10 + 4 + depthOffset` (mesa e banco com
-  `depthOffset = 1`; o banco fica fora do mapa atual).
+  (`-880`) em camadas fixas negativas; paredes e portas (`DEPTH_LAYERS.WALL`),
+  tochas/lanternas, objetos, inimigos (`4.8`), herói (`5`) e barras de vida usam
+  `(x + y) * 10 + camada`; objetos usam `max(x + y) * 10 + 4 + depthOffset`
+  (mesa e banco com `depthOffset = 1`; o banco fica fora do mapa atual).
 - Paredes: imagem 64×88 com origem vertical `72/88`, posicionada no centro da
-  célula (topo 56 px acima do losango). Tochas: ponto da face esquerda/direita
+  célula (topo 56 px acima do losango). Portas usam a mesma origem e profundidade
+  das paredes, com sprites 64×88 `wall_porta_0.png` (`side: 'left'`) e
+  `wall_porta_1.png` (`side: 'right'`) e o mesmo polígono de clique
+  (`WALL_PICK_POLYGON`). Tochas: ponto da face esquerda/direita
   a ±16 px em x e −28,4 px em y, com suporte 16×24, chama 4 quadros 12×18 e
   brilho aditivo 112×64. Lanternas: spritesheet animado 4×64×128 com origem
   `(0.5, 96/128)` no centro da parede +12 px em y. Objetos Gridwright seguem a

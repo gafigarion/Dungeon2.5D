@@ -523,6 +523,40 @@
             </button>
           </div>
         </div>
+        <!-- Porta: confirmação de travessia -->
+        <div
+          id="door-overlay"
+          class="ui-overlay door-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="door-title"
+          hidden
+        >
+          <div class="ui-window door-window">
+            <header class="ui-window-header">
+              <span class="ui-window-icon">
+                <span class="ui-icon" data-ui-icon="door" aria-hidden="true"></span>
+              </span>
+              <div class="ui-window-heading">
+                <h2 id="door-title" class="ui-window-title">Porta</h2>
+                <p class="ui-window-sub">Travessia entre salas</p>
+              </div>
+            </header>
+            <div class="door-body">
+              <p id="door-message" class="door-message">
+                Deseja atravessar esta porta?
+              </p>
+            </div>
+            <footer class="ui-window-footer">
+              <button type="button" class="ui-text-button" data-action="door-confirm">
+                Atravessar
+              </button>
+              <button type="button" class="ui-text-button" data-action="door-cancel">
+                Cancelar
+              </button>
+            </footer>
+          </div>
+        </div>
       </div>
 
       <div id="loading" class="overlay" role="status" aria-live="polite">
